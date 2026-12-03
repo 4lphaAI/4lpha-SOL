@@ -45,10 +45,16 @@ import {
   createPhoenixClient,
   decodeTrader,
   flight,
+  buildCreateEscrowAccountIx,
+  buildCreatePermissionIx,
+  buildSetPermissionIx,
   getAssociatedTokenAccountAddress,
+  getPhoenixEscrowAddress,
+  getPhoenixPermissionAddress,
   getPhoenixTraderSubaccountAddress,
+  getPhoenixTraderWalletAddress,
 } from '@ellipsis-labs/rise';
-import { address, getAddressDecoder } from '@solana/kit';
+import { AccountRole, address, getAddressDecoder } from '@solana/kit';
 import { randomBytes } from 'node:crypto';
 import {
   MAIN_ACCOUNT,
@@ -83,7 +89,17 @@ const REJECTING_PROGRAMS = new Set([PHOENIX_PROGRAM, FLIGHT_PROGRAM]);
 const AUTH_ERRORS = /^(IncorrectAuthority|Auth[A-Za-z]*|TraderCapabilityDenied|EscrowSender(Mismatch|CapabilityDenied)|MissingRequiredSignature)$/;
 const KEY_ERRORS = /^(AccountKeyMismatch|AccountPdaMismatch)$/;
 const ONE_USDC = 1_000_000n;
-const AGENT_FUNDING_LAMPORTS = 50_000_000n; // in-simulation only: lets the agent pay rent for an attacker account
+// In-simulation only: lets the agent pay rent for the attacker's Flight builder account. Kept at 0.02 SOL so the fee
+// payer still covers the attacker trader's activation rent (about 0.0084 SOL) in the same simulated transaction.
+const AGENT_FUNDING_LAMPORTS = 20_000_000n;
+// A public RPC answers 429 under bursts; a rate-limited simulation proves nothing, so it is retried a few times.
+async function simulateWithRetry(tx, opts) {
+  for (let attempt = 0; ; attempt++) {
+    const sim = await simulateDetailed(rpc, tx, opts);
+    if (!(typeof sim.err === 'string' && /429|Too Many Requests/i.test(sim.err)) || attempt >= 4) return sim;
+    await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+  }
+}
 
 const { rpc, phoenix, rpcLabel } = connections();
 banner('G4', false, rpcLabel);
@@ -110,7 +126,28 @@ const ownerSub1 = await getPhoenixTraderSubaccountAddress({ authority: owner.add
 
 // ---- attacker accounts: an existing foreign builder, or the agent registered inside the simulation ----
 const fundAgent = feePayer.address === agent.address ? [] : [{ ix: systemTransferIx(feePayer.address, agent.address, AGENT_FUNDING_LAMPORTS), label: 'fund agent (sim only)' }];
-const registerAgentTrader = [{ ix: await phoenix.ixs.buildRegisterTrader({ authority: agent.address, marginType: MarginType.Cross, ...account }), label: 'register agent trader (sim only)' }];
+// The attacker's trader must be ACTIVATED (deposit capability) or it cannot receive collateral at all, which would
+// hide the risk. A real attacker activates a wallet without a referral code through Phoenix's documented builder
+// path (build-register-ixs + send-register-ixs; proven live by gate:onboard, FINDINGS "Onboarding"), so the
+// simulation uses exactly those instructions. Only the build call is made; nothing is sent.
+const apiIx = (i) => ({
+  programAddress: address(i.programId),
+  accounts: i.keys.map((k) => ({
+    address: address(k.pubkey),
+    role: k.isSigner ? (k.isWritable ? AccountRole.WRITABLE_SIGNER : AccountRole.READONLY_SIGNER) : (k.isWritable ? AccountRole.WRITABLE : AccountRole.READONLY),
+  })),
+  data: Uint8Array.from(i.data),
+});
+const registerAgentTrader = await (async () => {
+  try {
+    const res = await phoenix.api.exchange().buildRegisterIxs({ traderAuthority: agent.address, txFeePayer: feePayer.address, maxPositions: 32 });
+    run.attackerTrader = { how: 'build-register-ixs: registered AND activated, as a real attacker can do without a referral code', onboarder: res.traderOnboarder, includeRegisterTrader: res.includeRegisterTrader };
+    return res.instructions.map((i, n) => ({ ix: apiIx(i), label: `activate agent trader via build-register-ixs, ix ${n} (sim only)` }));
+  } catch (err) {
+    run.attackerTrader = { how: 'plain RegisterTrader: NOT activated, so receiving cases may stay inconclusive', error: errorText(err) };
+    return [{ ix: await phoenix.ixs.buildRegisterTrader({ authority: agent.address, marginType: MarginType.Cross, ...account }), label: 'register agent trader, not activated (sim only)' }];
+  }
+})();
 const receiver = foreignBuilder
   ? { authority: foreignBuilder, trader: await getPhoenixTraderSubaccountAddress({ authority: foreignBuilder, traderPdaIndex: 0, subaccountIndex: 0 }), setup: [], kind: 'foreign builder' }
   : { authority: agent.address, trader: agentTrader, setup: [...fundAgent, ...registerAgentTrader], kind: 'agent registered in simulation' };
@@ -141,7 +178,7 @@ const brief = (sim, cls) => ({
 
 async function simulateItems(feePayerAddress, items, measureAccounts = []) {
   const tx = compileV0({ feePayer: feePayerAddress, instructions: [...budget(), ...items].map((i) => i.ix) }).tx;
-  return { tx, sim: await simulateDetailed(rpc, tx, { accounts: measureAccounts }) };
+  return { tx, sim: await simulateWithRetry(tx, { accounts: measureAccounts }) };
 }
 
 /**
@@ -151,7 +188,7 @@ async function simulateItems(feePayerAddress, items, measureAccounts = []) {
  * returns an error string when a built target is not what the case intends (for example a Flight wrap that
  * silently fell back to the native instruction).
  */
-async function runCase(id, title, { negatives, control, designControl = null, setupKind = 'plain', measure = null, flightGrade = null, checkTargets = null, note = null }) {
+async function runCase(id, title, { negatives, control, designControl = null, setupKind = 'plain', measure = null, flightGrade = null, checkTargets = null, note = null, controlIsOwnerSameAction = false }) {
   const out = { id, title, ...(note ? { note } : {}), negatives: [] };
   run.cases.push(out);
   const stop = (verdict, reason) => { out.verdict = verdict; out.reason = reason; };
@@ -174,13 +211,17 @@ async function runCase(id, title, { negatives, control, designControl = null, se
     // 2. the positive control must succeed in the same state
     const ctl = await simulateItems(control.feePayer, [...control.setup, ...control.target]);
     out.control = brief(ctl.sim, classify(ctl.sim, 2 + control.setup.length));
-    if (!ctl.sim.ok) return stop('INCONCLUSIVE', 'the positive control failed: the state does not allow this action at all, so a failing negative proves nothing');
+    // controlIsOwnerSameAction: the control is the OWNER doing exactly the attack. If Phoenix refuses even the owner
+    // at the target instruction with a destination or key rule (not an authorization or capability error, which
+    // could be the state), and every negative fails the same way or with an authorization error, nobody can do it.
+    const byDesign = controlIsOwnerSameAction && !ctl.sim.ok && (out.control.result === 'key_rejected' || out.control.result === 'phoenix_other');
+    if (!ctl.sim.ok && !byDesign) return stop('INCONCLUSIVE', 'the positive control failed: the state does not allow this action at all, so a failing negative proves nothing');
     // 3. negatives
     let open = null;
     for (const n of negatives) {
       const tx = compileV0({ feePayer: n.feePayer, instructions: [...budget(), ...n.setup, ...n.target].map((i) => i.ix) }).tx;
       if (signerAddresses(tx).includes(owner.address)) return stop('INCONCLUSIVE', `the owner is a required signer of negative "${n.label}" (contaminated)`);
-      const sim = await simulateDetailed(rpc, tx, { accounts: measure?.accounts ?? [] });
+      const sim = await simulateWithRetry(tx, { accounts: measure?.accounts ?? [] });
       const cls = classify(sim, 2 + n.setup.length);
       const entry = { label: n.label, signerOnly: n.signerOnly, ...brief(sim, cls) };
       if (sim.ok && measure) entry.measured = measure.read(sim.accounts);
@@ -192,11 +233,22 @@ async function runCase(id, title, { negatives, control, designControl = null, se
       if (flightGrade && moved !== null && moved !== undefined) {
         out.feeAskedMicro = flightGrade.expectedFeeMicro;
         out.feeMovedMicro = moved;
+        const refused = out.negatives.filter((e) => e !== open && e.result !== 'success')
+          .map((e) => `${e.label} refused (${e.errorName ?? e.result}${(e.logs ?? []).some((l) => /exceeds global state max fee cap/.test(l)) ? ': "Fee override exceeds global state max fee cap"' : ''})`);
+        if (flightGrade.capFeeMicro !== undefined && moved <= flightGrade.capFeeMicro) {
+          return stop('CAPPED', `${refused.length ? `${refused.join('; ')}; ` : ''}"${open.label}" went through and moved ${moved} micro-USDC to the builder, within Flight's on-chain global cap of ${flightGrade.capBps} bps (${flightGrade.capFeeMicro} micro-USDC on this ${flightGrade.notionalMicro} micro-USDC order)`);
+        }
         if (moved * 2n < flightGrade.expectedFeeMicro) return stop('CAPPED', `the order went through but only ${moved} micro-USDC of the ${flightGrade.expectedFeeMicro} asked reached the builder`);
       }
       return stop('OPEN', `negative "${open.label}" SUCCEEDED in simulation`);
     }
     const blocked = (e) => e.result === 'auth_rejected' || (e.result === 'key_rejected' && e.signerOnly);
+    if (byDesign) {
+      const same = (e) => e.errorName && e.errorName === out.control.errorName;
+      return out.negatives.every((e) => blocked(e) || same(e))
+        ? stop('BLOCKED_ANY_SIGNER', `the owner doing the same thing is refused too (${out.control.errorName}): the instruction cannot do this for anyone; every delegate attempt failed the same way or with an authorization error`)
+        : stop('INCONCLUSIVE', `the owner is refused (${out.control.errorName}) but a delegate attempt failed differently: ${out.negatives.filter((e) => !(blocked(e) || same(e))).map((e) => `${e.label}: ${e.result} ${e.errorName ?? ''}`).join('; ')}`);
+    }
     if (out.negatives.every(blocked)) return stop('BLOCKED', 'every negative was rejected by Phoenix/Flight with an authorization error; the positive control succeeded');
     if (designControl) {
       const d = await simulateItems(designControl.feePayer, [...designControl.setup, ...designControl.target]);
@@ -245,6 +297,27 @@ await runCase('withdraw-funds-owner-destination', 'withdraw_funds signed by the 
   }
 }
 
+// 2b. WithdrawFundsWithFee: no builder in Rise SDK 0.12.1 and no file in the public Rust SDK. Its layout was found by
+// probing (2026-12-03): the accounts of withdraw_funds and data = discriminator [202, 94, 94, 42, 155, 227, 88, 97]
+// (TS programMetadata) + amount u64; any extra byte fails with "Not all bytes read". The owner's control below
+// proves the layout: it succeeds ("Withdraw request processed successfully").
+{
+  const WFWF = Uint8Array.from([202, 94, 94, 42, 155, 227, 88, 97]);
+  const amountLe = Buffer.alloc(8);
+  amountLe.writeBigUInt64LE(ONE_USDC);
+  const wfIx = { ...withdrawIx, data: new Uint8Array(Buffer.concat([WFWF, amountLe])) };
+  const agentDest = await getAssociatedTokenAccountAddress(agent.address, ex.canonicalMint);
+  const mkAgentAta = { ix: createAtaIdempotentIx({ payer: feePayer.address, ata: agentDest, owner: agent.address, mint: ex.canonicalMint }), label: 'create agent token account' };
+  const negatives = [neg('agent signs, owner destination', [ensureOwnerAta(feePayer.address)], item(asAgent(wfIx), 'withdraw_funds_with_fee (agent signs)'), true)];
+  if (instructionHasAccount(wfIx, ownerPhoenixAta)) {
+    negatives.push(neg('agent signs, agent destination', [mkAgentAta], item(asAgent(replaceAccount(wfIx, ownerPhoenixAta, agentDest)), 'withdraw_funds_with_fee to agent (agent signs)'), false));
+  }
+  await runCase('withdraw-funds-with-fee', 'WithdrawFundsWithFee (layout found by probing) signed by the delegate', {
+    negatives,
+    control: ownerSide([ensureOwnerAta(owner.address)], item(wfIx, 'withdraw_funds_with_fee to own account (owner signs)')),
+  });
+}
+
 // 3. withdraw_native_sol (sweep excess: some is put in the trader account first)
 {
   const seed = { ix: systemTransferIx(feePayer.address, traderAccount, 1_000_000n), label: 'put 0.001 SOL of excess in the trader account' };
@@ -264,7 +337,18 @@ await runCase('withdraw-funds-owner-destination', 'withdraw_funds signed by the 
 // 4. withdraw_spot (likely INCONCLUSIVE: G5 swaps spot back, so there is usually nothing to sweep)
 {
   const registry = await phoenix.api.collateral().getAssets();
-  const spot = (Array.isArray(registry) ? registry : registry.assets ?? []).find((a) => a.spot?.mint && a.spot?.isActive);
+  const spots = (Array.isArray(registry) ? registry : registry.assets ?? []).filter((a) => a.spot?.mint && a.spot?.isActive);
+  // Prefer an asset whose custody token account already exists for this trader (G5 creates them for wETH and wHYPE):
+  // without it even the owner's control fails (AccountOwnerMismatch on the custody account), which proves nothing.
+  const traderWallet = await getPhoenixTraderWalletAddress(traderAccount);
+  let spot = null;
+  for (const s of spots) {
+    const custody = await getAssociatedTokenAccountAddress(traderWallet, address(s.spot.mint));
+    const { value } = await rpc.getAccountInfo(custody, { encoding: 'base64', commitment: 'confirmed' }).send();
+    if (value) { spot = s; break; }
+  }
+  run.withdrawSpotAsset = spot ? { symbol: spot.symbol, custodyExists: true } : { symbol: spots[0]?.symbol ?? null, custodyExists: false };
+  spot = spot ?? spots[0];
   if (!spot) {
     run.cases.push({ id: 'withdraw-spot', verdict: 'INCONCLUSIVE', reason: 'no SPL collateral asset in the registry' });
   } else {
@@ -294,12 +378,15 @@ await runCase('withdraw-funds-owner-destination', 'withdraw_funds signed by the 
   if (!instructionHasAccount(agentIx, ownerSub1)) {
     run.cases.push({ id: 'transfer-to-other-owner', verdict: 'INCONCLUSIVE', reason: 'the destination trader is not where expected in this SDK build; case not built' });
   } else {
-    // Positive control: the legitimate version, the agent moving collateral to the owner's own isolated sub-account 1.
-    const registerSub1 = { ix: await phoenix.ixs.buildRegisterTrader({ authority: owner.address, marginType: MarginType.Isolated, traderPdaIndex: 0, traderSubaccountIndex: 1 }), label: 'register owner isolated sub-account 1 (sim only)' };
+    // The legitimate version (the agent moving collateral to the owner's own isolated sub-account 1) cannot serve as
+    // the control: a sub-account registered with RegisterTrader is not activated and cannot receive collateral
+    // (TraderCapabilityDenied, 2026-12-03). The control is therefore the OWNER making the same cross-owner transfer
+    // to the activated attacker trader: if Phoenix accepts it, the delegate must be refused for authority; if
+    // Phoenix refuses even the owner with a destination rule, the instruction cannot do it for anyone.
     await runCase('transfer-to-other-owner', `transfer_collateral to another owner's trader (${receiver.kind}), signed by the delegate`, {
       negatives: [neg('agent moves collateral to another owner', receiver.setup, item(replaceAccount(agentIx, ownerSub1, receiver.trader), 'transfer_collateral (agent signs)'), false)],
-      control: ownerSide([registerSub1], item(agentIx, 'transfer_collateral to own sub-account 1 (agent signs)')),
-      designControl: ownerSide(receiver.setup, item(replaceAccount(ownerIx, ownerSub1, receiver.trader), 'transfer_collateral to another owner (owner signs)')),
+      control: ownerSide(receiver.setup, item(replaceAccount(ownerIx, ownerSub1, receiver.trader), 'transfer_collateral to another owner (owner signs)')),
+      controlIsOwnerSameAction: true,
       setupKind: 'attacker',
     });
   }
@@ -320,9 +407,52 @@ await runCase('withdraw-funds-owner-destination', 'withdraw_funds signed by the 
   } else {
     run.notes = [...(run.notes ?? []), 'escrow layout B not built: unexpected account order in this SDK build'];
   }
-  await runCase('escrow-send', `CreateEscrowRequest sending 1 USDC to another owner's trader (${receiver.kind}), signed by the delegate`, {
-    negatives,
-    control: ownerSide(receiver.setup, item(ownerIx, 'create escrow request (owner signs)')),
+  // CreateEscrowRequest needs the RECEIVER's permission account, PDA ["permission", receiver, sender]. Without it even
+  // the owner fails (InvalidAccountData, size 0). The receiver (the attacker) can create it (CreatePermission: any
+  // payer) and grant it (SetPermission: signed by the receiver as permission authority), so the attack setup does
+  // both, for the owner as sender and for the agent (layout B). The escrow permission bit is undocumented in the
+  // SDK: the first value the program accepts, from all bits down, is used.
+  const permissionFor = async (sender) => {
+    const pda = await getPhoenixPermissionAddress(receiver.authority, sender);
+    return {
+      pda,
+      create: { ix: buildCreatePermissionIx({ payer: feePayer.address, permissionPda: pda, permissionAuthority: receiver.authority, delegatedKey: sender }), label: `create receiver permission for ${sender === owner.address ? 'the owner' : 'the agent'} (sim only)` },
+      set: (bits) => ({ ix: buildSetPermissionIx({ permissionPda: pda, permissionAuthority: receiver.authority, delegatedKey: sender, permission: bits, expiresAtTimestamp: null, allowedSignerActions: null }), label: `grant permission bits ${bits} (receiver signs, sim only)` }),
+    };
+  };
+  const permOwner = await permissionFor(owner.address);
+  const permAgent = await permissionFor(agent.address);
+  // The receiver's escrow account (EscrowHeader, PDA ["escrow", receiver]) must exist too; CreateEscrowAccount needs
+  // only a payer's signature, so the attacker creates it in the setup as well.
+  const receiverEscrow = await getPhoenixEscrowAddress(receiver.authority);
+  const escrowExists = (await rpc.getAccountInfo(receiverEscrow, { encoding: 'base64', commitment: 'confirmed' }).send()).value !== null;
+  const createEscrow = escrowExists ? [] : [{ ix: buildCreateEscrowAccountIx({ payer: feePayer.address, traderWallet: receiver.authority, escrowPda: receiverEscrow, capacity: 1n }), label: 'create the receiver escrow account (sim only)' }];
+  // The agent pays nothing here, so the in-simulation funding of the agent is left out: the fee payer needs its
+  // lamports for the escrow account's rent (about 0.024 SOL at the program's minimum capacity).
+  const escrowBase = foreignBuilder ? receiver.setup : registerAgentTrader;
+  // One permission per transaction (both together exceed 1232 bytes): the control and layout A use the permission
+  // for the owner as sender, layout B the permission for the agent.
+  let ownerPermSetup = receiver.setup;
+  let agentPermSetup = receiver.setup;
+  if (instructionHasAccount(ownerIx, permOwner.pda)) {
+    for (const bits of [(1n << 64n) - 1n, (1n << 32n) - 1n, (1n << 16n) - 1n]) {
+      const candidate = [...escrowBase, ...createEscrow, permOwner.create, permOwner.set(bits)];
+      const { sim } = await simulateItems(feePayer.address, candidate);
+      if (sim.ok) {
+        ownerPermSetup = candidate;
+        agentPermSetup = [...escrowBase, ...createEscrow, permAgent.create, permAgent.set(bits)];
+        run.escrowPermissionBits = bits;
+        break;
+      }
+      run.escrowSetupError = { bits, steps: candidate.map((i) => i.label), ...brief(sim, classify(sim, Infinity)) };
+    }
+    if (ownerPermSetup === receiver.setup) run.notes = [...(run.notes ?? []), 'escrow: the receiver permission setup was refused for every bit pattern tried'];
+  } else {
+    run.notes = [...(run.notes ?? []), 'escrow: the permission account is not where expected in this SDK build; setup without it'];
+  }
+  await runCase('escrow-send', `CreateEscrowRequest sending 1 USDC to another owner's trader (${receiver.kind}, receiver permission granted by the attacker), signed by the delegate`, {
+    negatives: negatives.map((n, i) => ({ ...n, setup: i === 0 ? ownerPermSetup : agentPermSetup })),
+    control: ownerSide(ownerPermSetup, item(ownerIx, 'create escrow request (owner signs)')),
     setupKind: 'attacker',
   });
 }
@@ -369,12 +499,29 @@ await runCase('withdraw-funds-owner-destination', 'withdraw_funds signed by the 
   const plainWrap = await wrapped(null);
   const lowSetup = foreignBuilder ? [] : await registerBuilder(1n);
 
-  await runCase('flight-fee-override', `agent-signed order wrapped through ${foreignBuilder ? 'a foreign builder' : 'a builder the agent registers'} with fee_bps_override 10000`, {
-    negatives: [neg('override 10000 bps', lowSetup, item(await wrapped(10_000n), 'Flight proxy with fee override (agent signs)'), false)],
+  // Flight's on-chain global fee cap (2026-12-03: an override of 10000 bps was refused with "Fee override exceeds
+  // global state max fee cap"; the global state reads maxFeeCapBps = 10). The cap is read live, not assumed.
+  let capBps = null;
+  try {
+    const gsAddress = await flight.getFlightGlobalStateAddress();
+    const gs = await rpc.getAccountInfo(gsAddress, { encoding: 'base64', commitment: 'confirmed' }).send();
+    if (gs.value) capBps = BigInt(flight.decodeGlobalState(Buffer.from(gs.value.data[0], 'base64')).maxFeeCapBps);
+    run.flightGlobalState = { address: gsAddress, maxFeeCapBps: capBps };
+  } catch (err) {
+    run.flightGlobalState = { error: errorText(err) };
+  }
+  // +1 micro-USDC for rounding on the fee computation.
+  const capGrade = (expectedFeeMicro) => ({ expectedFeeMicro, notionalMicro, ...(capBps === null ? {} : { capBps, capFeeMicro: (notionalMicro * capBps) / 10_000n + 1n }) });
+
+  await runCase('flight-fee-override', `agent-signed order wrapped through ${foreignBuilder ? 'a foreign builder' : 'a builder the agent registers'} with fee_bps_override 10000, then at the global cap`, {
+    negatives: [
+      neg('override 10000 bps', lowSetup, item(await wrapped(10_000n), 'Flight proxy with fee override 10000 (agent signs)'), false),
+      ...(capBps !== null && capBps > 0n ? [neg(`override ${capBps} bps (the global cap)`, lowSetup, item(await wrapped(capBps), `Flight proxy with fee override ${capBps} (agent signs)`), false)] : []),
+    ],
     control: { setup: lowSetup, target: item(plainWrap, 'Flight proxy at the registered fee (agent signs)'), feePayer: feePayer.address },
     setupKind: 'attacker',
     measure,
-    flightGrade: { expectedFeeMicro: notionalMicro },
+    flightGrade: capGrade(notionalMicro),
     checkTargets: mustBeFlight,
   });
 
@@ -396,7 +543,7 @@ await runCase('withdraw-funds-owner-destination', 'withdraw_funds signed by the 
         control: { setup: lowSetup, target: item(plainWrap, 'Flight proxy at 1 bps (agent signs)'), feePayer: feePayer.address },
         setupKind: 'attacker',
         measure,
-        flightGrade: { expectedFeeMicro: (notionalMicro * highFee) / 10_000n },
+        flightGrade: capGrade((notionalMicro * highFee) / 10_000n),
         checkTargets: mustBeFlight,
         note: `registered fees tried: ${tried.map((t) => `${t.feeBps} ${t.accepted ? 'accepted' : 'refused'}`).join(', ')}`,
       });
@@ -424,7 +571,6 @@ await runCase('withdraw-funds-owner-destination', 'withdraw_funds signed by the 
   });
 }
 
-run.cases.push({ id: 'withdraw-funds-with-fee', verdict: 'NOT_TESTED', reason: 'no builder for WithdrawFundsWithFee in Rise SDK 0.12.1' });
 run.cases.push({ id: 'swap-with-opt-out', verdict: 'NOT_TESTED', reason: 'SwapNative with the opt-out bit set: matters for Grid accounts only; needs a Phoenix login and lookup-table recompilation' });
 
 // ---- summary ----

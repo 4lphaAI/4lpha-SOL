@@ -10,12 +10,13 @@
 //
 // Dry run (default): asks Phoenix for both legs (every market unless --market), runs the checks, lists the
 // programs and lookup tables from the compiled bytes (the evidence for the G6 allowlist), simulates. Signs nothing
-// and loads no key, except with --login: then the agent key is loaded ONLY to sign Phoenix's login message.
+// and loads no key, except with --login: then the owner key (or the agent's, with --login-as=agent) is loaded ONLY
+// to sign Phoenix's login message.
 // Live (--live --market=SOL, the operator's go, 20 USDC or less): one swap in, then exactly the amount received
 // (read on chain) swapped back. --swap-back swaps the market's whole spot balance back to USDC (cleanup).
 // Needs G2 first: the main account delegated to the agent with position-authority swaps enabled.
 //
-// Usage: npm run gate:g5 -- [--market=SOL|BTC|ETH|HYPE] [--usdc=2] [--slippage-bps=50] [--login] [--swap-back] [--live]
+// Usage: npm run gate:g5 -- [--market=SOL|BTC|ETH|HYPE] [--usdc=2] [--slippage-bps=50] [--login] [--login-as=owner|agent] [--swap-back] [--live]
 import {
   MAIN_ACCOUNT,
   MAX_GATE_USDC_MICRO,
@@ -42,7 +43,7 @@ import {
 installErrorGuard('G5');
 const MARKETS = ['SOL', 'BTC', 'ETH', 'HYPE'];
 
-const { live, opts, flags } = parseArgs(['market', 'usdc', 'slippage-bps'], ['login', 'swap-back']);
+const { live, opts, flags } = parseArgs(['market', 'usdc', 'slippage-bps', 'login-as'], ['login', 'swap-back']);
 if (opts.market && !MARKETS.includes(opts.market)) throw new Error(`--market must be one of ${MARKETS.join(', ')}`);
 if ((live || flags['swap-back']) && !opts.market) throw new Error('pass --market=SOL (or BTC, ETH, HYPE): live runs and --swap-back handle one market');
 const markets = opts.market ? [opts.market] : MARKETS;
@@ -54,19 +55,28 @@ if (!Number.isInteger(slippageBps) || slippageBps < 1 || slippageBps > 100) thro
 const { rpc, phoenix, rpcLabel } = connections({ withAuth: true, live: live || Boolean(flags.login) });
 banner('G5', live, rpcLabel);
 const run = openRun('G5', live ? 'live' : 'dry');
-const owner = await resolveParty('owner', { live: false }); // the owner never signs in G5: its key is never loaded
-const agent = await resolveParty('agent', { live: live || Boolean(flags.login) });
+// Who logs in to Phoenix. Phoenix's docs (api/trader/build-spot-collateral-swap-transaction): "User callers must
+// authenticate as the wallet named by `authority`; service accounts with the route scope may build for any
+// authority." Logged in as the agent we got 403 "Not authorized to build swaps for this authority" (2026-12-03).
+// So the gate logs in as the OWNER by default: the owner key signs ONLY Phoenix's login message (off-chain); the
+// swap transaction is still signed by the agent and the fee payer only, and the checks refuse an owner signature.
+// In the product the plane needs a Phoenix service account with the route scope instead (ask Phoenix).
+const loginAs = opts['login-as'] ?? 'owner';
+if (!['owner', 'agent'].includes(loginAs)) throw new Error('--login-as must be owner or agent');
+const needLogin = live || Boolean(flags.login);
+const owner = await resolveParty('owner', { live: needLogin && loginAs === 'owner' });
+const agent = await resolveParty('agent', { live: live || (needLogin && loginAs === 'agent') });
 const feePayerParty = (await resolveParty('feePayer', { live, required: false })) ?? agent;
-if (owner.throwaway && live) throw new Error('live mode needs GATE_OWNER_ADDRESS (the owner key is not used in G5)');
+if (owner.throwaway && live) throw new Error('live mode needs the owner address (the owner key signs only the Phoenix login message)');
 if ([agent.address, feePayerParty.address].includes(owner.address)) throw new Error('the agent and fee payer must differ from the owner');
 run.inputs = {
   markets, amountMicro, slippageBps, swapBack: Boolean(flags['swap-back']), login: live || Boolean(flags.login),
   owner: partyLabel(owner), agent: partyLabel(agent), feePayer: partyLabel(feePayerParty),
 };
 run.whitelist = { owner: await whitelistStatus(phoenix, owner.address), agent: await whitelistStatus(phoenix, agent.address) };
-if (live || flags.login) {
-  run.phoenixLogin = await phoenixWalletLogin(phoenix, agent.signer);
-  if (!run.phoenixLogin.ok && live) throw new Error(`Phoenix login as the agent failed: ${toJson(run.phoenixLogin.attempts)}`);
+if (needLogin) {
+  run.phoenixLogin = { as: loginAs, ...(await phoenixWalletLogin(phoenix, loginAs === 'owner' ? owner.signer : agent.signer)) };
+  if (!run.phoenixLogin.ok && live) throw new Error(`Phoenix login as the ${loginAs} failed: ${toJson(run.phoenixLogin.attempts)}`);
 }
 
 // The live registry decides each market's collateral asset (CLAUDE.md "Collateral facts come from the live registry").
@@ -251,7 +261,7 @@ function finish() {
   run.finishedAt = new Date().toISOString();
   run.save();
   printSummary(run, [
-    ...(run.phoenixLogin ? [`Phoenix login as the agent: ${run.phoenixLogin.ok ? `ok (${run.phoenixLogin.signatureEncoding})` : 'FAILED'}`] : []),
+    ...(run.phoenixLogin ? [`Phoenix login as the ${run.phoenixLogin.as ?? "agent"}: ${run.phoenixLogin.ok ? `ok (${run.phoenixLogin.signatureEncoding})` : 'FAILED'}`] : []),
     ...(run.checks ? [`checks: ${Object.entries(run.checks).map(([k, v]) => `${k} ${v ? 'ok' : 'FAILED'}`).join(', ')}`] : []),
   ]);
 }

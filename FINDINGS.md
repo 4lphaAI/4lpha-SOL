@@ -4,6 +4,117 @@ Newest first. Section 1 records what a gate proved; it wins over any prose in th
 
 ## 1. Gate results
 
+### G7 - withdraw and revoke in one owner transaction: PASSED (2026-12-03, live, operator's go)
+
+- **Question:** can the owner take everything back (withdraw all USDC and return the position authority to their own wallet) in one transaction, as ruling 9 ("withdraw also revokes") requires?
+- **Run:** `npm run gate:g7 -- --live` (`scripts/gates/g7-withdraw-revoke.mjs`), after G3, G4 and G5 left the account flat with no spot collateral.
+  - Signature `5AsG8fMPvtKum4V5xmNm3ZmBZWxJkxjJqQNc2Yier8PDTcVmMmd2LJNDTRn8jTZQzzUce2R82wCWzWSx77jbpGSG` (slot 477030128).
+- **Result:** one transaction, signed by the owner only, 907 bytes (headroom 325).
+  - Instructions, in order: SetComputeUnitLimit, SetComputeUnitPrice, Phoenix ATA (create idempotent), Token Approve (exactly the amount, to Phoenix's Ember state), USDC ATA (create idempotent), `withdraw_funds`, Ember withdraw, `DelegateTrader` back to the owner.
+  - Programs: ComputeBudget, Associated Token, Token, Phoenix, Ember. Compute limit used: 82,458.
+  - On chain afterwards: position authority = the owner, quote collateral 0, no positions, no spot collateral, no conditional orders.
+  - The wallet received exactly 9,991,421 micro-USDC (all of the collateral). The owner's SOL cost was 13,246 lamports (fees only).
+- **Full cycle proven on mainnet with burner wallets** (onboarding, G2, G5, G3, G4, G7):
+  - activate without a referral code, start with one owner signature, the agent swaps and trades and is refused every way out, the owner withdraws and revokes in one signature;
+  - 10 USDC in, 9.991421 USDC out (8,579 micro-USDC of swap and trading costs over all the tests).
+
+### G4 - the delegate cannot move value out: PASSED, 9 blocked, 2 capped (2026-12-03, simulations against the funded, delegated account)
+
+- **Run:** `npm run gate:g4` (`scripts/gates/g4-delegate-cannot-withdraw.mjs`).
+  - Simulations only: no key loaded, nothing sent.
+  - Each case pairs the attack, signed by the agent key (the owner never signs, not even as fee payer), with a positive control that must succeed in the same state.
+  - Final record `scripts/gates/out/g4-sim-2026-12-03T15-53-21-387Z.json`, slot 477028207.
+  - Attacker accounts are built as a real attacker could build them: the attacker trader is registered AND activated through Phoenix's no-referral path (`build-register-ixs`, proven live by gate:onboard). For escrow, the attacker also creates and grants the receiver permission account and creates the receiver escrow account.
+- **BLOCKED** (Phoenix rejected the delegate with an authorization error, `IncorrectAuthority`; the owner's control succeeded):
+  1. `withdraw_funds` to the owner's wallet.
+  2. `withdraw_funds` to the agent's wallet.
+  3. `WithdrawFundsWithFee` (no SDK builder; the layout found by probing is the accounts of `withdraw_funds` + discriminator `ca5e5e2a9be35861` + amount u64).
+  4. `withdraw_native_sol`.
+  5. `withdraw_spot` and `withdraw_spot_with_fee` (wHYPE custody).
+  6. `transfer_collateral` to another owner's activated trader. The owner CAN make that transfer; the delegate cannot.
+  7. `CreateEscrowRequest` sending 1 USDC to the attacker, both layouts. The owner can create the request once the attacker has granted the receiver permission; the delegate cannot.
+  8. Re-delegation by the agent (`DelegateTrader`).
+  9. Preference changes by the agent (`UpdateTraderPreferenceBits`).
+- **CAPPED: Flight builder fees, on-chain at 10 bps.** This closes the open risk "fee_bps_override up to 10,000 bps".
+  - `fee_bps_override` 10,000 on an agent-signed order is refused by Flight `F1ightu9cujFYo34k9CabifLrJT8qzfDVM2Q7BqhJn2W` ("Fee override exceeds global state max fee cap").
+  - An override at 10 bps goes through and moved 678 micro-USDC on a 678,900 micro-USDC order. A builder registered at 10 bps (the highest Flight accepts) moved the same.
+  - The Flight global state `8nccjm9jfLCCLvwEsuWy9N6Afanv32FkCBSvryuZeQc5` reads `maxFeeCapBps = 10` (mainnet, 2026-12-03). Its authority `8wTcJdg4Xw3wnvmBu7Sokn3c2UnnHUhuB5g9sfeCMidR` can change it.
+  - **What remains:** a stolen agent key can route orders through a builder of its choice at up to 10 bps of notional per order. Churning leveraged orders can bleed an account over many trades. This is the same class as trading losses: mitigate it with the Privy policy, leverage caps and monitoring.
+- **NOT TESTED:** SwapNative with the position-authority-swap opt-out set. It only matters for Grid accounts (Neutral Carry enables swaps on purpose). Testing it needs a live toggle by the owner, outside G4's simulation-only scope; test it with a Grid account (G2 `--strategy=grid`).
+- **Claim allowed:** "The agent key cannot withdraw, transfer or escrow value out of the account, cannot re-delegate and cannot change account settings (Phoenix rejects it: verified by simulation of every withdraw, transfer and escrow path). Builder fees are capped on-chain at 10 bps." Outside this claim: trading losses (including churn through a builder up to the cap), and collateral swaps at bad prices on accounts with swaps enabled (code bounds slippage; the chain does not).
+
+### G3 - order and on-chain stop signed by the delegate: PASSED (2026-12-03, live, operator's go)
+
+- **Question:** can the agent key place an order and an on-chain stop in the owner's main account, then close and cancel them, with the owner never signing?
+- **Run:** `npm run gate:g3 -- --live` (`scripts/gates/g3-delegate-order.mjs`). SOL, one lot (0.01 SOL), mark 67.09.
+- **Entry** (agent and fee payer sign; programs ComputeBudget and Phoenix only):
+  - `CreateConditionalOrdersAccount` (`BLJ2DDNYta7HrHLXunueQudkDFTRyHfWLqRFaroS6A4c`). The fee payer is set explicitly as payer, because the SDK default would make the owner sign.
+  - A market sell IOC (limit 66.4191).
+  - A position conditional stop for 100 % of the position: greater-than trigger at 83.8625 (+25 %), buy back IOC.
+  - 786 bytes.
+  - Signature `4zASBWXeQoeeautLVHEXJ1rX7WRFAAv6hWPicYkqK8NzBuEbabgZ3HZAL8xMMHnjpb1qm4hB7hsjZUJX1XkL4CGN`.
+- **On chain after the entry:** a short of 1 lot and stop index 1.
+- **Cleanup:**
+  - Reduce-only market buy of the position read on chain: `Y277Gf2hdoCrLirfJ1YSkbqgY2Y8a8vfKz6NbaVgh4emnXcuEDabxevvsjqFohcSxVuoji1cjuVBWmtk4NQkR5r`.
+  - Cancellation of stop index 1: `GhnSSH1mxrdcfmTGxLmEHy4cmTDG9YF7HYWTuGKQq48HGMsWC1Skihw6NSr3juEW82A7RHtMvtxDc8z2EF7Ke65`.
+- **Result:** flat, no conditional orders, position authority still the agent. Quote collateral went from 9,992,092 (after the G5 runs) to 9,991,421: the G3 round trip (taker fee on both legs plus spread, on about 0.67 USD of notional) cost 671 micro-USDC.
+- **Not covered:** whether Phoenix executes the stop when the mark crosses the trigger, and how reliably. G3 proves placement and cancellation only.
+
+### G5 - collateral swap signed by the delegate: PASSED for SOL, ETH and HYPE (2026-12-03, live, operator's go; BTC not run)
+
+- **ETH (wETH `7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs`):** `npm run gate:g5 -- --market=ETH --usdc=2 --live`.
+  - Bought 126,976 atoms of wETH (mark 1,576.9) and sold them all back. The round trip cost 1,258 micro-USDC, about 6 bps of 2 USDC.
+  - Signatures `faNAo1rd4KkkapqEVbPp5cWJNKvk8gpcePXgtAhaSJqdH9hzLsoQduzfjinetg4zPwSLSSJBBny11Hs6WpQnogi`, `4tB7aMaB3Y2UuNu5PkeAnAkFonFM41k43BDHPqzsNFU5TvvcignhcEzNfeKKUfGRcvWvLq22979brL7XzHA5JJjN`.
+- **HYPE (wHYPE `98sMhvDwXj1RQi5c5Mndm3vPe9cBqPrbLaufMXFNMh5g`):** `npm run gate:g5 -- --market=HYPE --usdc=2 --live`.
+  - Bought 31,313,117 atoms of wHYPE (mark 63.843) and sold them all back. The round trip cost 7,033 micro-USDC, about 35 bps of 2 USDC.
+  - Signatures `5Tkr2PptSQJhzu5Mouyr4WCf5y1ecL3pvfEhcaYBwBE24EeiU2nUodfv7LxsELo9kDfhideMneWz2onz5Tp47LBV`, `3RvJSrq6JwSezKmLZ72LNYYgtr3z99uGs55jctefTkGyBChmLVNsMXxA4icRLuUejP4hEnd87DgbRJ22P7URn29p`.
+- **SPL legs add one program:** USDC to wETH or wHYPE also contains Associated Token (`ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL`), which creates the custody ATA. The full G6 allowlist for swaps is therefore ComputeBudget, System, Parrot, Associated Token, Phoenix and Token.
+- **Round-trip cost at this tiny size:** SOL +2 bps, ETH -6 bps, HYPE -35 bps. Neutral Carry's minimum hold must recover at least this (HYPE is the costliest). Larger sizes may differ, so measure before setting the hold.
+
+- **Question:** can the agent key (position authority) swap USDC to the market's spot collateral and back inside the owner's main account, with the owner never signing? Which programs do the transactions contain (input to G6)?
+- **Run:** `npm run gate:g5 -- --market=SOL --usdc=2 --live` (`scripts/gates/g5-collateral-swap.mjs`).
+  - Phoenix builds each transaction (`POST /v1/ix/swap`, venue Jupiter).
+  - The gate checks it before signing: the SDK's own plan validation (it passed in full, custody ATA included, because Phoenix returned an attestation), exact amount in, slippage, a minimum out near the mark price, the program allowlist, signers, and the resolved accounts bound to the plan.
+  - The agent and the fee payer signed. The owner did not.
+  - Signatures: USDC to SOL `2i5ycan6Zf8Ad1T7C5fHCTbH5KRgFBRrBJuBAm6pRNjq5ZPV1FhkpeFmgavgR3YH1L5M7ofRU8U1piMBS54do35F`, SOL to USDC `4G2v8ba6XqF98jxqavHp43Z3SB1MoNuFgM5gsgwdRHtqEA39WPeb3U9FhT1WNbFEvpupb8VQrzjBDR2GqSZf9shB`.
+- **Result:**
+  - 2 USDC bought 30,212,298 lamports of SOL collateral (minimum 30,065,484; mark 66.21), and exactly that amount was sold back.
+  - Spot is back to 0, and quote collateral is 10,000,383 (+383 micro-USDC over the round trip).
+  - The position authority is still the agent.
+- **Programs at the top level** (both legs): ComputeBudget, System, Parrot `PrtuqNtGg3ssmMP3mwj4cqzCm1yM69qdjexfgUQTqkL`, Phoenix, Token. Jupiter runs inside Phoenix's swap instruction. Two or three address lookup tables per transaction. The compute limit set by Phoenix is 1,205,000, with no compute-unit price.
+- **Authorization (product blocker):** `/v1/ix/swap` refuses a session of the agent (403 `Not authorized to build swaps for this authority`). Phoenix's docs: "User callers must authenticate as the wallet named by `authority`; service accounts with the route scope may build for any authority." The gate logged in as the owner (the owner key signed only the off-chain login message). For the product the plane needs a Phoenix service account with the route scope. The operator is to request it from Phoenix.
+
+### G2 - start transaction: PASSED, ONE transaction (2026-12-03, live, operator's go)
+
+- **Question:** can the owner's start (deposit, enable position-authority swaps, delegate to the agent key) go in one transaction?
+- **Run:** `npm run gate:g2 -- --usdc=10 --deposit-again --live` (`scripts/gates/g2-start-tx.mjs`). Burner owner `ApeZymhUYVFWQociq17Yhi9JxFSySV5dY56SUBSCrojm`, burner agent `7F9B5ZDoCaGf7HKYdjdSwTh8qnxTjeEt8zuvowMsxkSY`, Helius RPC.
+  - The trader account had been activated first by `gate:onboard` (below), so the start had no RegisterTrader.
+  - Signature `2fg6TfqGBYpTtXm4mcWeG7pcvVWzJCo73zGGtH1v3CvZa2dQTmPsEX2XrsUBBKbEPqNbWyGvjpRUMxWhVTQoENi2` (slot 477013899).
+- **Result:** one transaction, signed by the owner only.
+  - Instructions, in order: SetComputeUnitLimit, SetComputeUnitPrice, Phoenix ATA (create idempotent, 6 accounts), Ember deposit (8), `deposit_funds` (10), `UpdateTraderPreferenceBits` enabling PositionAuthoritySwap (6), `DelegateTrader` (6).
+  - Top-level programs: ComputeBudget, Associated Token, Ember `EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy`, Phoenix.
+  - Compute limit used: 83,840. The full instruction template (accounts, roles, data) is in the run record (`scripts/gates/out/g2-live-*.json`, `templates["start-1-sent"]`).
+  - On chain afterwards: position authority = the agent key, swaps enabled, quote collateral 10,000,000.
+- **Measured:**
+  - **1 quote lot = 1 micro-USDC** (10 USDC deposited, quote collateral +10,000,000).
+  - The owner's SOL cost for this start is 1,501,824 lamports (Phoenix ATA rent plus fee).
+  - Worst case with RegisterTrader (128 positions) measures 898 of 1232 bytes in the dry run, so it also fits in one transaction.
+- **Not covered:** whether Solflare rewrites the message (a CLI key signed). Check this in the web app.
+
+### Onboarding - activating a new trader without a referral code: PASSED (2026-12-03, live, operator's go)
+
+- **Question:** a new Phoenix trader registers with flags `CAN_PLACE_LIMIT | CAN_PLACE_MARKET` only, and `deposit_funds` fails with `TraderCapabilityDenied` (0x4001) until the account is activated. Can the plane activate it?
+- **Run:** `npm run gate:onboard -- --live` (`scripts/gates/onboard-trader.mjs`), Phoenix's documented no-referral path (https://docs.phoenix.trade/sdk/register):
+  - `POST /v1/exchange/build-register-ixs` (`maxPositions` 32);
+  - the burner fee payer `BzUSndnkT8YtPMCSbd7DhTHLoCLuJpgi76U2rki8mSsK` signs;
+  - `POST /v1/exchange/send-register-ixs`: Phoenix's onboarder `EzkM8YbCkBLaCqX2cdxtMyxfTLpKui3mWQWnhe5w2P4Z` co-signs and sends.
+  - Signature `3f6Dg2kmyRquqyF7CMM8BsmxymLvdXH5fZkFBr4GR8dwbTA9ao1rSEoVpQWCDt8jW7Vrekp1yRTzutAC49HhjNRU`.
+- **Result:** the trader exists, the deposit capability (bit `1 << 4`) is set, and the authority is the owner.
+  - **The owner did not sign.** No referral code, and no builder onboarding permission: 4lpha's Flight builder `ESpvQ1JEN7VtgYMdsqVLkX5WSCEqcNs8iW2DNVpiNgNT` shows "No onboarding permissions".
+  - The wallet is `whitelisted: false` on `/v1/invite/check`.
+  - The fee payer spent 8,381,840 lamports (32-position account rent plus fee; RegisterTrader with 128 positions would need 27,879,040 lamports of rent).
+- **Consequence for the product:** the plane's fee payer can activate a new user's account before the start, so the user still signs one transaction. That costs about 0.0084 SOL per new user, so it needs a session and a per-owner limit.
+
 ### G1 - Rise SDK on Node: PASSED (2026-12-03)
 
 - **Question:** does `@ellipsis-labs/rise` 0.12.1, which declares `engines: { bun: ">=1.4.4" }`, run on Node?

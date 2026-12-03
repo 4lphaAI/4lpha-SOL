@@ -14,6 +14,19 @@ Format:
 
 ---
 
+## 2026-12-03 (ICT, night, ~22:55) - plane - operator's session (finished G4)
+
+- Did: finished `scripts/gates/g4-delegate-cannot-withdraw.mjs` at the operator's request (it was written by the G4 session, which had stopped). Changes:
+  - The attacker trader is activated through `build-register-ixs` (a plain RegisterTrader cannot receive collateral, which hid the risk).
+  - The transfer case uses the owner's own cross-owner transfer as the control. A new `controlIsOwnerSameAction` mode yields BLOCKED_ANY_SIGNER when Phoenix refuses even the owner with a destination rule.
+  - The escrow attacker setup creates the receiver escrow account and the receiver permission, and grants that permission. The permission for the agent goes in its own transaction (both together exceed 1232 bytes).
+  - `withdraw_spot` uses an asset whose custody account exists (wHYPE after G5).
+  - Flight cases read `maxFeeCapBps` from the Flight global state and test an override at the cap. A fee at or below the cap is graded CAPPED.
+  - `WithdrawFundsWithFee` is tested with the layout found by probing.
+  - In-simulation agent funding is 0.02 SOL, and simulations retry on 429.
+- Result: **9 BLOCKED, 2 CAPPED (Flight cap 10 bps), 0 INCONCLUSIVE, 1 NOT_TESTED** (swap with the opt-out bit: Grid accounts only). Recorded in `FINDINGS.md`. Run by this session on the public RPC with the burner public addresses (simulations only).
+- Open: the operator should update `CLAUDE.md` "Open risk, Flight builder fee": the on-chain cap is 10 bps, and churn through a builder is the residual risk. G7 can run now.
+
 ## 2026-12-03 (ICT, night, ~22:05) - plane - operator's session (gate G3b, manual trading)
 
 - Did: `scripts/gates/g3b-owner-order.mjs` (`npm run gate:g3b`), for `docs/specs/manual-trade.md` (on `plane/manual-trade`).
@@ -89,6 +102,13 @@ Format:
     - The fee payer spent 8,381,840 lamports (32 positions: rent plus fee), matching the Phoenix app's 0.00838 SOL.
     - The owner never signed.
     - Next: G2 with `--deposit-again`.
+  - **G2 live PASSED, one transaction** (recorded in `FINDINGS.md`).
+  - **G5 blocker for the product: swap building needs the owner's session or a Phoenix service account.**
+    - Logged in to Phoenix as the agent (wallet signature, base58, accepted), `/v1/ix/swap` answered 403 `Not authorized to build swaps for this authority`.
+    - Phoenix's docs (api/trader/build-spot-collateral-swap-transaction): "User callers must authenticate as the wallet named by `authority`; service accounts with the route scope may build for any authority."
+    - The delegate still SIGNS `swap_native` (`positionAuthority` is the swapper); only the API build call needs that authorization.
+    - G5 now logs in as the owner by default (`--login-as=owner`). The owner key signs only the login message, and the swap is signed by the agent and the fee payer, with the checks refusing an owner signature. So the gate can prove the on-chain delegate swap.
+    - **Product (operator):** ask Phoenix for a service account with the route scope for the plane, so it can build swaps for delegated traders 24/7. The alternatives are worse: keep each owner's Phoenix session (a login message from the user, fragile refresh), or build `swap_native` locally from Jupiter routes (unproven and slow to build).
 - Contract: the deploy flow gains an activation step for a non-activated owner (product decision pending). Solflare in-wallet perps users are probably already activated (unverified).
 - Open (operator):
   - Gates: a referral code to activate the burner owner, or Phoenix's help. G2 live is blocked until the owner can deposit.
