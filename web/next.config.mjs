@@ -1,0 +1,113 @@
+export default {
+  devIndicators: false,
+  turbopack: { root: import.meta.dirname },
+  async redirects() {
+    return [
+      {
+        source: "/chat.html",
+        destination: "/chat",
+        permanent: false,
+      },
+      {
+        source: "/copilot-draft.html",
+        destination: "/copilot/draft",
+        permanent: false,
+      },
+      {
+        source: "/copilot-panel.html",
+        destination: "/copilot",
+        permanent: false,
+      },
+      {
+        source: "/dashboard.html",
+        destination: "/agent",
+        permanent: false,
+      },
+      {
+        source: "/dashboard-paused.html",
+        destination: "/agent/paused",
+        permanent: false,
+      },
+      {
+        source: "/grid-configure.html",
+        destination: "/deploy/grid",
+        permanent: false,
+      },
+      {
+        source: "/hire-1-fund.html",
+        destination: "/hire/fund",
+        permanent: false,
+      },
+      {
+        source: "/hire-2-permissions.html",
+        destination: "/hire/permissions",
+        permanent: false,
+      },
+      {
+        source: "/hire-3-confirm.html",
+        destination: "/hire/confirm",
+        permanent: false,
+      },
+      {
+        source: "/hire-3-mismatch.html",
+        destination: "/hire/mismatch",
+        permanent: false,
+      },
+      {
+        source: "/hire-success.html",
+        destination: "/hire/success",
+        permanent: false,
+      },
+      {
+        source: "/index.html",
+        destination: "/screens",
+        permanent: false,
+      },
+      {
+        source: "/marketplace.html",
+        destination: "/",
+        permanent: false,
+      },
+      {
+        source: "/marketplace-futures-dca.html",
+        destination: "/marketplace/futures-dca",
+        permanent: false,
+      },
+      {
+        source: "/stop-withdraw.html",
+        destination: "/agent/stop",
+        permanent: false,
+      },
+      {
+        source: "/strategy-neutral-carry.html",
+        destination: "/strategies/neutral-carry",
+        permanent: false,
+      },
+      {
+        source: "/trade.html",
+        destination: "/trade/sol",
+        permanent: false,
+      },
+      {
+        source: "/trade-agent-running.html",
+        destination: "/trade/sol/running",
+        permanent: false,
+      },
+      {
+        source: "/trade-manual.html",
+        destination: "/trade/sol/manual",
+        permanent: false,
+      },
+      {
+        source: "/withdraw-done.html",
+        destination: "/agent/withdraw/done",
+        permanent: false,
+      },
+      {
+        source: "/withdraw-ready.html",
+        destination: "/agent/withdraw",
+        permanent: false,
+      },
+    ];
+  },
+};
