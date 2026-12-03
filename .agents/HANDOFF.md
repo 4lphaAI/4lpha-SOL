@@ -14,6 +14,92 @@ Format:
 
 ---
 
+## 2026-12-03 (ICT, night, ~19:45) - plane - operator's session (gate scripts)
+
+- Did: branch `plane/gates` from `main` (not committed, not pushed). Gate scripts, dry run by default, `--live` only by the operator:
+  - `scripts/gates/lib/gate.mjs` (shared harness: 20 USDC cap in code, no key loaded in dry runs, each send once with signature and message hash on disk first, timeouts reconciled from chain, no RPC URL or key printed);
+  - `keys.mjs` (burner keys in `.gates/*.local.json`);
+  - `g2-start-tx.mjs`, `g3-delegate-order.mjs`, `g5-collateral-swap.mjs`, `g7-withdraw-revoke.mjs`;
+  - runbook in `scripts/gates/README.md`.
+  - Also: `package.json` gate scripts plus `@solana/kit` 8.6.0 pinned exactly, `.gitignore` (`.gates/`, `scripts/gates/out/`), `GATE_*` names in `.env.example`.
+- Found in the dry runs (public RPC, throwaway addresses, nothing signed):
+  1. **G2 size:** the worst-case start fits in ONE transaction (2 ComputeBudget, RegisterTrader, Phoenix ATA, Ember deposit, deposit_funds, enable swaps, DelegateTrader): 898 of 1232 bytes, headroom 334. Top-level programs: ComputeBudget, Phoenix `EtrnLzgb...`, Associated Token, Ember `EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy`. The only signer is the owner. Not yet known: whether Solflare rewrites the message.
+  2. **Registration always disables position-authority swaps** (SDK CHANGELOG; registration masks bit 1 off). Neutral Carry and Regime Switch therefore need an owner-signed `UpdateTraderPreferenceBits` (PositionAuthoritySwap, `set: true`) in the start transaction. G2 includes it.
+     - It is missing from the start template in `docs/specs/deploy-builder.md` (skeleton branch).
+     - `CLAUDE.md` "the swap opt-out stays off" reads as if off were the default; the operator should correct it.
+     - Open product question: should the permission sentences say "lets the agent swap your collateral"?
+  3. **Phoenix `/v1/ix/swap` needs an API session** (401 `missing_bearer_token`, also unsponsored). The plane must log in to Phoenix for each agent: a wallet signature over Phoenix's nonce message, which for Privy means `signMessage` (the Privy policy and the signer spec must allow it), or a Phoenix service account. G5 logs in as the agent and records whether Phoenix accepts it and which signature encoding works.
+  4. **Phoenix keeps a wallet whitelist, but on-chain registration is NOT gated in simulation.** Evidence:
+     - `GET /v1/invite/check/:wallet` answers `whitelisted: false` for a new wallet.
+     - The exchange snapshot lists `exchangeStatusFeatures: ["initialized","active","gated"]`.
+     - The SDK documents three ways in: a referral code (`/v1/referral/activate-tx`), an access code (`/v1/invite/activate`), and "builder onboarding without a referral code" (`api.exchange().buildRegisterIxs` / `sendRegisterIxs`, which Phoenix co-signs as onboarder; it needs 4lpha registered as a Flight builder).
+     - **Later the same night (G4 exercise):** RegisterTrader for a fresh random wallet SUCCEEDED in simulation (registering both a trader and a Flight builder at 1 bps). So the gate is probably at the API or app level (the swap route already needs a session).
+     - Consequences:
+       - **For the gates:** G2's dry run with a funded owner settles it. G2's verdict states "gated" only when Phoenix rejects RegisterTrader itself; otherwise it says "may be gated".
+       - **For the product:** whether a non-whitelisted wallet can trade, and log in to the API that swaps need, is untested. It remains an operator question how new users onboard: users already whitelisted (Solflare in-wallet perps users may be), a referral or access code, or 4lpha builder onboarding (ties into decision 6).
+  5. The sponsored swap helper does not support USDC to spot; G5 uses the unsponsored route.
+  6. **G3:** entry (conditional-orders account, sell IOC, position stop) is 690 bytes; programs ComputeBudget and Phoenix only. The SDK defaults the payer of conditional orders to the owner, which would make the owner a signer, so the payer must be set explicitly (the fee payer).
+  7. **G7:** withdraw plus revoke fits in one transaction, 907 bytes.
+  8. **Flight caps registered builder fees (simulation, 2026-12-03):** RegisterBuilder accepted 10 bps and refused 25, 50, 100 bps and up with `InvalidInstructionData`. The "attacker registers a high-fee builder" route is closed on chain. The `fee_bps_override` route is still untested: G4 runs it against the real delegated account. Relevant to decision 6 (the builder fee rate; Solflare charges about 5 bps).
+- Contract: none yet. G2's live record fills `expected.instructions`, `programs` and `minSolLamportsToStart`.
+- Tests: no unit tests (scripts). Dry runs of G2, G3, G5 and G7 run end to end, before and after the review fixes.
+- Review: one independent read-only review of the live paths (a subagent; it ran only dry runs).
+  - Verdicts: properties 1 (no key in a dry run), 3 (send once), 4 (owner never signs in G3 and G5) and 5 (no secrets) held. Property 6 (nothing left open silently) did not hold.
+  - Fixed after the review:
+    - **G5 signs Phoenix-built bytes only after checks:** the SDK's own `fetchCollateralSwapPlan` validation, plus exact amount in, slippage, a compute-budget cap, a program allowlist, one Phoenix instruction on the owner's trader with lookup tables resolved, and signers. The API host is pinned in live mode.
+    - Each signature and its Solscan link are printed before the send, and the record path when the run starts.
+    - Every live path has try/catch, and its message names what may be open.
+    - Reads after a send use `minContextSlot`.
+    - Expiry is decided by `isBlockhashValid` on our own RPC, and `processed` no longer counts as confirmed.
+    - Cleanup modes: `gate:g3 --cleanup`, `gate:g5 --swap-back`, and `gate:g7 --revoke-only` (never refused).
+    - G3 refuses accounts that already hold stops and cancels only its own new stop.
+    - Pass checks: G5 checks both legs; G2 checks that the quote collateral rose and no longer fails grid runs.
+    - G2 never deposits again into an existing trader without `--deposit-again`.
+    - The compute-unit price is capped in all scripts.
+    - A declared fee payer without its key file is an error.
+    - Addresses are validated.
+    - The secret scrub also covers `wss://` and `api-key=`.
+    - `keys.mjs` never echoes a corrupt key file.
+  - **Re-review** (same reviewer, only the rewritten live paths): G2, G3, the harness and the capture wrapper verified (the string the SDK validates is the string that is signed).
+  - Fixed after the re-review:
+    - **For SPL legs the SDK skipped the custody-ATA check** (unsponsored plans stop at `missing_attestation`), and it accepts lookup-table accounts unchecked. G5 now binds every resolved account of the Phoenix instruction, and its data, to the validated plan, and requires the mint, the custody ATA and the trader-wallet PDA in it.
+    - G5 refuses to sign without `lastValidBlockHeight` or with an invalid blockhash.
+    - Independent minimum-out bound: within slippage plus 1.5 % of the market's mark price.
+    - `--swap-back` is capped at about 20 USDC of value.
+    - G7 `--revoke-only` lists what is still open and says to close it on phoenix.trade.
+    - Lagging-node retry for `minContextSlot` reads.
+- **`buildCheckedSwap` has never seen a real Phoenix response.** The G5 dry run with `--login` is required before G5 live, and its record goes to the agent. If `sdkValidation` fails for USDC to spot, report it: it is Neutral Carry's entry leg and a finding, not something to loosen.
+- G4 written (`scripts/gates/g4-delegate-cannot-withdraw.mjs`, `npm run gate:g4`).
+  - Simulations only: no key, no `--live`, nothing sent.
+  - Ten negative/control cases:
+    - withdraw_funds to the owner's own account and to the agent's account;
+    - withdraw_native_sol and withdraw_spot;
+    - transfer_collateral to another owner;
+    - CreateEscrowRequest, sending side;
+    - a Flight order through an attacker builder, with `fee_bps_override` 10000 and with a 5000 bps registered fee (fee moved measured from simulated account state);
+    - re-delegation by the agent;
+    - preference bits changed by the agent.
+  - WithdrawFundsWithFee (no SDK builder) and SwapNative with the opt-out set (Grid only) are listed as not tested.
+  - A rejection counts only at the target instruction and from Phoenix or Flight. An attacker setup refused because registration is gated gives INCONCLUSIVE, never BLOCKED. `--foreign-builder=<authority>` tests through an already-registered builder.
+  - Self-test: with throwaway addresses, all 10 cases are INCONCLUSIVE.
+  - **Exercise** (simulation only, nothing signed): run against a public Phoenix trader wallet as "owner" and another public wallet as fee payer, with a random agent that was not delegated. Purpose: run the verdict logic on real Phoenix errors.
+    - Phoenix answers a wrong signer with `IncorrectAuthority`, now counted as an authorization error.
+    - withdraw_native_sol, re-delegation and the preference bits came out BLOCKED (control passed, agent rejected).
+    - The other controls failed for that wallet's own state (no free collateral, the agent not its delegate), so those cases are INCONCLUSIVE as designed.
+    - This is not a custody finding: it tests the code.
+  - Review of G4 (same reviewer): fixed all of it.
+    - Failures are decoded with the SDK's `parseTransactionError` down to the innermost program, and only authorization errors count; key or PDA mismatches count only for signer-only negatives.
+    - BLOCKED_ANY_SIGNER needs a passing positive control and the same error from the owner's design control.
+    - Escrow is tested in two layouts.
+    - The Flight control is the same builder without the override; G4 checks that the order is really wrapped and grades by the fee measured.
+    - The proposed FINDINGS line names slot, layouts and the exclusions.
+    - Not re-reviewed after these fixes; exercised as above.
+  - G4 cannot cover trading losses through a stolen key.
+- Open:
+  - G6 (needs the Privy app) is not written.
+  - Live runs need the operator's go.
+  - The operator should record findings 2 to 4 in `CLAUDE.md` and `FINDINGS.md`.
+
 ## 2026-12-03 (ICT, late night) - plane - operator's session
 
 - Did: gate G1 run and PASSED: Rise SDK 0.12.1 works on Node 24.22.1 (read-only API calls, metadata, in-memory instruction builds). Added root `package.json` (plane, `@ellipsis-labs/rise` 0.12.1 exact, installed with `--ignore-scripts`), `package-lock.json`, `scripts/gates/g1-rise-node.mjs` (`npm run gate:g1`), `FINDINGS.md`.
