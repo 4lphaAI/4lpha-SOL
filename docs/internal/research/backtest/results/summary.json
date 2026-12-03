@@ -1,0 +1,602 @@
+[
+  {
+    "coin": "SOL",
+    "source": "hyperliquid",
+    "mode": "always",
+    "period": {
+      "from": "2023-05-12",
+      "to": "2026-12-03",
+      "years": 3.56
+    },
+    "totalReturn": 0.4299,
+    "apr": 0.1055,
+    "maxDrawdown": 0.0318,
+    "maxDrawdownWindow": {
+      "from": "2023-08-03",
+      "to": "2023-10-23"
+    },
+    "timeInMarket": 1,
+    "fundingEarned": 4570.53,
+    "feesPaid": 272.62,
+    "trades": 136,
+    "negativeMonths": 13,
+    "months": 44,
+    "worstMonth": {
+      "month": "2023-06",
+      "ret": -0.017032200435160072
+    },
+    "returnByYear": {
+      "2023": 0.0618,
+      "2024": 0.2864,
+      "2025": 0.0425,
+      "2026": 0.0041
+    },
+    "avgFundingAprByYear": {
+      "2023": 0.1304,
+      "2024": 0.2814,
+      "2025": 0.0531,
+      "2026": 0.0082
+    },
+    "autoConversionRiskDays": 0
+  },
+  {
+    "coin": "SOL",
+    "source": "hyperliquid",
+    "mode": "rules",
+    "period": {
+      "from": "2023-05-12",
+      "to": "2026-12-03",
+      "years": 3.56
+    },
+    "totalReturn": 0.4641,
+    "apr": 0.1129,
+    "maxDrawdown": 0.0192,
+    "maxDrawdownWindow": {
+      "from": "2023-08-03",
+      "to": "2023-10-31"
+    },
+    "timeInMarket": 0.689,
+    "fundingEarned": 5572.96,
+    "feesPaid": 932.5,
+    "trades": 144,
+    "negativeMonths": 13,
+    "months": 44,
+    "worstMonth": {
+      "month": "2023-10",
+      "ret": -0.016755023170274663
+    },
+    "returnByYear": {
+      "2023": 0.0958,
+      "2024": 0.2758,
+      "2025": 0.0341,
+      "2026": 0.0128
+    },
+    "avgFundingAprByYear": {
+      "2023": 0.1304,
+      "2024": 0.2814,
+      "2025": 0.0531,
+      "2026": 0.0082
+    },
+    "autoConversionRiskDays": 0
+  },
+  {
+    "coin": "SOL",
+    "source": "phoenix",
+    "mode": "always",
+    "period": {
+      "from": "2025-11-18",
+      "to": "2026-11-20",
+      "years": 1.01
+    },
+    "totalReturn": 0.0128,
+    "apr": 0.0128,
+    "maxDrawdown": 0.0145,
+    "maxDrawdownWindow": {
+      "from": "2026-01-30",
+      "to": "2026-04-13"
+    },
+    "timeInMarket": 1,
+    "fundingEarned": 177.51,
+    "feesPaid": 48.34,
+    "trades": 24,
+    "negativeMonths": 4,
+    "months": 13,
+    "worstMonth": {
+      "month": "2026-02",
+      "ret": -0.010018907179034864
+    },
+    "returnByYear": {
+      "2025": 0.0004,
+      "2026": 0.0125
+    },
+    "avgFundingAprByYear": {
+      "2025": 0.0163,
+      "2026": 0.0309
+    },
+    "autoConversionRiskDays": 0
+  },
+  {
+    "coin": "SOL",
+    "source": "phoenix",
+    "mode": "rules",
+    "period": {
+      "from": "2025-11-18",
+      "to": "2026-11-20",
+      "years": 1.01
+    },
+    "totalReturn": 0.0125,
+    "apr": 0.0125,
+    "maxDrawdown": 0.0064,
+    "maxDrawdownWindow": {
+      "from": "2025-11-18",
+      "to": "2026-05-17"
+    },
+    "timeInMarket": 0.361,
+    "fundingEarned": 250.1,
+    "feesPaid": 124.02,
+    "trades": 19,
+    "negativeMonths": 4,
+    "months": 13,
+    "worstMonth": {
+      "month": "2026-04",
+      "ret": -0.0026553372278279586
+    },
+    "returnByYear": {
+      "2025": -0.002,
+      "2026": 0.0146
+    },
+    "avgFundingAprByYear": {
+      "2025": 0.0163,
+      "2026": 0.0309
+    },
+    "autoConversionRiskDays": 0
+  },
+  {
+    "coin": "BTC",
+    "source": "hyperliquid",
+    "mode": "always",
+    "period": {
+      "from": "2023-05-12",
+      "to": "2026-12-03",
+      "years": 3.56
+    },
+    "totalReturn": 0.5259,
+    "apr": 0.1259,
+    "maxDrawdown": 0.01,
+    "maxDrawdownWindow": {
+      "from": "2023-07-23",
+      "to": "2023-09-19"
+    },
+    "timeInMarket": 1,
+    "fundingEarned": 5474.58,
+    "feesPaid": 215.32,
+    "trades": 44,
+    "negativeMonths": 4,
+    "months": 44,
+    "worstMonth": {
+      "month": "2023-05",
+      "ret": -0.008521999999999919
+    },
+    "returnByYear": {
+      "2023": 0.0772,
+      "2024": 0.2372,
+      "2025": 0.0972,
+      "2026": 0.0435
+    },
+    "avgFundingAprByYear": {
+      "2023": 0.1506,
+      "2024": 0.2414,
+      "2025": 0.1063,
+      "2026": 0.0558
+    },
+    "autoConversionRiskDays": 0
+  },
+  {
+    "coin": "BTC",
+    "source": "hyperliquid",
+    "mode": "rules",
+    "period": {
+      "from": "2023-05-12",
+      "to": "2026-12-03",
+      "years": 3.56
+    },
+    "totalReturn": 0.4491,
+    "apr": 0.1097,
+    "maxDrawdown": 0.0341,
+    "maxDrawdownWindow": {
+      "from": "2026-01-20",
+      "to": "2026-06-02"
+    },
+    "timeInMarket": 0.875,
+    "fundingEarned": 5424.78,
+    "feesPaid": 933.46,
+    "trades": 57,
+    "negativeMonths": 8,
+    "months": 44,
+    "worstMonth": {
+      "month": "2026-04",
+      "ret": -0.010243823350021608
+    },
+    "returnByYear": {
+      "2023": 0.0833,
+      "2024": 0.229,
+      "2025": 0.0832,
+      "2026": 0.0048
+    },
+    "avgFundingAprByYear": {
+      "2023": 0.1506,
+      "2024": 0.2414,
+      "2025": 0.1063,
+      "2026": 0.0558
+    },
+    "autoConversionRiskDays": 0
+  },
+  {
+    "coin": "BTC",
+    "source": "phoenix",
+    "mode": "always",
+    "period": {
+      "from": "2025-11-18",
+      "to": "2026-11-21",
+      "years": 1.01
+    },
+    "totalReturn": -0.0158,
+    "apr": -0.0157,
+    "maxDrawdown": 0.0245,
+    "maxDrawdownWindow": {
+      "from": "2026-01-27",
+      "to": "2026-07-25"
+    },
+    "timeInMarket": 1,
+    "fundingEarned": -90.18,
+    "feesPaid": 68,
+    "trades": 10,
+    "negativeMonths": 6,
+    "months": 13,
+    "worstMonth": {
+      "month": "2026-02",
+      "ret": -0.007294026412791865
+    },
+    "returnByYear": {
+      "2025": -0.0023,
+      "2026": -0.0136
+    },
+    "avgFundingAprByYear": {
+      "2025": 0.0077,
+      "2026": -0.0182
+    },
+    "autoConversionRiskDays": 0
+  },
+  {
+    "coin": "BTC",
+    "source": "phoenix",
+    "mode": "rules",
+    "period": {
+      "from": "2025-11-18",
+      "to": "2026-11-21",
+      "years": 1.01
+    },
+    "totalReturn": -0.0099,
+    "apr": -0.0098,
+    "maxDrawdown": 0.0154,
+    "maxDrawdownWindow": {
+      "from": "2025-11-18",
+      "to": "2026-10-05"
+    },
+    "timeInMarket": 0.21,
+    "fundingEarned": 112.44,
+    "feesPaid": 211.06,
+    "trades": 11,
+    "negativeMonths": 6,
+    "months": 13,
+    "worstMonth": {
+      "month": "2026-07",
+      "ret": -0.0029308689341984717
+    },
+    "returnByYear": {
+      "2025": -0.0015,
+      "2026": -0.0084
+    },
+    "avgFundingAprByYear": {
+      "2025": 0.0077,
+      "2026": -0.0182
+    },
+    "autoConversionRiskDays": 0
+  },
+  {
+    "coin": "ETH",
+    "source": "hyperliquid",
+    "mode": "always",
+    "period": {
+      "from": "2023-05-12",
+      "to": "2026-12-03",
+      "years": 3.56
+    },
+    "totalReturn": 0.5342,
+    "apr": 0.1276,
+    "maxDrawdown": 0.0083,
+    "maxDrawdownWindow": {
+      "from": "2023-05-13",
+      "to": "2023-05-31"
+    },
+    "timeInMarket": 1,
+    "fundingEarned": 5520.58,
+    "feesPaid": 178.24,
+    "trades": 83,
+    "negativeMonths": 4,
+    "months": 44,
+    "worstMonth": {
+      "month": "2023-05",
+      "ret": -0.009203000000000072
+    },
+    "returnByYear": {
+      "2023": 0.1208,
+      "2024": 0.2171,
+      "2025": 0.0755,
+      "2026": 0.0458
+    },
+    "avgFundingAprByYear": {
+      "2023": 0.2237,
+      "2024": 0.2205,
+      "2025": 0.0853,
+      "2026": 0.0577
+    },
+    "autoConversionRiskDays": 0
+  },
+  {
+    "coin": "ETH",
+    "source": "hyperliquid",
+    "mode": "rules",
+    "period": {
+      "from": "2023-05-12",
+      "to": "2026-12-03",
+      "years": 3.56
+    },
+    "totalReturn": 0.4615,
+    "apr": 0.1123,
+    "maxDrawdown": 0.0145,
+    "maxDrawdownWindow": {
+      "from": "2025-10-10",
+      "to": "2025-10-20"
+    },
+    "timeInMarket": 0.851,
+    "fundingEarned": 5358.74,
+    "feesPaid": 743.61,
+    "trades": 103,
+    "negativeMonths": 8,
+    "months": 44,
+    "worstMonth": {
+      "month": "2025-10",
+      "ret": -0.009490303661493171
+    },
+    "returnByYear": {
+      "2023": 0.1159,
+      "2024": 0.2097,
+      "2025": 0.0526,
+      "2026": 0.0285
+    },
+    "avgFundingAprByYear": {
+      "2023": 0.2237,
+      "2024": 0.2205,
+      "2025": 0.0853,
+      "2026": 0.0577
+    },
+    "autoConversionRiskDays": 0
+  },
+  {
+    "coin": "ETH",
+    "source": "phoenix",
+    "mode": "always",
+    "period": {
+      "from": "2025-11-18",
+      "to": "2026-11-21",
+      "years": 1.01
+    },
+    "totalReturn": -0.0261,
+    "apr": -0.0259,
+    "maxDrawdown": 0.0319,
+    "maxDrawdownWindow": {
+      "from": "2025-11-18",
+      "to": "2026-07-25"
+    },
+    "timeInMarket": 1,
+    "fundingEarned": -216.73,
+    "feesPaid": 44.39,
+    "trades": 19,
+    "negativeMonths": 8,
+    "months": 13,
+    "worstMonth": {
+      "month": "2026-02",
+      "ret": -0.008082154038822842
+    },
+    "returnByYear": {
+      "2025": -0.0015,
+      "2026": -0.0247
+    },
+    "avgFundingAprByYear": {
+      "2025": 0.0026,
+      "2026": -0.0426
+    },
+    "autoConversionRiskDays": 0
+  },
+  {
+    "coin": "ETH",
+    "source": "phoenix",
+    "mode": "rules",
+    "period": {
+      "from": "2025-11-18",
+      "to": "2026-11-21",
+      "years": 1.01
+    },
+    "totalReturn": 0.0023,
+    "apr": 0.0023,
+    "maxDrawdown": 0.0038,
+    "maxDrawdownWindow": {
+      "from": "2025-11-18",
+      "to": "2026-08-29"
+    },
+    "timeInMarket": 0.171,
+    "fundingEarned": 68.36,
+    "feesPaid": 45.22,
+    "trades": 7,
+    "negativeMonths": 3,
+    "months": 13,
+    "worstMonth": {
+      "month": "2025-12",
+      "ret": -0.0013337178285633966
+    },
+    "returnByYear": {
+      "2025": -0.0026,
+      "2026": 0.0049
+    },
+    "avgFundingAprByYear": {
+      "2025": 0.0026,
+      "2026": -0.0426
+    },
+    "autoConversionRiskDays": 0
+  },
+  {
+    "coin": "HYPE",
+    "source": "hyperliquid",
+    "mode": "always",
+    "period": {
+      "from": "2024-12-05",
+      "to": "2026-12-03",
+      "years": 1.99
+    },
+    "totalReturn": 0.3405,
+    "apr": 0.1583,
+    "maxDrawdown": 0.0034,
+    "maxDrawdownWindow": {
+      "from": "2025-10-09",
+      "to": "2025-10-17"
+    },
+    "timeInMarket": 1,
+    "fundingEarned": 4107.07,
+    "feesPaid": 701.98,
+    "trades": 102,
+    "negativeMonths": 0,
+    "months": 25,
+    "worstMonth": {
+      "month": "2026-12",
+      "ret": 0.000700222608083001
+    },
+    "returnByYear": {
+      "2024": 0.0667,
+      "2025": 0.187,
+      "2026": 0.0588
+    },
+    "avgFundingAprByYear": {
+      "2024": 1.1879,
+      "2025": 0.2207,
+      "2026": 0.0938
+    },
+    "autoConversionRiskDays": 0
+  },
+  {
+    "coin": "HYPE",
+    "source": "hyperliquid",
+    "mode": "rules",
+    "period": {
+      "from": "2024-12-05",
+      "to": "2026-12-03",
+      "years": 1.99
+    },
+    "totalReturn": 0.1744,
+    "apr": 0.0839,
+    "maxDrawdown": 0.0918,
+    "maxDrawdownWindow": {
+      "from": "2025-10-09",
+      "to": "2025-10-17"
+    },
+    "timeInMarket": 0.975,
+    "fundingEarned": 3655.69,
+    "feesPaid": 1912.15,
+    "trades": 128,
+    "negativeMonths": 2,
+    "months": 25,
+    "worstMonth": {
+      "month": "2025-10",
+      "ret": -0.08455426978213143
+    },
+    "returnByYear": {
+      "2024": 0.044,
+      "2025": 0.0817,
+      "2026": 0.0399
+    },
+    "avgFundingAprByYear": {
+      "2024": 1.1879,
+      "2025": 0.2207,
+      "2026": 0.0938
+    },
+    "autoConversionRiskDays": 0
+  },
+  {
+    "coin": "HYPE",
+    "source": "phoenix",
+    "mode": "always",
+    "period": {
+      "from": "2026-02-18",
+      "to": "2026-12-03",
+      "years": 0.79
+    },
+    "totalReturn": -0.0076,
+    "apr": -0.0097,
+    "maxDrawdown": 0.0228,
+    "maxDrawdownWindow": {
+      "from": "2026-02-18",
+      "to": "2026-05-21"
+    },
+    "timeInMarket": 1,
+    "fundingEarned": 59.02,
+    "feesPaid": 135.3,
+    "trades": 18,
+    "negativeMonths": 4,
+    "months": 11,
+    "worstMonth": {
+      "month": "2026-03",
+      "ret": -0.009540126040051944
+    },
+    "returnByYear": {
+      "2026": -0.0076
+    },
+    "avgFundingAprByYear": {
+      "2026": 0.0175
+    },
+    "autoConversionRiskDays": 0
+  },
+  {
+    "coin": "HYPE",
+    "source": "phoenix",
+    "mode": "rules",
+    "period": {
+      "from": "2026-02-18",
+      "to": "2026-12-03",
+      "years": 0.79
+    },
+    "totalReturn": 0.0135,
+    "apr": 0.0172,
+    "maxDrawdown": 0.0052,
+    "maxDrawdownWindow": {
+      "from": "2026-02-18",
+      "to": "2026-06-16"
+    },
+    "timeInMarket": 0.403,
+    "fundingEarned": 242.08,
+    "feesPaid": 106.58,
+    "trades": 13,
+    "negativeMonths": 1,
+    "months": 11,
+    "worstMonth": {
+      "month": "2026-05",
+      "ret": -0.004122999999999988
+    },
+    "returnByYear": {
+      "2026": 0.0135
+    },
+    "avgFundingAprByYear": {
+      "2026": 0.0175
+    },
+    "autoConversionRiskDays": 0
+  }
+]

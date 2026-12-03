@@ -1,0 +1,111 @@
+/* ── 4lpha color system ───────────────────────────────────────────────
+   Dark-first. Cool neutral surfaces, one green accent, muted category hues.
+   Never fill large areas with the brand green or a category hue.
+   ─────────────────────────────────────────────────────────────────── */
+:root {
+  /* Base neutrals — page → raised surface */
+  --void: #15191d;
+  --base: #1a1f24;
+  --raised: #1f252b;
+  --raised-2: #262d34;
+  --raised-3: #2e373f;
+  --overlay-scrim: rgb(8 10 12 / 0.72);
+
+  /* Neutral ink */
+  --ink-1: #f6f8f9;
+  --ink-2: #a3adb6;
+  --ink-3: #6f7a84;
+  --ink-4: #4b545c;
+  --ink-inverse: #15191d;
+
+  /* Hairlines — 1px only, never 2px */
+  --line-1: rgb(255 255 255 / 0.07);
+  --line-2: rgb(255 255 255 / 0.12);
+  --line-3: rgb(255 255 255 / 0.20);
+
+  /* Brand green — from the 4lpha wordmark. CTAs, active state, focus. Sparingly. */
+  --brand: #86dc57;
+  --brand-hover: #9ce676;
+  --brand-press: #66bb3c;
+  --brand-tint: rgb(134 220 87 / 0.10);
+  --brand-line: rgb(134 220 87 / 0.32);
+
+  /* Legacy aliases — earlier files referenced the gold accent. */
+  --gold: var(--brand);
+  --gold-hover: var(--brand-hover);
+  --gold-press: var(--brand-press);
+  --gold-tint: var(--brand-tint);
+  --gold-line: var(--brand-line);
+
+  /* Status scale */
+  --live: #2fd48c;
+  --live-tint: rgb(47 212 140 / 0.10);
+  --paused: #7a7a7a;
+  --paused-tint: rgb(122 122 122 / 0.12);
+  --warn: #f0913a;
+  --warn-tint: rgb(240 145 58 / 0.10);
+  --danger: #e5484d;
+  --danger-tint: rgb(229 72 77 / 0.10);
+
+  /* Numbers: profit / loss / flat */
+  --profit: #2fd48c;
+  --loss: #e5484d;
+  --flat: #a1a1a1;
+
+  /* Agent category hues — evenly spaced, low chroma, equal lightness.
+     Used as 6px dots, 1px tinted borders and chip accents only. */
+  --cat-grid: oklch(0.72 0.09 205);
+  --cat-lp: oklch(0.70 0.10 258);
+  --cat-yield: oklch(0.70 0.10 305);
+  --cat-health: oklch(0.70 0.11 350);
+  --cat-grid-tint: oklch(0.72 0.09 205 / 0.12);
+  --cat-lp-tint: oklch(0.70 0.10 258 / 0.12);
+  --cat-yield-tint: oklch(0.70 0.10 305 / 0.12);
+  --cat-health-tint: oklch(0.70 0.11 350 / 0.12);
+
+  /* Tier badges */
+  --tier-verified: var(--brand);
+  --tier-verified-line: var(--brand-line);
+  --tier-registry: var(--ink-3);
+  --tier-registry-line: var(--line-2);
+
+  /* Agentic Wallet integration badge — near-black chip, literal gold.
+     Independent of --brand; this is the one place gold isn't the green alias. */
+  --integration-bg: #050505;
+  --integration-gold: #F0B90B;
+  --integration-gold-tint: rgb(240 185 11 / 0.14);
+
+  /* ── Semantic aliases (prefer these in components) ── */
+  --bg-page: var(--void);
+  --bg-header: rgb(21 25 29 / 0.86);
+  --surface-card: var(--raised);
+  --surface-card-hover: var(--raised-2);
+  --surface-sunken: var(--base);
+  --surface-input: var(--raised-2);
+  --surface-modal: var(--raised-2);
+  --surface-skeleton: var(--raised-3);
+
+  --text-heading: var(--ink-1);
+  --text-body: var(--ink-1);
+  --text-muted: var(--ink-2);
+  --text-subtle: var(--ink-3);
+  --text-disabled: var(--ink-4);
+  --text-link: var(--brand);
+  --text-link-hover: var(--brand-hover);
+
+  --border-card: var(--line-1);
+  --border-card-hover: var(--line-2);
+  --border-control: var(--line-2);
+  --border-focus: var(--brand);
+
+  --action-primary-bg: var(--brand);
+  --action-primary-fg: var(--ink-inverse);
+  --action-secondary-bg: var(--raised-2);
+  --action-secondary-fg: var(--ink-1);
+  --action-ghost-fg: var(--ink-2);
+  --action-danger-fg: var(--danger);
+
+  --chart-line: var(--brand);
+  --chart-grid: rgb(255 255 255 / 0.05);
+  --chart-area: rgb(134 220 87 / 0.08);
+}

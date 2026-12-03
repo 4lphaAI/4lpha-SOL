@@ -1,0 +1,172 @@
+# 4lpha SOL - agent guide
+
+4lpha SOL is the Solana edition of 4lpha: hosted agents that trade **perpetual futures on Phoenix** for a user, around the clock, while the user's own Solflare wallet stays the owner of the account. The user deposits USDC and approves one start transaction; the agent does the rest; only the user can withdraw. It is built for the Solana Foundation hackathon "Perps and Prediction Markets" and lives in its own repository, as 4lpha Base and 4lpha NEAR do.
+
+**Status (2026-12-03; this line goes stale, `.agents/HANDOFF.md` is the current state).** Research done, decisions below. No product code yet. Docs, the design system and the API contract draft are in place. Day-1 gates (section "Build process") are next.
+
+## Roles
+
+Two people build this, each with their own agent. This file is the shared brief and is in force for both.
+
+| Role | Owns | Reads next |
+|---|---|---|
+| **Operator's agent** (plane) | `src/`, `test/`, `scripts/`: Phoenix adapter, Privy signer, strategies, risk and caps, store, workers, the HTTP API in `docs/API.md` | `docs/API.md`, then the research sections named under "Read first" |
+| **Colleague's agent** (copilot + frontend) | `web/` (Next.js app, including the copilot server route `web/app/api/copilot/`) and `web/fixtures/` | **`COPILOT-UI.md`** (role brief), `docs/API.md`, `design-system/readme.md` |
+
+Shared, change only with a `.agents/HANDOFF.md` entry: `docs/API.md` (plane owns it; the web side requests changes there). Read-only unless the operator says otherwise: `design-system/`, `docs/internal/`, this file. Do not edit the other role's directories; ask through HANDOFF.
+
+## Read first, in this order
+
+1. This file, then your role brief (`COPILOT-UI.md` for the copilot and frontend role).
+2. `.agents/HANDOFF.md`, top entries. Append one before you stop (format at the top of that file).
+3. `docs/API.md`: the contract between plane and web.
+**Precedence:** where `docs/internal/` and this file disagree, this file wins; the research records history. Superseded there, do not re-raise: getting Phoenix's written consent for automated access, setting the swap opt-out for every account, the 6-day plan in `solana-stack.md`, the cross-venue Neutral with a Jupiter vault (research section 8), and the ~11 % funding snapshots used as headline figures (research 8.1 and the 9.1 tables are snapshots, not expected returns).
+
+4. Research, as needed (internal, never publish): `docs/internal/research/4LPHA-SOL-RESEARCH.md`. The sections that hold the decisions: "3. Solana stack", "4.1 What perps change", "9. Neutral inside Phoenix only", "10. Deposit and let the agent do the rest", "10. Carry backtest", "11. Grid and Regime Switch backtest", "12. CEX-style grid check" (two sections are numbered 9 and two 10; cite by title). `docs/internal/research/solana-stack.md` has the venue and wallet comparisons and the builder-fee checklist (its section 3). `docs/internal/research/COPILOT-RESEARCH-BASE.md` is the copilot design from 4lpha Base.
+
+## Writing style rule
+
+Never use the em dash character (U+2014) in any content: docs, UI copy, comments, README, submission text, posts. Use a comma, colon, period, parentheses or a plain hyphen. Repo docs, code and UI copy are in English. Replies to a person are in that person's language (to the operator: plain Vietnamese).
+
+## Hard rules (breaking one is a stop-work event)
+
+- **Never move real money casually.** Phoenix has no devnet, so every live test is mainnet. Anything that deposits, withdraws, places or cancels an order, swaps, delegates, registers a builder or signs a transaction with a funded key runs only on an explicit per-run "go" from the operator, at tiny size, never from a test, a loop or "to check something". Scripts default to a dry run; live mode needs an explicit flag the operator types. The operator runs every live command.
+- **Never start a money-moving worker in the background.** Hand the command to the operator.
+- **Secrets never leave their place.** Never print, log, persist, commit or paste: the Privy app secret and authorization keys, any agent key, the builder authority key, the fee-payer key, the LLM API key, RPC keys. Files `.env`, `.env.*` (except `.env.example`) and `*.local*` are secrets: scripts read them at run time, an agent never opens them. `.env.example` holds names only; it is the one committed and may be read.
+- **The agent never holds user funds and never asks for the user's key.** No seed phrase, no private key, no "export your wallet" anywhere in product or copilot. If a user pastes one, it is not read, not stored, not sent to the LLM, and the UI advises moving funds to a new wallet.
+- **Code builds every number that reaches a transaction.** The LLM never produces an amount, an address, a price or a transaction. It picks options; code validates them with the plane's validator.
+- **Never retry a send under a new identity without reconciling first.** A timeout is not a failure; check the chain before sending again.
+- **Do not weaken a fail-closed default** (feature flags off by default, caps, the funding exit, the stop on a failed reconcile). Changing one is a spec question for the operator.
+- **Stop and ask on a product decision** (what the user sees or signs, a default, a name, a flow step, a cap, dropping part of the ask), in one or two sentences with a recommendation. Keep building what does not depend on the answer.
+- **Honest numbers.** Never present the current funding rate as an expected return. Yield shown to users is labelled history: the long Hyperliquid-funding backtest by year (including 2026's low figures), next to Phoenix's own shorter history, plus the current rate labelled "now". Grid shows an outcome distribution (win rate, median, worst 10 %), never a single backtest return. This binds the UI and the copilot's prompt.
+- **Competition actions are the human's.** Never submit, post, make the repository public, push or force-push without the operator's explicit confirmation for that action.
+- **Git hygiene.** Commit only when asked. Stage by explicit path, never `git add -A`. Never `git rm`, `git mv`, `git stash` or `git checkout --` on files you did not create. Each person works on their own branch (`plane/...`, `web/...`).
+
+## Operator rulings (2026-12-03)
+
+1. **Venue: Phoenix perps only.** No second venue, no Jupiter spot vault, no cross-venue legs. (Jupiter is still used indirectly: Phoenix routes its collateral swaps through Jupiter.)
+2. **Custody: the user's Solflare wallet owns the Phoenix trader account.** The agent is a per-user key in a **Privy server wallet**, set as the account's `position_authority` with Phoenix's `DelegateTrader`. It can trade and swap collateral; it cannot withdraw. Details in "Custody and authority".
+3. **Account asset: USDC only.** Deposits, buffers, PnL and accounting are in USDC. (Paying with SOL through a user-signed swap at deposit was raised with this ruling and is a stretch to confirm, not in v0.)
+4. **Strategies: Neutral Carry, Grid, Regime Switch.** Funding Carry and Neutral are merged into **Neutral Carry**: long spot collateral inside the user's Phoenix account, short the same size on the perp, earn funding while delta-neutral. Markets: SOL, BTC, ETH, HYPE (all four are Phoenix collateral). **Grid stays in v1** as a user-configured tool shown with its outcome distribution (ruled 2026-12-03, after the backtests). Regime Switch is still an open decision.
+5. **"Deposit and let the agent do the rest."** The user connects Solflare, signs in (a message, moves nothing), picks an amount and a preset, approves one transaction at start (two if gate G2 says so), and signs the withdrawal at the end. Everything in between is the agent's.
+Research finding (2026-12-03, a reading of the terms, not an operator ruling): **Phoenix's terms do not block an agent.** Terms section 6 covers trading through the API; section 7.5(c) is an anti-scraping clause. Confirming with Phoenix is courteous, not a gate.
+
+## Open decisions (the operator's; do not settle them in code)
+
+1. **Regime Switch.** Grid is settled (ruling 4: kept, as a tool with its distribution). The backtests (research "11." and "12.") found Grid has no stable edge on SOL, BTC, ETH, HYPE over 2023 to 2026 and Regime Switch as designed stays below Neutral Carry alone. Options: redesign it, drop it, or make it "Auto" = Neutral Carry's funding filter. **Build order: Neutral Carry first, then Grid, then Regime Switch if ruled in.**
+2. **Neutral Carry's design-system category and headline metric** (the system has no carry category; `cat-yield` with "Realized APR" is the proposal).
+3. **Regime Switch in the UI:** a strategy card, or an "Auto" preset.
+4. **Copilot LLM provider and model** (Base's Bankr gateway does not exist on Solana).
+5. **Paying with SOL at deposit** (stretch).
+6. **Builder fee rate** for Flight (Solflare appears to charge about 5 bps; a starting point, not a decision).
+
+Proposed defaults, built as written until the operator rules (marked "(proposed)" in `docs/API.md` and `COPILOT-UI.md`):
+
+7. **v0 scope:** one agent per owner wallet, on the owner's cross-margin Phoenix account (no isolated sub-accounts), one market per agent; the user picks the market for Neutral Carry, default SOL. Deploy is refused while that account already holds positions or orders (Solflare's in-wallet perps run on Phoenix), and if foreign positions appear later the agent leaves them alone and holds (`foreign_positions`).
+8. **Presets** are risk levels, not strategies: Neutral Carry "Standard" (20 % USDC buffer) and "Conservative" (30 %), in line with the research's 20 to 25 % (research "9. Neutral inside Phoenix only", 9.2). No "Auto" preset until decision 1 or 3 creates one.
+9. **Withdraw also revokes:** the withdrawal transaction returns the position authority to the owner by default, so stopping leaves no live delegation. Revoke stays available on its own at any time.
+10. **Geo gate:** a self-attestation at the Permissions step plus a server-side block on US, Canadian and UK IP addresses where the host provides the country.
+
+## The product on one page
+
+**User flow.** Connect Solflare and sign in, pick market, amount (USDC) and preset, read the permission sentences, approve the start transaction (Phoenix registration if new, deposit, delegate). The agent then runs. Dashboard: equity, funding earned, fees, USDC buffer, margin health, positions, activity with Solscan links; Pause, Stop and withdraw, Revoke always visible. Stop: the agent flattens to USDC, then the user signs the withdrawal. If 4lpha disappears, the user opens phoenix.trade with the same wallet and has full control.
+
+**Neutral Carry** (lead strategy). Swap most of the USDC into the market's spot collateral inside Phoenix (the delegate signs; Phoenix routes the swap through Jupiter), keep a USDC buffer, short the same size on the perp, collect funding (positive funding: longs pay shorts, settled hourly). Starting rules from the backtest, to be fixed in its spec: enter when the 7-day average funding is above about 5 % a year; exit when it falls below zero after a minimum hold of about a week, or at once when the 24-hour average is below about -30 % a year; hold long enough to recover entry and exit costs (about 4 to 5 days of funding at past rates). Rebalance before Phoenix's automatic spot-collateral conversion (it sells collateral when USDC debt exceeds 50 % of the discounted spot value): swap a slice of collateral to USDC and trim the short by the same amount. Liquidation needs a price rise of roughly 2.5x (HYPE) to 4.7x (BTC) with no buffer (research "9. Neutral inside Phoenix only", subsection 9.2); the conversion comes much earlier and is what the agent manages. Yield reality: about 11 % a year over 2023 to 2026 on Hyperliquid funding, but 0.5 to 4 % in 2026, and Phoenix's own average funding has been near zero (research "10. Carry backtest"). The figures the UI shows come from that engine (`docs/internal/research/backtest/carry-backtest.mjs`, rules mode); research "11." used a different hourly engine (12.3 % for SOL) and is not quoted to users.
+
+**Grid** (in v1, ruling 4). User-configured: market, range, levels, leverage cap, mandatory stops outside the range; resting limit orders refilled on fills (Phoenix maker fee 0.5 bps). Shown with its outcome distribution (win rate, median, worst 10 %, worst), no profit claim. Research "12. CEX-style grid check" measured that distribution **without** stops; before Grid ships, the plane re-runs it with the product's stop rule for each range preset the UI offers, and only that run is shown.
+
+**Regime Switch** (pending decision 1). As backtested: ADX(14, 4h) below 20 is range (Grid), above 25 is trend (Neutral Carry if 7-day funding is above 5 %), otherwise flat, with 3-bar confirmation.
+
+**Caps (code, not LLM).** Phoenix collateral capacity per trader and globally (collateral above capacity carries no margin value, so check before swapping); a 4lpha-wide cap per market (all agents exit together when funding flips; HYPE and ETH are the tightest); per-user minimum and maximum; minimum USDC buffer; leverage caps; a global kill switch. Values live in plane constants and reach the UI through `GET /v1/strategies`.
+
+## Custody and authority
+
+- **Owner:** the user's Solflare wallet is the Phoenix trader `authority`. Only it can deposit from its token account, withdraw and change the delegation.
+- **Agent key:** one per user, a Privy server wallet. The owner signs `DelegateTrader` to make it the account's `position_authority`; it signs orders, stops, conditionals and collateral swaps. Revoke = `DelegateTrader` back to the owner's own wallet. Each isolated sub-account has its own position authority.
+- **Privy policy on every agent key:** allow only the programs a real agent transaction contains (Phoenix, Flight, ComputeBudget, plus whatever the collateral-swap transaction includes, which gate G5 records); the policy is owned by a separate key quorum so a compromised server cannot rewrite it. Policy checks by program ID work with Address Lookup Tables; address-based rules fail when the address comes from an ALT.
+- **Fees:** a 4lpha fee-payer key co-signs agent transactions, so agent keys hold nothing and users never fund gas for the agent. Recovered through the Flight builder fee.
+- **Swap preference:** Neutral Carry needs the delegate to swap collateral, so the swap opt-out stays off for it; a stolen key could then swap with bad slippage. Code bounds slippage, the chain does not. Grid-only accounts set the opt-out.
+- **Open risk, Flight builder fee:** per the SDK, an order signed by a position authority can be wrapped through any registered builder with `fee_bps_override` up to 10,000 bps, and the builder does not sign. 4lpha never sends an override, registers one fixed low fee, keeps the builder key apart from agent keys, and runs the builder-fee tests (gate G4). Until G4 passes, the only claim is "withdrawals are owner-only per Phoenix's SDK and docs".
+
+## Things that bite
+
+- **No Phoenix devnet.** Use LiteSVM fixtures from the Rise SDK for offline tests; live checks are mainnet at tiny size with the operator's go.
+- **Rise SDK `@ellipsis-labs/rise` 0.12.1 declares `engines: bun >= 1.4.4`.** Whether it runs on Node 22 is gate G1; the fallback is running the plane on Bun. It moves fast (beta, breaking changes in its CHANGELOG): pin exactly.
+- **Collateral facts come from the live registry**, `GET https://perp-api.phoenix.trade/v1/collateral/assets`, not from the docs page (the page lists only SOL and cbBTC; the registry also has wETH and wHYPE). Discounts on 2026-12-03: SOL 20 %, cbBTC 20 %, wETH 25 %, wHYPE 35 %; per-trader caps 1,000 SOL, 1 cbBTC, 35 wETH, 1,000 wHYPE.
+- **Cross-chain deposits arrive as USDC** (Relay swaps them). ETH or HYPE exposure inside Phoenix comes only from the collateral swap or a Solana-native wETH or wHYPE deposit.
+- **Deposit needs the owner's signature** and comes from the owner's token account: the agent cannot add margin. It can only rebalance inside the account.
+- **Maintenance margin is 50 % of initial margin** (`riskFactors.maintenance`). Max leverage: BTC 40x, SOL and ETH 25x, HYPE 10x.
+- **Funding sign:** mark above index means longs pay shorts; hourly settlement; with zero premium a crypto market pays 0.01 % per 8 hours to shorts. Some alts have strongly negative funding (JUP, JTO on 2026-12-03).
+- **Phoenix TP/SL trigger on the mark price**; who executes triggers and how reliably is unverified.
+- **Geo:** Phoenix's terms exclude residents and citizens of the US, Canada and the UK. Show it before Deploy and do not serve those users.
+- **Dead or changed in 2026:** Drift was drained and relaunched as Velocity (new program, USDT); Flash Trade, Adrena and Switchboard shut down; Pyth's Hermes API needs a key; Solana Agent Kit's perp tools target dead venues.
+- **Transaction size:** Phoenix instructions carry many accounts; bundling registration, deposit and delegate into one transaction may not fit (gate G2).
+
+## Stack
+
+- **Plane:** Node 22 or newer (or Bun if G1 says so), TypeScript strict ESM, Hono, `node:test` offline only, Postgres, `{ data, error?, meta? }` responses, sanitized errors, zero `any`, dependency versions pinned exactly. Solana: `@ellipsis-labs/rise` 0.12.1 and the `@solana/kit` major it depends on (^8.4); do not mix `@solana/web3.js` v1 types into the same modules. Privy: `@privy-io/node` 0.42.0. RPC: Helius (hackathon perk) with Sender for landing. Market data: Phoenix public API (mark, candles, funding, order book; no key). Long funding history: Hyperliquid public API (backtest proxy only).
+- **Web:** a standalone Next.js app in `web/` (npm, Node 22.12 or newer): `next` 16.4.6, `react` 19.2.9, `typescript` 7.0.2, `vitest` 4.1.12, `oxlint` 1.96.0, wallet through `@wallet-standard/react` 1.0.3 and `@solana/react` 8.6.0 with `@solana/kit` 8.6.0, the design system in `design-system/`. The browser reaches the plane only through a same-origin proxy route. Details in `COPILOT-UI.md`.
+- **Environment:** variable names in `.env.example` (values never committed, never opened by an agent).
+- Quote test results as three numbers (tests, pass, skipped) plus failures.
+
+### Proposed layout
+
+```
+CLAUDE.md  COPILOT-UI.md
+docs/API.md            contract (plane owns)
+docs/specs/            one spec per money-touching module
+docs/internal/         never publish (research, backtests)
+design-system/         4lpha design system (read-only)
+.agents/HANDOFF.md     coordination log, newest first
+src/                   plane: config/ http/ venue/phoenix/ signer/privy/ chain/ strategies/{neutral-carry,grid,regime}/ risk/ store/ workers/
+test/                  plane tests (offline)
+scripts/               operator-run probes and gates (dry run by default)
+web/                   Next.js app and copilot server route (colleague)
+```
+
+Only `src/venue/phoenix/` knows Phoenix; only `src/signer/privy/` signs. A strategy talks to both through those seams.
+
+## Build process
+
+Levels, as in the other 4lpha planes:
+- **Full chain** (short spec, independent review, build, independent audit) for anything that touches money, keys or authority: the signer, the deploy transaction builder, order placement, sizing and caps, stop and withdraw, the delegate and policy setup.
+- **Short plan, build, one review** for contained changes.
+- **Build and test** for docs, UI without a new trust boundary, scripts, tests, small fixes.
+
+Say the level before starting. On this deadline, keep specs short, but do not skip the review on the full-chain items. The operator names the independent reviewer for each (another agent session or a person); the author never reviews their own full-chain change. The web app's transaction check before signing is a full-chain item.
+
+### Day-1 gates (live ones only with the operator's go, at 20 USDC or less; record results in `FINDINGS.md`)
+
+| Gate | Check | If it fails |
+|---|---|---|
+| G1 | Rise SDK imports and makes read-only calls on Node 22 | Run the plane on Bun |
+| G2 | Register a trader, deposit, `DelegateTrader` to a Privy key: one transaction or two | Two signatures at start |
+| G3 | Delegate-signed order plus an on-chain stop (reduce-only trigger) | Stop; re-plan |
+| G4 | Builder-fee checklist (`solana-stack.md` section 3): every withdraw variant, a cross-owner transfer, an escrow send and a foreign-builder fee override must fail with the delegate key | Ask Phoenix; fallback venue Velocity |
+| G5 | Delegate-signed collateral swap USDC to SOL, wETH, wHYPE and back; list the programs in the transaction | Limit markets to those that pass |
+| G6 | Privy policy accepts G3 and G5 transactions and rejects a plain transfer | Tighten or fall back to a program allowlist only |
+| G7 | Revoke, then owner withdrawal | Stop; re-plan |
+
+### Timeline (submissions close 2026-12-08 16:00 ET = 2026-12-09 04:00 Vietnam time)
+
+- 12-03 and 12-04: gates; plane skeleton with `docs/API.md` stubs; web skeleton and design-system port against fixtures.
+- 12-05: Neutral Carry engine; deploy flow end to end.
+- 12-06: dashboard, stop and withdraw, revoke; copilot v0.
+- 12-07: Grid (with its outcome distribution); Regime Switch only if ruled in; honesty labels; polish.
+- 12-08: mainnet demo at small size; 3-minute pitch video, 5-minute technical video; the "built during the hackathon" list; the operator submits.
+
+## Competition
+
+- Solana Foundation, "Perps and Prediction Markets": https://hackathons.solana.com/hackathons/perps-and-prediction-markets. $50,000 main track (six places, $9,900 to $7,100) plus a $1,000 pm-AMM bounty (not for us). Re-read the live page before submitting.
+- Judging: "could this be a real product that people will actually use?" A real user and problem, a working end-to-end demo, a reason it belongs on Solana, execution quality. Extensions are scored only on what is built during the hackathon: document the SOL work explicitly.
+- Judging partners: **Phoenix, Solflare, World**. Perks (not judged): Helius Developer plan for a month, OrbitFlare for a week; credit Helius in the submission if used.
+- Submission: at least one link (GitHub, demo or video); devnet or mainnet; pitch video up to 3 minutes, technical video up to 5. The operator sends it.
+- Pitch: "Minara-grade perp agents, but your Solflare wallet stays the owner": on-chain delegation that can trade and cannot withdraw.
+
+## Resources
+
+- Phoenix docs https://docs.phoenix.trade (index `/llms.txt`); public API https://perp-api.phoenix.trade; Rise SDK https://github.com/Ellipsis-Labs/rise-public; Flight builder codes https://docs.phoenix.trade/builder-codes.md; terms https://phoenix.trade/terms-of-service.
+- Privy docs https://docs.privy.io (index `/llms.txt`): server wallets, Solana policies and their known limitations, key quorums.
+- Jupiter developer docs https://developers.jup.ag (index `/llms.txt`).
+- Helius docs https://www.helius.dev/docs.
+- Other 4lpha editions (operator's machine only): `D:\4lpha-BASE` (Base edition, closest conventions), `D:\4lpha-execution` (BSC original).
