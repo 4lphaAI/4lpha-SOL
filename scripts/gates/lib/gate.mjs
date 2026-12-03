@@ -586,10 +586,12 @@ export async function simulateDetailed(rpc, tx, { accounts = [] } = {}) {
       failure,
       unitsConsumed: value.unitsConsumed ?? null,
       logs: (value.logs ?? []).slice(-20),
+      allLogs: value.logs ?? [], // for analysis only; records keep the last 20 lines
       accounts: (value.accounts ?? []).map((a) => (a ? Buffer.from(a.data[0], 'base64') : null)),
+      accountLamports: (value.accounts ?? []).map((a) => (a ? BigInt(a.lamports) : null)),
     };
   } catch (err) {
-    return { ok: false, err: errorText(err), failedIndex: null, failedProgram: null, errorDetail: null, failure: null, unitsConsumed: null, logs: [], accounts: [] };
+    return { ok: false, err: errorText(err), failedIndex: null, failedProgram: null, errorDetail: null, failure: null, unitsConsumed: null, logs: [], allLogs: [], accounts: [], accountLamports: [] };
   }
 }
 

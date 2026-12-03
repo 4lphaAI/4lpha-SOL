@@ -14,6 +14,86 @@ Format:
 
 ---
 
+## 2026-12-03 (ICT, night, ~22:05) - plane - operator's session (gate G3b, manual trading)
+
+- Did: `scripts/gates/g3b-owner-order.mjs` (`npm run gate:g3b`), for `docs/specs/manual-trade.md` (on `plane/manual-trade`).
+  - Five owner-signed steps, each simulated before it is sent:
+    - a resting limit BUY at -8 % (inside the plane's 10 % guard);
+    - a market SELL (an IOC at the mark minus the slippage) with an attached reduce-only position stop;
+    - a cancel by order id, read from Phoenix's trader state (cancel-all as the fallback);
+    - a reduce-only close;
+    - a stop cancel.
+  - For each step the record holds the exact instruction template and programs (they fill `expected.programs`), plus the simulated change of the wallet's USDC (must be 0) and SOL (rent for the conditional orders account on the first stop is the one expected outflow).
+  - `--cleanup` cancels every order and stop in the market and closes any position.
+  - lib: `simulateDetailed` also returns `accountLamports` and `allLogs`.
+- Found (simulation only, against a public trader wallet with margin, nothing signed; the spec's two questions):
+  1. **Q1: an owner-signed order is ACCEPTED while `position_authority` is delegated to another key.** Phoenix does not stop the owner trading a delegated account, so the plane's `manual_locked` lock is the only protection, as the spec already rules ("the lock stays either way"). The same goes for hand trading on phoenix.trade while an agent runs (the agent's `foreign_positions` hold).
+  2. **Q2: routing an owner-signed order through Flight needs NO approval instruction or signature from the owner.**
+     - With 4lpha's registered builder (`FLIGHT_BUILDER_AUTHORITY` `ESpvQ1...`, 0 bps), the wrapped owner order went through.
+     - With a builder registered inside the simulation, the order executed, but the fee transfer into that builder's fresh trader failed with `TraderCapabilityDenied` (`DepositCollateral` missing). This is the same deposit gate the operator's fork found in G2 (entry below).
+     - Before 4lpha charges a fee above 0 bps, check that its builder trader holds the `DepositCollateral` capability.
+  3. Programs in an owner order transaction: ComputeBudget and Phoenix, plus Flight once orders go through the builder. The only signer is the owner. Sizes: limit 536, market with stop 690, cancel 497, close 554, stop cancel 401 bytes.
+- Contract: none. The web check's `expected.programs` comes from G3b's live record.
+- Tests: dry runs (throwaway addresses; public-wallet simulation for Q1 and Q2; `--via-builder`; `--cleanup`).
+- Review (same reviewer): fixed all of it.
+  - `--via-builder` routes the live orders through 4lpha's builder at its registered fee, never an override, so the recorded `expected.programs` include Flight. Through the builder: limit 710, market with stop 878, close 728 bytes. Without the flag, the verdict prints the routed program set from Q2.
+  - Step 1 refuses a market that already has open orders, and the cancel matches this run's order by its exact price ticks (cancel-all as the fallback).
+  - The close now comes before the cancel, and failure messages name what may be open.
+  - Cleanup checks that no orders are left, reading the indexer until it settles.
+  - Check 2: every token account of the owner must stay unchanged. The wallet's SOL may change only by the rent of the account the order creates, plus the fee; a step whose simulation moves anything else is not sent.
+  - Q1 always simulates an explicit DelegateTrader first.
+  - Q2 is worded to what the simulation shows. With the in-simulation builder, no approval was required up to the fee leg, and the fee leg is unverified. With 4lpha's 0 bps builder the order passed, and the fee leg does not run at 0 bps. Note: Rise 0.12.1 has no Flight approval instruction at all.
+- **Spec change to rule (operator):** the spec's check 2 says an order moves no SOL out of the owner's wallet except the network fee. But the first stop creates the conditional orders account, and the owner pays its rent. The web check must allow that exact rent for that known account, or the plane must have the fee payer fund it.
+- Open: G3b live needs a funded and ACTIVATED owner account (deposits are gated, see the entry below).
+---
+
+## 2026-12-03 21:37 (ICT) - web - Codex
+
+- Did: ported the supplied Claude Design HTML to the standalone Next.js app on branch `web/html-port`. Marketplace opens at `/`, all 20 mock screens and states are listed at `/screens`, and the old HTML links resolve. Local fonts and Solana, Bitcoin, Ethereum, HYPE and Solflare marks are included.
+- Contract: no changes. Wallet and agent actions show the exported prototype states with example data.
+- Tests: 21 tests / 21 pass / 0 skipped, 0 failures. Production build, typecheck and Oxlint pass. Chrome checked 21 full-page pairs at each of 1440x900 and 390x844, plus eight navigation transitions at each width. With original logo slots restored for comparison, screen dimensions match and RGB channels differ by at most one level.
+- Preview: http://127.0.0.1:3017/ on the operator's machine. Source is in the chat's web-html-port worktree. Comparison screenshots are in `D:/4lpha-SOL/node_modules/.cache/ui-port/shots/` (local QA cache).
+- Open: live integration is separate. The design-system lint template's ESLint-only no-restricted-syntax rule is unsupported by pinned Oxlint and is omitted from the web lint configuration.
+
+## 2026-12-03 (ICT, night, ~21:30) - plane - operator's session (gate G2 dry runs with the burner owner)
+
+- Did: the operator funded the burner owner (`ApeZym...rojm`, 12 USDC) and ran the G2 dry run. G2's summary now names a SOL shortfall and a missing deposit capability explicitly.
+- Found (simulation, nothing sent):
+  1. **RegisterTrader needs 27,879,040 lamports of rent** (about 0.0279 SOL) for the trader account, plus Phoenix ATA rent and fees. `minSolLamportsToStart` must cover at least 0.035 SOL for a new trader. The first run failed with 0.003 SOL.
+  2. **Phoenix gates deposits, not registration.** With 0.053 SOL, RegisterTrader, the Phoenix ATA and the Ember deposit pass. `deposit_funds` fails with `TraderCapabilityDenied` (0x4001). Log: `Capability DepositCollateral, trader flags 0x06: CAN_PLACE_LIMIT | CAN_PLACE_MARKET`. A new trader has no deposit capability (bit `1 << 4`) until it is **activated**, and the wallet is `whitelisted: false`. The SDK documents two paths:
+     - a **referral code**: `invite().activateReferral` with a Phoenix session, or `activateReferralTx` (the trader signs an OnboardTraderDelegated transaction built from Phoenix's onboarder permission, and Phoenix submits it through `/v1/referral/activate-tx`; it can include `register_trader`);
+     - **builder onboarding**: a Flight builder with onboarding quota set by Phoenix (`/v1/exchange/build-register-ixs` and `/v1/exchange/send-register-ixs`, `flight.buildOnboardTraderIx`).
+
+     Access codes are retired (SDK CHANGELOG).
+  3. **Onboarding without a referral code looks possible (simulation, not proven live).**
+     - `POST /v1/exchange/build-register-ixs` with only `{ traderAuthority, txFeePayer }` (no code, no builder authority) returned RegisterTrader (signed by the owner) plus an onboarding instruction signed by Phoenix's onboarder `EzkM8YbCkBLaCqX2cdxtMyxfTLpKui3mWQWnhe5w2P4Z`.
+     - Simulating onboarding, then deposit 10 USDC, enable swaps and delegate for the burner owner: **OK** (77,786 CU, 1,061 bytes, signers owner + Phoenix onboarder).
+     - Live, Phoenix must co-sign through `send-register-ixs`, so the start probably becomes two transactions: onboarding through Phoenix, then deposit, enable swaps and delegate. Whether Phoenix co-signs for any wallet is only known from a live send.
+     - `maxPositions` 32 (the API allows 32 to 128) cuts the trader account rent from about 0.0279 SOL (128 positions) to about 0.0084 SOL. One agent per user needs far fewer than 128.
+  4. **4lpha's Flight builder is registered** (the operator, through Phoenix's Builder Dashboard, 2026-12-03):
+     - builder authority `ESpvQ1JEN7VtgYMdsqVLkX5WSCEqcNs8iW2DNVpiNgNT` (`FLIGHT_BUILDER_AUTHORITY`), PDA index 0, subaccount 0;
+     - builder trader account `5riy5Zku2PyzHYP8qKXa32CFVYNz9Pes9s7T24s2RTm1`;
+     - fee 0 bps for now (decision 6 still open);
+     - **onboarding permissions: none.** The dashboard says to contact Phoenix to get access. This confirms that builder onboarding needs Phoenix's grant.
+     - For G4, this builder is NOT foreign: the foreign-builder fee test needs another builder's authority.
+  5. **Phoenix answered** (to the operator): read https://docs.phoenix.trade/sdk/register and try it. The page documents the no-referral path:
+     - `build-register-ixs`, then the fee payer signs, then `send-register-ixs`. Phoenix validates the transaction, co-signs as onboarder, simulates it, checks that the onboarder pays no lamports, and sends it.
+     - The trader authority does not sign, and off-curve authorities (PDAs) are allowed.
+     - `pda_index` and `subaccount_index` must be 0; `max_positions` is 32 to 128.
+     - The page does not mention builder onboarding permission or a whitelist.
+     - The referral path (`/v1/referral/activate-tx`) needs a code and an authenticated session. `/v1/invite/activate` and `/v1/referral/activate` are deprecated.
+     - **Product consequence:** the plane's fee payer can activate a user's account without the user's signature, so the user still signs ONE start transaction (deposit, enable swaps, delegate). The fee payer pays about 0.0084 SOL of rent per new user, so it needs a session and a per-owner limit against abuse.
+  - Did (later): `scripts/gates/onboard-trader.mjs` (`npm run gate:onboard`). Dry run with the burner addresses: every check on Phoenix's instructions passed (Phoenix program only, the owner's main trader account, signers = fee payer and Phoenix onboarder, owner not a signer, 32 positions). The onboarding simulation is OK, and so is the simulation of onboarding, then deposit, enable swaps and delegate. Not reviewed.
+  - **Onboarding live, PASSED** (the operator, 2026-12-03 ~21:57 ICT): the burner owner `ApeZym...rojm` was activated without a referral code and without builder onboarding permission. Signature `3f6Dg2kmyRquqyF7CMM8BsmxymLvdXH5fZkFBr4GR8dwbTA9ao1rSEoVpQWCDt8jW7Vrekp1yRTzutAC49HhjNRU`.
+    - Checks: the trader exists, CAN_DEPOSIT is set, the authority is the owner.
+    - The fee payer spent 8,381,840 lamports (32 positions: rent plus fee), matching the Phoenix app's 0.00838 SOL.
+    - The owner never signed.
+    - Next: G2 with `--deposit-again`.
+- Contract: the deploy flow gains an activation step for a non-activated owner (product decision pending). Solflare in-wallet perps users are probably already activated (unverified).
+- Open (operator):
+  - Gates: a referral code to activate the burner owner, or Phoenix's help. G2 live is blocked until the owner can deposit.
+  - Product: how real users get activated. Options: 4lpha's referral code inside the start flow, or Phoenix granting 4lpha's Flight builder an onboarding quota.
+
 ## 2026-12-03 (ICT, night, ~21:15) - plane - operator's session (gate G6)
 
 - Did: `scripts/gates/g6-privy-policy.mjs` (`npm run gate:g6`).

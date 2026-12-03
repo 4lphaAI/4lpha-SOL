@@ -86,9 +86,13 @@ Object.assign(run, { inputs: { strategy, enableSwap, amountMicro, cuPrice, owner
 await phoenix.exchange.ready();
 
 /** Every piece of the start, built for `ownerAddress`, each with its template label. */
-async function buildPieces(ownerAddress, { depositMicro }) {
+async function buildPieces(ownerAddress, { depositMicro, withRegister = true }) {
   const account = { traderPdaIndex: MAIN_ACCOUNT.traderPdaIndex, traderSubaccountIndex: MAIN_ACCOUNT.traderSubaccountIndex };
-  const register = await phoenix.ixs.buildRegisterTrader({ authority: ownerAddress, marginType: MarginType.Cross, ...account });
+  // The SDK's register builder throws "Cross-margin trader account already exists" for an existing trader
+  // (an account activated by gate:onboard, for example), so build it only when the account is missing.
+  const register = withRegister
+    ? await phoenix.ixs.buildRegisterTrader({ authority: ownerAddress, marginType: MarginType.Cross, ...account })
+    : null;
   const deposit = depositMicro > 0n
     ? await phoenix.ixs.buildDepositIxs({ authority: ownerAddress, amount: depositMicro, ...account })
     : null;
@@ -105,7 +109,7 @@ async function buildPieces(ownerAddress, { depositMicro }) {
     [deposit.named.depositFunds, { kind: 'depositFunds', named: { owner: ownerAddress }, amountMicro: depositMicro.toString() }],
   ] : []);
   return {
-    register: [{ ix: register, label: { kind: 'registerTrader', named: { owner: ownerAddress } } }],
+    register: register ? [{ ix: register, label: { kind: 'registerTrader', named: { owner: ownerAddress } } }] : [],
     deposit: (deposit?.instructions ?? []).map((ix) => ({ ix, label: depositLabels.get(ix) ?? { kind: 'depositUnlabelled', named: {} } })),
     toggle: [{ ix: toggle, label: { kind: 'enablePositionAuthoritySwap', named: { owner: ownerAddress } } }],
     delegate: [{ ix: delegate, label: { kind: 'delegateTrader', named: { owner: ownerAddress, newPositionAuthority: agent.address } } }],
@@ -170,7 +174,7 @@ const needRegister = !before.exists;
 const needToggle = enableSwap && (!before.exists || before.disablePositionAuthoritySwap);
 // Never a second deposit into an existing trader by accident (a rerun after a partial start, for example).
 const needDeposit = !before.exists || Boolean(flags['deposit-again']);
-const pieces = await buildPieces(owner.address, { depositMicro: amountMicro });
+const pieces = await buildPieces(owner.address, { depositMicro: amountMicro, withRegister: needRegister });
 const candidates = layouts(pieces, { register: needRegister, deposit: needDeposit, toggle: needToggle });
 const chosenName = measureLayout(owner.address, candidates.one).fits ? 'one' : measureLayout(owner.address, candidates.two).fits ? 'two' : 'twoToggleLate';
 const chosen = candidates[chosenName];
@@ -226,7 +230,7 @@ async function goLive() {
       // Built only now, after start-1 is confirmed, with its own blockhash (deploy spec step 9).
       const mid = await readMainTrader(rpc, owner.address, { minContextSlot: lastSlot });
       if (!mid.exists) return stop('start-1 confirmed but the trader account is not readable; stopping before start-2');
-      const p2 = await buildPieces(owner.address, { depositMicro: 0n });
+      const p2 = await buildPieces(owner.address, { depositMicro: 0n, withRegister: false });
       items = layouts(p2, { register: false, deposit: false, toggle: needToggle && mid.disablePositionAuthoritySwap })[chosenName]['start-2'];
       const sim2 = await simulate(rpc, compileV0({ feePayer: owner.address, instructions: items.map((i) => i.ix) }).tx);
       run.simulateStart2 = sim2;
@@ -289,7 +293,12 @@ function verdictText() {
   // A System transfer failing with "insufficient lamports" inside an account creation is a SOL shortfall in the
   // owner wallet (rent for the trader account), never a whitelist answer: say how much is missing.
   const short = (s1?.logs ?? []).map((l) => /insufficient lamports (\d+), need (\d+)/.exec(l)).find(Boolean);
-  if (s1 && !s1.ok && short) {
+  const capabilityDenied = s1?.failure?.errorName === 'TraderCapabilityDenied';
+  if (s1 && !s1.ok && capabilityDenied) {
+    // Found 2026-12-03: a new trader gets only CAN_PLACE_LIMIT | CAN_PLACE_MARKET; DepositCollateral (bit 1 << 4)
+    // comes from Phoenix activation: a referral code (/v1/referral/activate-tx) or a Flight builder with onboarding quota.
+    gatedHint = `Phoenix refused instruction ${s1.failedIndex ?? 'n/a'} with TraderCapabilityDenied: the trader account has no deposit capability until it is ACTIVATED (a referral code, or onboarding by a Flight builder). Registration itself went through. `;
+  } else if (s1 && !s1.ok && short) {
     const missing = BigInt(short[2]) - BigInt(short[1]);
     gatedHint = `The owner wallet is short of SOL: an account creation in instruction ${s1.failedIndex ?? 'n/a'} needs ${short[2]} lamports (rent) and only ${short[1]} are left; top up at least ${(Number(missing) / 1e9).toFixed(4)} SOL plus fees, then run the dry run again. This is not a whitelist answer. `;
   } else if (s1?.meaningful && !s1.ok && run.plan?.needRegister && run.whitelist?.owner?.whitelisted === false) {

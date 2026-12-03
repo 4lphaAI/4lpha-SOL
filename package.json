@@ -9,8 +9,10 @@
   "scripts": {
     "gate:g1": "node scripts/gates/g1-rise-node.mjs",
     "gate:keys": "node scripts/gates/keys.mjs",
+    "gate:onboard": "node --env-file-if-exists=.env scripts/gates/onboard-trader.mjs",
     "gate:g2": "node --env-file-if-exists=.env scripts/gates/g2-start-tx.mjs",
     "gate:g3": "node --env-file-if-exists=.env scripts/gates/g3-delegate-order.mjs",
+    "gate:g3b": "node --env-file-if-exists=.env scripts/gates/g3b-owner-order.mjs",
     "gate:g4": "node --env-file-if-exists=.env scripts/gates/g4-delegate-cannot-withdraw.mjs",
     "gate:g5": "node --env-file-if-exists=.env scripts/gates/g5-collateral-swap.mjs",
     "gate:g6": "node --env-file-if-exists=.env scripts/gates/g6-privy-policy.mjs",
