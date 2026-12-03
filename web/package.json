@@ -1,0 +1,30 @@
+{
+  "name": "4lpha-sol-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "dev": "next dev -p 3100",
+    "build": "next build",
+    "start": "next start -p 3100",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "oxlint -c .oxlintrc.json app components lib"
+  },
+  "dependencies": {
+    "@scure/bip39": "2.4.0",
+    "next": "16.4.6",
+    "react": "19.2.9",
+    "react-dom": "19.2.9"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.1",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "happy-dom": "20.0.11",
+    "oxlint": "1.96.0",
+    "typescript": "7.0.2",
+    "vitest": "4.1.12"
+  }
+}

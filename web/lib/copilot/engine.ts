@@ -1,0 +1,492 @@
+// The copilot loop: the LLM talks and picks tools; code builds questions, numbers and drafts.
+import { randomUUID } from "node:crypto";
+import type { ChatMessage, LlmClient, ToolCall, ToolSpec } from "../llm";
+import { formatMicro, parseUsdcToMicro } from "../money";
+import type { CopilotEvent, DraftRequest, DraftResult, QuestionEvent, Strategy } from "../types";
+import { SYSTEM_PROMPT } from "./prompt";
+import { buildQuestion, isSlot, type Slot } from "./questions";
+import { percentify } from "./rates";
+import { NEXT_STEP_IDS, agentCard, carryHistoryCard, carrySignalCard, gridHistoryCard, nextStepsCard, trendCard, type NextStepId } from "./cards";
+import type { Market } from "../types";
+
+export type PlaneReads = {
+  strategies(): Promise<Strategy[]>;
+  markets(): Promise<unknown>;
+  funding(symbol: string, source: string): Promise<unknown>;
+  candles?(symbol: string): Promise<unknown>;
+  /** True when the data is fixtures, not live. */
+  readonly sample?: boolean;
+  backtest(strategyId: string): Promise<unknown>;
+  agent(owner: string): Promise<unknown>;
+  activity(owner: string): Promise<unknown>;
+  validate(draft: DraftRequest): Promise<DraftResult>;
+};
+
+export type Emit = (e: CopilotEvent) => void;
+
+type Pending = { toolCallId: string; slot: Slot; question: QuestionEvent };
+
+export type Session = {
+  id: string;
+  messages: ChatMessage[];
+  answers: { strategyId?: string; market?: string; preset?: string; amountMicro?: string };
+  pending: Map<string, Pending>;
+  questionsThisTurn: number;
+  /** Cards already shown this turn, so a repeated tool call does not stack duplicates. */
+  shownCards: Set<string>;
+  lastActive: number;
+};
+
+const MAX_STEPS = 6;
+/** Tools whose results carry market or backtest figures. */
+const DATA_TOOLS = new Set(["market_snapshot", "funding_history", "backtest_summary", "carry_signal", "trend_signal", "agent_status"]);
+const MAX_QUESTIONS_PER_TURN = 2;
+const MAX_HISTORY = 40;
+
+export const TOOLS: ToolSpec[] = [
+  {
+    name: "product_facts",
+    description: "What each enabled strategy does: markets, limits, presets, fees, rules, risks, permissions. Call before explaining or configuring a strategy.",
+    parameters: { type: "object", properties: { strategyId: { type: "string" } } },
+  },
+  {
+    name: "market_snapshot",
+    description: "Current mark price, funding labelled 'now', volume and collateral room per market.",
+    parameters: { type: "object", properties: { symbols: { type: "array", items: { type: "string" } } } },
+  },
+  {
+    name: "funding_history",
+    description: "Labelled daily funding history for a market. source is 'phoenix' or 'hyperliquid'. Rates are hourly fractions.",
+    parameters: {
+      type: "object",
+      properties: { symbol: { type: "string" }, source: { type: "string", enum: ["phoenix", "hyperliquid"] } },
+      required: ["symbol", "source"],
+    },
+  },
+  {
+    name: "backtest_summary",
+    description: "Backtest figures labelled 'backtest': by-year figures for Neutral Carry, the outcome distribution for Grid. The user also sees them as a table card, so do not repeat the table in your text.",
+    parameters: { type: "object", properties: { strategyId: { type: "string" }, symbol: { type: "string" } }, required: ["strategyId"] },
+  },
+  {
+    name: "agent_status",
+    description: "State, positions, buffer, margin health and recent activity of the agent owned by a wallet address.",
+    parameters: { type: "object", properties: { owner: { type: "string" } }, required: ["owner"] },
+  },
+  {
+    name: "suggest_agent",
+    description: "Show the user a card for an agent they can set up (facts, fees, permissions, a Set up button). Use it when the user wants to trade, deposit or start an agent.",
+    parameters: { type: "object", properties: { strategyId: { type: "string" }, market: { type: "string" } }, required: ["strategyId"] },
+  },
+  {
+    name: "carry_signal",
+    description: "Code checks the Neutral Carry entry rule (7-day average funding vs 5 % a year) for one market and shows a signal card with buttons. Use it for buy, sell, long, short or timing questions. It is a strategy rule, not a price call.",
+    parameters: { type: "object", properties: { symbol: { type: "string" } }, required: ["symbol"] },
+  },
+  {
+    name: "trend_signal",
+    description: "Code reads the 4h trend (ADX and EMAs) of one market and shows a card with up, down, sideways or unclear plus buttons (trade on Phoenix, carry signal, set up). Use it for buy, sell, long, short or timing questions, together with carry_signal.",
+    parameters: { type: "object", properties: { symbol: { type: "string" } }, required: ["symbol"] },
+  },
+  {
+    name: "offer_next_steps",
+    description: "Show up to 3 follow-up buttons at the end of your answer. Pick ids from: set_up, deposit_and_run, history, signal, how_it_works, permissions. Code writes the labels.",
+    parameters: {
+      type: "object",
+      properties: {
+        strategyId: { type: "string" },
+        market: { type: "string" },
+        actions: { type: "array", items: { type: "string", enum: [...NEXT_STEP_IDS] } },
+      },
+      required: ["actions"],
+    },
+  },
+  {
+    name: "ask_user",
+    description: "Ask the user for one missing choice. Code builds the options. slot is one of strategy, market, preset, amount.",
+    parameters: {
+      type: "object",
+      properties: { slot: { type: "string", enum: ["strategy", "market", "preset", "amount"] }, strategyId: { type: "string" } },
+      required: ["slot"],
+    },
+  },
+  {
+    name: "draft_strategy",
+    description: "Build and validate a deployable plan from the user's answers. Returns ok, errors, summary. On ok the user sees a card with a Deploy button.",
+    parameters: { type: "object", properties: { strategyId: { type: "string" } } },
+  },
+];
+
+const TOOL_LABELS: Record<string, string> = {
+  product_facts: "Reading strategy facts",
+  market_snapshot: "Checking markets",
+  funding_history: "Loading funding history",
+  backtest_summary: "Loading backtest",
+  agent_status: "Checking your agent",
+  draft_strategy: "Validating your plan",
+  suggest_agent: "Preparing an agent card",
+  carry_signal: "Checking the entry signal",
+  trend_signal: "Reading the trend",
+};
+
+// One store per server process. On globalThis so every route bundle (and dev hot reloads) share it.
+// In memory only: a multi-instance host needs a shared store instead.
+const g = globalThis as typeof globalThis & { __copilotSessions?: Map<string, Session> };
+const sessions = (g.__copilotSessions ??= new Map<string, Session>());
+
+export function getSession(id: string | undefined): Session {
+  const now = Date.now();
+  for (const [k, s] of sessions) if (now - s.lastActive > 60 * 60_000) sessions.delete(k);
+  const safeId = id && /^[A-Za-z0-9_-]{8,64}$/.test(id) ? id : randomUUID();
+  let s = sessions.get(safeId);
+  if (!s) {
+    s = { id: safeId, messages: [], answers: {}, pending: new Map(), questionsThisTurn: 0, shownCards: new Set(), lastActive: now };
+    sessions.set(safeId, s);
+  }
+  s.lastActive = now;
+  return s;
+}
+
+function parseArgs(raw: string): Record<string, unknown> {
+  try {
+    const v: unknown = JSON.parse(raw || "{}");
+    return v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+
+/** Models sometimes pass a strategy's name ("Neutral Carry") instead of its id. */
+export function strategyIdOf(v: unknown): string | undefined {
+  const s = str(v)?.toLowerCase().replace(/[\s_]+/g, "-");
+  if (!s) return undefined;
+  if (s.includes("carry") || s.includes("neutral")) return "neutral-carry";
+  if (s.includes("grid")) return "grid";
+  if (s.includes("regime")) return "regime";
+  return s;
+}
+
+function cleanFacts(list: Strategy[]) {
+  const real = (xs: string[]) => xs.filter((x) => x.trim() && x.trim() !== "...");
+  return list.map((s) => ({
+    id: s.id,
+    name: s.name,
+    tagline: s.tagline,
+    markets: s.markets,
+    defaultMarket: s.defaultMarket,
+    minUsdc: formatMicro(s.minAmountMicro),
+    maxUsdc: formatMicro(s.maxAmountMicro),
+    presets: s.presets.map((p) => ({ id: p.id, label: p.label, params: p.params })),
+    defaultPreset: s.defaultPreset,
+    fees: s.fees,
+    rules: real(s.rules),
+    risks: real(s.risks),
+    permissions: s.permissions,
+  }));
+}
+
+async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit: Emit): Promise<string | null> {
+  const args = parseArgs(call.arguments);
+  switch (call.name) {
+    case "product_facts": {
+      const list = await plane.strategies();
+      const id = strategyIdOf(args.strategyId);
+      const pick = id ? list.filter((s) => s.id === id) : list;
+      return JSON.stringify({ strategies: cleanFacts(pick.length ? pick : list) });
+    }
+    case "market_snapshot": {
+      const data = await plane.markets();
+      return JSON.stringify({ note: "fundingApr and fundingRate1h are the rate now, not an expected return. Rates are already in percent.", markets: percentify(data) });
+    }
+    case "funding_history": {
+      const symbol = str(args.symbol)?.toUpperCase() ?? "SOL";
+      const source = str(args.source) === "hyperliquid" ? "hyperliquid" : "phoenix";
+      return JSON.stringify(percentify(await plane.funding(symbol, source)));
+    }
+    case "backtest_summary": {
+      const id = strategyIdOf(args.strategyId) ?? "neutral-carry";
+      const data = await plane.backtest(id);
+      let card = null;
+      if (id === "grid") card = gridHistoryCard(data);
+      else {
+        const symbol = str(args.symbol)?.toUpperCase() ?? session.answers.market ?? "SOL";
+        const markets = (await plane.markets().catch(() => null)) as Market[] | null;
+        card = carryHistoryCard(data, symbol, markets);
+      }
+      if (card && !session.shownCards.has(card.cardId)) {
+        session.shownCards.add(card.cardId);
+        emit({ type: "history_card", card });
+      }
+      return JSON.stringify({
+        label: "backtest",
+        note: card ? "Shown to the user as a table card. Summarize in one or two sentences; do not repeat the table." : "No card: this market has no backtest. Say so.",
+        data: percentify(data),
+      });
+    }
+    case "suggest_agent": {
+      const list = await plane.strategies();
+      const s = list.find((x) => x.id === strategyIdOf(args.strategyId));
+      if (!s) return JSON.stringify({ error: "Unknown strategy. Use product_facts." });
+      const card = agentCard(s, str(args.market)?.toUpperCase());
+      if (!session.shownCards.has(card.cardId)) {
+        session.shownCards.add(card.cardId);
+        emit({ type: "agent_card", card });
+      }
+      return JSON.stringify({ shown: true, note: "The user sees the agent card with a market picker and a Set up button. End your turn now with one short sentence; do not call ask_user." });
+    }
+    case "carry_signal": {
+      const symbol = str(args.symbol)?.toUpperCase() ?? session.answers.market ?? "SOL";
+      const s = (await plane.strategies()).find((x) => x.id === "neutral-carry");
+      if (!s) return JSON.stringify({ error: "Neutral Carry is not available." });
+      if (!s.markets.includes(symbol)) return JSON.stringify({ error: `No Neutral Carry market for ${symbol}. Markets: ${s.markets.join(", ")}.` });
+      const funding = await plane.funding(symbol, "phoenix").catch(() => null);
+      const card = carrySignalCard(funding, symbol, s);
+      if (!session.shownCards.has(card.cardId)) {
+        session.shownCards.add(card.cardId);
+        emit({ type: "signal_card", card });
+      }
+      return JSON.stringify({ state: card.state, rows: card.rows, note: "The user sees this as a card with buttons. Explain in one or two sentences; no price prediction. Do not call offer_next_steps after this." });
+    }
+    case "trend_signal": {
+      const symbol = str(args.symbol)?.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12) || "SOL";
+      const strategies = await plane.strategies();
+      const carry = strategies.find((x) => x.id === "neutral-carry");
+      const candles = plane.candles ? await plane.candles(symbol).catch(() => null) : null;
+      const card = trendCard(candles, symbol, carry);
+      if (!session.shownCards.has(card.cardId)) {
+        session.shownCards.add(card.cardId);
+        emit({ type: "signal_card", card });
+      }
+      return JSON.stringify({ trend: card.state, rows: card.rows, note: "Shown as a card. Say in one or two sentences what the rule saw; it is not a forecast or advice. Never state a price or a target." });
+    }
+    case "offer_next_steps": {
+      if ([...session.shownCards].some((c) => c.startsWith("n_") || c.startsWith("s_") || c.startsWith("a_")))
+        return JSON.stringify({ skipped: "Buttons already on screen." });
+      const ids = (Array.isArray(args.actions) ? args.actions : []).filter((x): x is NextStepId => (NEXT_STEP_IDS as readonly string[]).includes(String(x)));
+      if (!ids.length) return JSON.stringify({ error: "Pick at least one action id." });
+      const list = await plane.strategies();
+      const s = list.find((x) => x.id === (strategyIdOf(args.strategyId) ?? session.answers.strategyId ?? "neutral-carry")) ?? list[0];
+      if (!s) return JSON.stringify({ error: "No strategy." });
+      const card = nextStepsCard(ids, s, str(args.market)?.toUpperCase() ?? session.answers.market);
+      session.shownCards.add(card.cardId);
+      emit({ type: "next_steps", card });
+      return JSON.stringify({ shown: true, note: "End your turn now. No more text." });
+    }
+    case "agent_status": {
+      const owner = str(args.owner);
+      if (!owner || !/^[1-9A-HJ-NP-Za-km-z.]{4,44}$/.test(owner)) return JSON.stringify({ error: "A wallet address is needed." });
+      const [status, activity] = await Promise.all([plane.agent(owner), plane.activity(owner)]);
+      return JSON.stringify({ status, activity });
+    }
+    case "ask_user": {
+      const slot = args.slot;
+      if (!isSlot(slot)) return JSON.stringify({ error: "Unknown slot. Use strategy, market, preset or amount." });
+      const known = slot === "strategy" ? session.answers.strategyId : slot === "amount" ? session.answers.amountMicro : session.answers[slot];
+      if (known) {
+        const shown = slot === "amount" ? `${formatMicro(known)} USDC` : known;
+        return JSON.stringify({ alreadyAnswered: shown });
+      }
+      if ([...session.shownCards].some((c) => c.startsWith("a_")))
+        return JSON.stringify({ error: "An agent card is on screen. Wait for the user to press Set up on it; do not ask now." });
+      if (session.questionsThisTurn >= MAX_QUESTIONS_PER_TURN) return JSON.stringify({ error: "Two questions already asked this turn. Wait for the answers." });
+      const strategies = await plane.strategies();
+      const strategyId = strategyIdOf(args.strategyId) ?? session.answers.strategyId;
+      const q = buildQuestion(slot, strategies, strategyId, `q_${randomUUID().slice(0, 8)}`);
+      if (!q) return JSON.stringify({ error: "Ask for the strategy first." });
+      session.pending.set(q.questionId, { toolCallId: call.id, slot, question: q });
+      session.questionsThisTurn++;
+      emit({ type: "question", question: q });
+      return null; // answered later through /api/copilot/answer
+    }
+    case "draft_strategy": {
+      const strategies = await plane.strategies();
+      const id = strategyIdOf(args.strategyId) ?? session.answers.strategyId ?? (strategies.length === 1 ? strategies[0]?.id : undefined);
+      const s = strategies.find((x) => x.id === id);
+      if (!s) return JSON.stringify({ ok: false, missing: ["strategy"] });
+      const amountMicro = session.answers.amountMicro;
+      if (!amountMicro) return JSON.stringify({ ok: false, missing: ["amount"], hint: "Call ask_user with slot amount." });
+      const preset = s.presets.find((p) => p.id === (session.answers.preset ?? s.defaultPreset));
+      const draft: DraftRequest = {
+        strategyId: s.id,
+        market: session.answers.market ?? s.defaultMarket,
+        preset: preset?.id ?? s.defaultPreset,
+        params: {},
+        amountMicro,
+      };
+      const result = await plane.validate(draft);
+      if (result.ok && result.normalized) {
+        emit({
+          type: "strategy_card",
+          card: {
+            draftId: `d_${randomUUID().slice(0, 8)}`,
+            summary: result.summary ?? [],
+            permissions: result.permissions ?? [],
+            normalized: result.normalized,
+          },
+        });
+        return JSON.stringify({ ok: true, summary: result.summary, note: "The user sees a card with a Deploy button. Nothing is deployed until they sign." });
+      }
+      if (result.errors.some((e) => e.field === "amountMicro")) delete session.answers.amountMicro;
+      return JSON.stringify({ ok: false, errors: result.errors.map((e) => ({ field: e.field, message: e.message })) });
+    }
+    default:
+      return JSON.stringify({ error: `Unknown tool ${call.name}.` });
+  }
+}
+
+function trimHistory(session: Session) {
+  if (session.messages.length <= MAX_HISTORY) return;
+  // Cut at a user message so tool calls stay paired with their results.
+  let cut = session.messages.length - MAX_HISTORY;
+  while (cut < session.messages.length && session.messages[cut]?.role !== "user") cut++;
+  session.messages = session.messages.slice(cut);
+}
+
+export const SAMPLE_NOTE = "Sample data for development, not live Phoenix data.";
+const SAMPLE_TOOL_NOTE =
+  "SAMPLE DATA: every figure below is a fixed example, not live Phoenix or market data. Tell the user plainly that the figures are sample data and not the real market. Do not present them as current.";
+
+/** In sample mode, every card says so, so a fixture is never mistaken for the market. */
+function sampleEmit(emit: Emit): Emit {
+  return (e) => {
+    if (e.type === "history_card") emit({ type: e.type, card: { ...e.card, notes: [SAMPLE_NOTE, ...e.card.notes] } });
+    else if (e.type === "signal_card") emit({ type: e.type, card: { ...e.card, notes: [SAMPLE_NOTE, ...e.card.notes] } });
+    else emit(e);
+  };
+}
+
+/** The closing line of every answer, added by code so the model cannot drop it. */
+export function notAdviceLine(userText: string): string {
+  return /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i.test(userText)
+    ? "Đây không phải lời khuyên tài chính."
+    : "This is not financial advice.";
+}
+
+/** Everything the user typed this session: buttons send English, so the language comes from all of it. */
+function lastUserText(session: Session): string {
+  return session.messages.filter((m) => m.role === "user" && typeof m.content === "string").map((m) => m.content as string).join(" ");
+}
+
+export async function runLoop(session: Session, client: LlmClient, plane: PlaneReads, rawEmit: Emit): Promise<void> {
+  const base = plane.sample ? sampleEmit(rawEmit) : rawEmit;
+  let wrote = false;
+  const emit: Emit = (e) => {
+    if (e.type === "text_delta") wrote = true;
+    base(e);
+  };
+  try {
+    await loopSteps(session, client, plane, emit);
+  } finally {
+    // Once per finished answer (not while a question card waits for the user).
+    if (wrote && !session.pending.size) base({ type: "disclaimer", text: notAdviceLine(lastUserText(session)) });
+  }
+}
+
+async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads, emit: Emit): Promise<void> {
+  for (let step = 0; step < MAX_STEPS; step++) {
+    trimHistory(session);
+    const res = await client.chat([{ role: "system", content: SYSTEM_PROMPT }, ...session.messages], TOOLS);
+    session.messages.push({ role: "assistant", content: res.content || null, tool_calls: res.toolCalls.length ? res.toolCalls : undefined });
+    if (res.content.trim()) emit({ type: "text_delta", text: res.content.replace(/\u2014/g, ", ") });
+    if (!res.toolCalls.length) return;
+
+    let stop = false;
+    for (const call of res.toolCalls) {
+      const label = TOOL_LABELS[call.name];
+      if (label) emit({ type: "tool_start", tool: call.name, label });
+      let out: string | null;
+      try {
+        // Buttons close an answer. Called next to other tools, the answer is not written yet: defer them.
+        if (call.name === "offer_next_steps" && res.toolCalls.length > 1)
+          out = JSON.stringify({ error: "Answer the user first with the data, then call offer_next_steps on its own." });
+        else out = await runTool(session, call, plane, emit);
+      } catch (err) {
+        // Tool name and error code only: never arguments or message bodies.
+        console.warn(`[copilot] tool ${call.name} failed: ${(err as { code?: string }).code ?? (err instanceof Error ? err.name : "unknown")}`);
+        out = JSON.stringify({ error: "unavailable", note: "Data could not be loaded. Treat it as unknown." });
+      }
+      if (label) emit({ type: "tool_result", tool: call.name, label });
+      if (out !== null && plane.sample && DATA_TOOLS.has(call.name)) out = JSON.stringify({ dataSource: "sample", note: SAMPLE_TOOL_NOTE, result: JSON.parse(out) as unknown });
+      if (out !== null) session.messages.push({ role: "tool", tool_call_id: call.id, content: out });
+      if (call.name === "offer_next_steps" && out?.includes('"shown":true')) stop = true;
+    }
+    // The buttons close the answer: no extra model call that would only add filler text.
+    if (stop) return;
+    if (session.pending.size) return; // wait for the user's answers
+  }
+}
+
+/** A new user message. Any unanswered question is closed as skipped first. */
+export async function userTurn(
+  session: Session,
+  text: string,
+  client: LlmClient,
+  plane: PlaneReads,
+  emit: Emit,
+  select?: { strategyId: string; market: string },
+) {
+  closePending(session, "skipped");
+  session.questionsThisTurn = 0;
+  session.shownCards.clear();
+  let content = text;
+  if (select) {
+    const s = (await plane.strategies()).find((x) => x.id === select.strategyId);
+    if (s && s.markets.includes(select.market)) {
+      if (session.answers.strategyId !== s.id) delete session.answers.preset;
+      session.answers.strategyId = s.id;
+      session.answers.market = select.market;
+      content += `\n[Chosen on the agent card: strategy ${s.id}, market ${select.market}. Ask only for what is still missing.]`;
+    }
+  }
+  session.messages.push({ role: "user", content });
+  await runLoop(session, client, plane, emit);
+}
+
+function closePending(session: Session, why: string) {
+  for (const p of session.pending.values()) {
+    session.messages.push({ role: "tool", tool_call_id: p.toolCallId, content: JSON.stringify({ [why]: true }) });
+  }
+  session.pending.clear();
+}
+
+export type AnswerInput = { questionId: string; optionIds: string[]; otherText?: string; skip?: boolean };
+
+/** Records a question card answer. Returns an error sentence, or null when accepted. */
+export function recordAnswer(session: Session, input: AnswerInput): string | null {
+  const p = session.pending.get(input.questionId);
+  if (!p) return "This question is no longer open.";
+  let shown: string;
+  if (input.skip) {
+    shown = "skipped";
+  } else if (input.otherText !== undefined && input.otherText.trim()) {
+    if (!p.question.allowOther) return "Pick one of the options.";
+    const micro = parseUsdcToMicro(input.otherText);
+    if (!micro) return "Type an amount in USDC, for example 150.";
+    session.answers.amountMicro = micro;
+    shown = `${formatMicro(micro)} USDC`;
+  } else {
+    const id = input.optionIds[0];
+    const opt = p.question.options.find((o) => o.id === id);
+    if (!opt || !id) return "Pick one of the options.";
+    if (p.slot === "amount") session.answers.amountMicro = id.replace(/^usdc:/, "");
+    else if (p.slot === "strategy") session.answers.strategyId = id;
+    else session.answers[p.slot] = id;
+    shown = opt.label;
+  }
+  session.messages.push({ role: "tool", tool_call_id: p.toolCallId, content: JSON.stringify({ slot: p.slot, answer: shown }) });
+  session.pending.delete(input.questionId);
+  return null;
+}
+
+export async function answerTurn(session: Session, input: AnswerInput, client: LlmClient, plane: PlaneReads, emit: Emit) {
+  const err = recordAnswer(session, input);
+  if (err) {
+    emit({ type: "error", message: err });
+    return;
+  }
+  if (session.pending.size) return; // more answers to come
+  session.questionsThisTurn = 0;
+  await runLoop(session, client, plane, emit);
+}

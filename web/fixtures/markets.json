@@ -1,0 +1,6 @@
+{ "data": [ {
+  "symbol": "SOL", "markPrice": "71.06", "fundingRate1h": "0.0000125", "fundingApr": "0.109",
+  "dayVolumeUsd": "2070000", "openInterestUsd": "6400000", "maxLeverage": 25,
+  "collateral": { "accepted": true, "symbol": "SOL", "marginDiscountBps": 2000, "perTraderCap": "1000", "globalRoom": "42127" },
+  "asOf": "2026-12-03T08:00:00Z"
+} ] }

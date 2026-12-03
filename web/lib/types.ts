@@ -1,0 +1,136 @@
+// Shapes from docs/API.md v0.1. Money is a string of integer micro-USDC.
+
+export type ApiError = { code: string; message: string };
+export type ApiResponse<T> = { data: T; error?: ApiError; meta?: Record<string, unknown> };
+
+export type PermissionKind = "allow" | "deny" | "info";
+export type Permission = { kind: PermissionKind; text: string };
+
+export type Preset = { id: string; label: string; params: Record<string, unknown> };
+
+export type Strategy = {
+  id: string;
+  name: string;
+  enabled: boolean;
+  tagline: string;
+  markets: string[];
+  defaultMarket: string;
+  minAmountMicro: string;
+  maxAmountMicro: string;
+  presets: Preset[];
+  defaultPreset: string;
+  fees: { venueTakerBps: number; venueMakerBps: number; builderBps: number | null };
+  rules: string[];
+  risks: string[];
+  permissions: Permission[];
+};
+
+export type Market = {
+  symbol: string;
+  markPrice: string;
+  fundingRate1h: string;
+  fundingApr: string;
+  dayVolumeUsd: string;
+  openInterestUsd: string;
+  maxLeverage: number;
+  collateral: { accepted: boolean; symbol: string; marginDiscountBps: number; perTraderCap: string; globalRoom: string };
+  asOf: string;
+};
+
+export type DraftRequest = {
+  strategyId: string;
+  market: string;
+  preset: string;
+  params: Record<string, unknown>;
+  amountMicro: string;
+};
+
+export type DraftError = { field: string; rule: string; message: string; nearestValid?: string };
+
+export type DraftResult = {
+  ok: boolean;
+  errors: DraftError[];
+  normalized?: DraftRequest;
+  summary?: string[];
+  permissions?: Permission[];
+  minimums?: { amountMicro: string };
+  warnings?: string[];
+};
+
+// Copilot transport (COPILOT-UI.md, "Transport").
+export type QuestionOption = { id: string; label: string; description?: string };
+export type QuestionEvent = {
+  questionId: string;
+  header: string;
+  question: string;
+  multiSelect: boolean;
+  allowOther: boolean;
+  otherPlaceholder?: string;
+  options: QuestionOption[];
+};
+export type StrategyCardEvent = {
+  draftId: string;
+  summary: string[];
+  permissions: Permission[];
+  normalized: DraftRequest;
+};
+
+export type HistoryCardEvent = {
+  cardId: string;
+  eyebrow: string;
+  title: string;
+  subtitle: string;
+  columns: string[];
+  rows: Array<{ cells: string[]; tone?: "muted" }>;
+  stats: Array<{ label: string; value: string }>;
+  notes: string[];
+};
+
+export type AgentCardEvent = {
+  cardId: string;
+  strategyId: string;
+  name: string;
+  tagline: string;
+  market: string;
+  markets: string[];
+  facts: Array<{ label: string; value: string }>;
+  permissions: Permission[];
+};
+
+/** A button the copilot offers. It either sends a message (optionally with a code-checked choice) or opens a page. */
+export type CopilotAction = {
+  id: string;
+  label: string;
+  primary?: boolean;
+  send?: { text: string; select?: { strategyId: string; market: string } };
+  href?: string;
+};
+
+export type NextStepsEvent = { cardId: string; title: string; actions: CopilotAction[] };
+
+export type SignalCardEvent = {
+  cardId: string;
+  strategyName: string;
+  market: string;
+  state: "met" | "not_met" | "unknown" | "up" | "down" | "range" | "unclear";
+  eyebrow?: string;
+  headline: string;
+  rule: string;
+  rows: Array<{ label: string; value: string }>;
+  notes: string[];
+  actions: CopilotAction[];
+};
+
+export type CopilotEvent =
+  | { type: "next_steps"; card: NextStepsEvent }
+  | { type: "signal_card"; card: SignalCardEvent }
+  | { type: "history_card"; card: HistoryCardEvent }
+  | { type: "agent_card"; card: AgentCardEvent }
+  | { type: "text_delta"; text: string }
+  | { type: "disclaimer"; text: string }
+  | { type: "tool_start"; tool: string; label: string }
+  | { type: "tool_result"; tool: string; label: string }
+  | { type: "question"; question: QuestionEvent }
+  | { type: "strategy_card"; card: StrategyCardEvent }
+  | { type: "error"; message: string }
+  | { type: "done" };

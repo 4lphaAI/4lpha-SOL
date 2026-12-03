@@ -1,0 +1,18 @@
+{ "data": [ {
+  "id": "neutral-carry", "name": "Neutral Carry", "enabled": true,
+  "tagline": "Holds spot and an equal short on Phoenix, and collects funding while staying neutral.",
+  "markets": ["SOL", "BTC", "ETH", "HYPE"], "defaultMarket": "SOL",
+  "minAmountMicro": "50000000", "maxAmountMicro": "2000000000",
+  "presets": [
+    { "id": "standard", "label": "Standard", "params": { "bufferBps": 2000 } },
+    { "id": "conservative", "label": "Conservative", "params": { "bufferBps": 3000 } }
+  ],
+  "defaultPreset": "standard",
+  "fees": { "venueTakerBps": 3.5, "venueMakerBps": 0.5, "builderBps": null },
+  "rules": ["Enters when the 7-day average funding is above 5 % a year.", "..."],
+  "risks": ["Funding can fall or turn negative.", "..."],
+  "permissions": [
+    { "kind": "allow", "text": "Trade one perpetual market you choose on Phoenix from your account." },
+    { "kind": "deny", "text": "Withdraw funds from your Phoenix account. Only your wallet can." }
+  ]
+} ] }

@@ -1,0 +1,28 @@
+{
+  "plugins": [
+    "react"
+  ],
+  "rules": {
+    "react/forbid-elements": [
+      "warn",
+      {
+        "forbid": []
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": [
+        "**/index.js"
+      ],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    }
+  ],
+  "ignorePatterns": [
+    "app/ds/**",
+    ".next/**",
+    "node_modules/**"
+  ]
+}
