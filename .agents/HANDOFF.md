@@ -14,6 +14,15 @@ Format:
 
 ---
 
+## 2026-12-03 (ICT, late night) - plane - operator's session
+
+- Did: gate G1 run and PASSED: Rise SDK 0.12.1 works on Node 24.22.1 (read-only API calls, metadata, in-memory instruction builds). Added root `package.json` (plane, `@ellipsis-labs/rise` 0.12.1 exact, installed with `--ignore-scripts`), `package-lock.json`, `scripts/gates/g1-rise-node.mjs` (`npm run gate:g1`), `FINDINGS.md`.
+- Found: the SDK refuses portfolio indexes other than 0 ("not yet supported"), and collateral swaps run only in sub-account 0; isolated sub-accounts under portfolio 0 build fine. Ruling 7 (one portfolio per agent) is blocked until the operator picks a fallback.
+- Tests: G1 script, all G1 steps OK (exit 0).
+- Then ruled the ruling 7 fallback: the swap-using agent (Neutral Carry, or Regime Switch if kept) in the owner's main account, one per owner; each Grid in its own isolated sub-account. `docs/API.md` uses `account: { portfolioIndex, subaccountIndex }`, errors `main_account_taken`, `main_account_not_empty`, `subaccount_limit`; gate G8 revised to test the isolated sub-account path.
+- Then (same night) the operator replaced that fallback: **one agent per user**, running Neutral Carry, Grid or Regime Switch in the owner's main account; Regime Switch stays in v1. `docs/API.md`: errors `agent_exists` and `main_account_not_empty`, one active agent per owner (paths keep `agentId`); gate G8 not needed for v1. Build order: Neutral Carry, Grid, Regime Switch.
+- Open: gates G2 to G7 (live, need the operator's go); decisions 2 to 6.
+
 ## 2026-12-03 (ICT, night) - setup - operator's research session
 
 - Did: operator rulings recorded: 7 several agents per user, one Phoenix portfolio each (portfolio 0 untouched, one agent key per agent); 9 withdraw also revokes; 10 no geo gate. `docs/API.md` moved to per-agent endpoints (`GET /v1/owners/:owner/agents`, `/v1/agents/:agentId/...`, `agentId` and `portfolioIndex`, `portfolio_limit`); `CLAUDE.md` gate G8 (portfolios) added. New research `docs/internal/research/CARRY-SETTINGS-RESEARCH.md` (buffers, rebalancing and funding filters of CEX bots and delta-neutral products; two arithmetic slips corrected).

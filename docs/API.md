@@ -22,7 +22,7 @@ Rules:
 - Times are ISO 8601 UTC strings. Addresses and signatures are base58 strings.
 - Every series carries `source` (`"phoenix"`, `"hyperliquid"`, `"backtest"`). A missing value is `null` with a reason in `meta.missing[field]`, never `0`.
 - Strategy ids: `neutral-carry`, `grid`, `regime`. Markets in v0: `SOL`, `BTC`, `ETH`, `HYPE`.
-- **Agents and portfolios (ruled 2026-12-03):** an owner can run several agents at once. Each agent lives in its own Phoenix portfolio (`portfolioIndex` 1 and up; separate collateral, positions and risk), so agents never share margin and can even trade the same market. Portfolio 0 is never used by 4lpha: it stays the user's own (Solflare's in-wallet perps use it). One market per agent **(proposed)**.
+- **Agents and accounts (ruling 7, `CLAUDE.md`):** one active agent per owner, running Neutral Carry, Grid or Regime Switch in the owner's main Phoenix account, `account: { portfolioIndex: 0, subaccountIndex: 0 }`. Paths and objects keep `agentId` (and `account`) so several agents per owner can come back once Phoenix supports other portfolios. One market per agent **(proposed)**.
 
 ### Enums
 
@@ -30,7 +30,7 @@ Rules:
 - `heldReason`: `funding_exit` (funding rule says stay out; normal), `cap_reached`, `reconcile_pending` (a send's outcome is unknown; the agent waits for the chain), `delegate_missing` (position authority is no longer the agent key), `foreign_positions` (the agent's portfolio holds positions or orders the agent did not open, for example placed by hand on phoenix.trade; it leaves them alone and pauses), `kill_switch`, `venue_unavailable`.
 - `marginHealth`: `ok`, `watch` (rebalance soon), `act` (rebalancing now; if that cannot restore margin, the agent exits to USDC; top-up is not in v0).
 - Activity `kind`: `deployed`, `opened`, `rebalanced`, `funding_paid`, `exited`, `grid_fill`, `regime_switch`, `paused`, `resumed`, `stopped`, `withdrawn`, `revoked`, `held`, `error`.
-- `error.code`: `validation_failed`, `not_found`, `unauthorized`, `cap_reached`, `strategy_disabled`, `portfolio_limit` (the owner has no free Phoenix portfolio index left), `expired`, `venue_unavailable`, `rate_limited`, `internal`.
+- `error.code`: `validation_failed`, `not_found`, `unauthorized`, `cap_reached`, `strategy_disabled`, `agent_exists` (the owner already has an active agent; stop it first), `main_account_not_empty` (the main account holds positions or orders the agent would not own), `expired`, `venue_unavailable`, `rate_limited`, `internal`.
 - Operation `status` (deploy, withdraw, revoke): `awaiting_signatures`, `submitted`, `partially_landed` (one of two transactions landed), `confirmed`, `failed`, `expired`.
 - Operation `kind`: `deploy`, `withdraw`, `revoke`.
 
@@ -115,7 +115,7 @@ Grid (a distribution per offered range preset; must come from a run with the pro
 
 ### `GET /v1/owners/:owner/agents`
 
-All agents of an owner (any state except long-stopped ones older than 30 days), newest first: `{ "data": [ <agent object as below> ] }`. An empty list when there are none.
+The owner's agents, newest first: at most one active, plus stopped ones from the last 30 days for history. `{ "data": [ <agent object as below> ] }`. An empty list when there are none.
 
 ### `GET /v1/agents/:agentId`
 
@@ -123,7 +123,7 @@ One agent. `404` with `error.code: "not_found"` if unknown.
 
 ```json
 { "data": {
-  "agentId": "ag_01J...", "owner": "7xKX...gAsU", "portfolioIndex": 1, "agentKey": "4dfE...9pQ2", "state": "running", "heldReason": null,
+  "agentId": "ag_01J...", "owner": "7xKX...gAsU", "account": { "portfolioIndex": 0, "subaccountIndex": 0 }, "agentKey": "4dfE...9pQ2", "state": "running", "heldReason": null,
   "strategyId": "neutral-carry", "market": "SOL", "preset": "standard", "params": { "bufferBps": 1500 },
   "startedAt": "2026-12-05T03:00:00Z",
   "depositedMicro": "100000000", "equityMicro": "100420000", "fundingEarnedMicro": "520000", "feesPaidMicro": "100000",
@@ -188,12 +188,12 @@ The copilot uses only the public reads and this endpoint. It never calls an owne
 
 ### `POST /v1/deploy/prepare`
 
-Request: the `normalized` object from validate (validated again here). The plane picks the owner's next free portfolio index (1 and up; never 0) and creates a new agent with its own agent key. Refused with `portfolio_limit` if none is free. Response (the same shape for every prepare: deploy, withdraw, revoke):
+Request: the `normalized` object from validate (validated again here). The plane creates the agent in the owner's main account with the owner's agent key (created on first deploy). Refused with `agent_exists` while another agent is active, or `main_account_not_empty` while the main account holds positions or orders. Response (the same shape for every prepare: deploy, withdraw, revoke):
 
 ```json
-{ "data": { "operationId": "op_01J...", "kind": "deploy", "agentId": "ag_01J...", "portfolioIndex": 1, "agentKey": "4dfE...9pQ2",
-  "permissions": [ { "kind": "allow", "text": "Trade the SOL perpetual on Phoenix from this agent's account." } ],
-  "transactions": [ { "id": "start-1", "base64": "AQAB...", "summary": ["Creates a separate Phoenix account for this agent (portfolio 1). Your other Phoenix positions are not touched.", "Deposits 100 USDC into it.", "Lets 4lpha's agent key 4dfE...9pQ2 trade and swap collateral in that account only. It cannot withdraw."] } ],
+{ "data": { "operationId": "op_01J...", "kind": "deploy", "agentId": "ag_01J...", "account": { "portfolioIndex": 0, "subaccountIndex": 0 }, "agentKey": "4dfE...9pQ2",
+  "permissions": [ { "kind": "allow", "text": "Trade the SOL perpetual on Phoenix from your main Phoenix account." } ],
+  "transactions": [ { "id": "start-1", "base64": "AQAB...", "summary": ["Deposits 100 USDC into your main Phoenix account (registering it first if you are new to Phoenix).", "Lets 4lpha's agent key 4dfE...9pQ2 trade and swap collateral in that account. It cannot withdraw.", "Do not trade by hand in this account while the agent runs."] } ],
   "expected": { "depositMicro": "100000000", "positionAuthority": "4dfE...9pQ2", "programs": ["<Phoenix program id>", "<Ember proxy program id>", "ComputeBudget111111111111111111111111111111", "<Token>", "<Associated Token>", "11111111111111111111111111111111"] },
   "expiresAt": "2026-12-05T03:05:00Z" } }
 ```
@@ -225,8 +225,7 @@ All are per agent; the session's owner must own the agent.
 
 ## Open in v0.1
 
-- `regime` parameters (waits for the ruling on Regime Switch).
+- `regime` parameters (Regime Switch is in v1; its parameters come with its spec, after Neutral Carry and Grid).
 - Whether start fits in one transaction or needs two (gate G2); `transactions` is an array for that reason, and `partially_landed` covers the gap.
 - Top-up (deposit more) while running: not in v0; under `marginHealth: "act"` the agent rebalances or exits to USDC.
 - Paying with SOL at deposit (a user-signed Jupiter swap to USDC before the deposit) is a stretch, not in v0.
-- The maximum number of portfolios per wallet, and whether the collateral swap works in a portfolio other than 0, are checked at gate G8.
