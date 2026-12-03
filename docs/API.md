@@ -22,15 +22,15 @@ Rules:
 - Times are ISO 8601 UTC strings. Addresses and signatures are base58 strings.
 - Every series carries `source` (`"phoenix"`, `"hyperliquid"`, `"backtest"`). A missing value is `null` with a reason in `meta.missing[field]`, never `0`.
 - Strategy ids: `neutral-carry`, `grid`, `regime`. Markets in v0: `SOL`, `BTC`, `ETH`, `HYPE`.
-- **v0 scope (proposed):** one agent per owner wallet, on the owner's cross-margin Phoenix account (no isolated sub-accounts), one market per agent.
+- **Agents and portfolios (ruled 2026-12-03):** an owner can run several agents at once. Each agent lives in its own Phoenix portfolio (`portfolioIndex` 1 and up; separate collateral, positions and risk), so agents never share margin and can even trade the same market. Portfolio 0 is never used by 4lpha: it stays the user's own (Solflare's in-wallet perps use it). One market per agent **(proposed)**.
 
 ### Enums
 
 - `state`: `preparing` (deploy prepared, not confirmed), `running`, `paused`, `held` (stopped acting, see `heldReason`), `stopping` (closing to USDC), `stopped`, `error`.
-- `heldReason`: `funding_exit` (funding rule says stay out; normal), `cap_reached`, `reconcile_pending` (a send's outcome is unknown; the agent waits for the chain), `delegate_missing` (position authority is no longer the agent key), `foreign_positions` (the account holds positions or orders the agent did not open; it leaves them alone and pauses), `kill_switch`, `venue_unavailable`.
+- `heldReason`: `funding_exit` (funding rule says stay out; normal), `cap_reached`, `reconcile_pending` (a send's outcome is unknown; the agent waits for the chain), `delegate_missing` (position authority is no longer the agent key), `foreign_positions` (the agent's portfolio holds positions or orders the agent did not open, for example placed by hand on phoenix.trade; it leaves them alone and pauses), `kill_switch`, `venue_unavailable`.
 - `marginHealth`: `ok`, `watch` (rebalance soon), `act` (rebalancing now; if that cannot restore margin, the agent exits to USDC; top-up is not in v0).
 - Activity `kind`: `deployed`, `opened`, `rebalanced`, `funding_paid`, `exited`, `grid_fill`, `regime_switch`, `paused`, `resumed`, `stopped`, `withdrawn`, `revoked`, `held`, `error`.
-- `error.code`: `validation_failed`, `not_found`, `unauthorized`, `forbidden_region`, `cap_reached`, `strategy_disabled`, `account_not_empty` (proposed: deploy refused while the owner's Phoenix account has positions or orders), `expired`, `venue_unavailable`, `rate_limited`, `internal`.
+- `error.code`: `validation_failed`, `not_found`, `unauthorized`, `cap_reached`, `strategy_disabled`, `portfolio_limit` (the owner has no free Phoenix portfolio index left), `expired`, `venue_unavailable`, `rate_limited`, `internal`.
 - Operation `status` (deploy, withdraw, revoke): `awaiting_signatures`, `submitted`, `partially_landed` (one of two transactions landed), `confirmed`, `failed`, `expired`.
 - Operation `kind`: `deploy`, `withdraw`, `revoke`.
 
@@ -72,9 +72,11 @@ Product facts generated from plane constants. `enabled` is the only switch the U
   "markets": ["SOL", "BTC", "ETH", "HYPE"], "defaultMarket": "SOL",
   "minAmountMicro": "50000000", "maxAmountMicro": "2000000000",
   "presets": [
-    { "id": "standard", "label": "Standard", "params": { "bufferBps": 2000 } },
-    { "id": "conservative", "label": "Conservative", "params": { "bufferBps": 3000 } }
+    { "id": "conservative", "label": "Conservative", "params": { "bufferBps": 3000 }, "bufferCoversRise": "0.43" },
+    { "id": "standard", "label": "Standard", "params": { "bufferBps": 2000 }, "bufferCoversRise": "0.25" },
+    { "id": "efficient", "label": "Efficient", "params": { "bufferBps": 1200 }, "bufferCoversRise": "0.14" }
   ],
+  "presetsByMarket": { "HYPE": ["conservative-hype", "standard-hype"] },
   "defaultPreset": "standard",
   "fees": { "venueTakerBps": 3.5, "venueMakerBps": 0.5, "builderBps": null },
   "rules": ["Enters when the 7-day average funding is above 5 % a year.", "..."],
@@ -86,7 +88,7 @@ Product facts generated from plane constants. `enabled` is the only switch the U
 } ] }
 ```
 
-Notes: `builderBps` is `null` until open decision 6 is ruled. Values above are examples; the plane's constants are the truth. `permissions` here is the generic version for the detail page; the exact sentences for a user's market and amount come from `drafts/validate` and `deploy/prepare`.
+Notes: the three safety levels are ruling 8 in `CLAUDE.md`; `bufferCoversRise` is the price rise the buffer absorbs before a rebalance is needed, computed by the plane as b / (1 - b); `presetsByMarket` narrows the levels for a market (HYPE, proposed: 35 % and 25 %); the chosen level is locked while the agent runs. `builderBps` is `null` until open decision 6 is ruled. Values above are examples; the plane's constants are the truth. `permissions` here is the generic version for the detail page; the exact sentences for a user's market and amount come from `drafts/validate` and `deploy/prepare`.
 
 ### `GET /v1/strategies/:id/backtest`
 
@@ -111,13 +113,17 @@ Grid (a distribution per offered range preset; must come from a run with the pro
 } ] } }
 ```
 
-### `GET /v1/agents/:owner`
+### `GET /v1/owners/:owner/agents`
 
-`404` with `error.code: "not_found"` if the owner has no agent.
+All agents of an owner (any state except long-stopped ones older than 30 days), newest first: `{ "data": [ <agent object as below> ] }`. An empty list when there are none.
+
+### `GET /v1/agents/:agentId`
+
+One agent. `404` with `error.code: "not_found"` if unknown.
 
 ```json
 { "data": {
-  "owner": "7xKX...gAsU", "agentKey": "4dfE...9pQ2", "state": "running", "heldReason": null,
+  "agentId": "ag_01J...", "owner": "7xKX...gAsU", "portfolioIndex": 1, "agentKey": "4dfE...9pQ2", "state": "running", "heldReason": null,
   "strategyId": "neutral-carry", "market": "SOL", "preset": "standard", "params": { "bufferBps": 1500 },
   "startedAt": "2026-12-05T03:00:00Z",
   "depositedMicro": "100000000", "equityMicro": "100420000", "fundingEarnedMicro": "520000", "feesPaidMicro": "100000",
@@ -128,7 +134,7 @@ Grid (a distribution per offered range preset; must come from a run with the pro
 } }
 ```
 
-### `GET /v1/agents/:owner/activity?cursor=`
+### `GET /v1/agents/:agentId/activity?cursor=`
 
 ```json
 { "data": { "items": [ { "t": "2026-12-05T03:01:10Z", "kind": "opened", "text": "Opened a 1.19 SOL short to stay neutral.", "signature": "5Qm...x9" } ], "nextCursor": null } }
@@ -182,12 +188,12 @@ The copilot uses only the public reads and this endpoint. It never calls an owne
 
 ### `POST /v1/deploy/prepare`
 
-Request: the `normalized` object from validate (validated again here). Refused with `account_not_empty` **(proposed)** if the owner's Phoenix account already holds positions or orders (for example from Solflare's in-wallet perps, which run on Phoenix). Response (the same shape for every prepare: deploy, withdraw, revoke):
+Request: the `normalized` object from validate (validated again here). The plane picks the owner's next free portfolio index (1 and up; never 0) and creates a new agent with its own agent key. Refused with `portfolio_limit` if none is free. Response (the same shape for every prepare: deploy, withdraw, revoke):
 
 ```json
-{ "data": { "operationId": "op_01J...", "kind": "deploy", "agentKey": "4dfE...9pQ2",
-  "permissions": [ { "kind": "allow", "text": "Trade the SOL perpetual on Phoenix from your account." } ],
-  "transactions": [ { "id": "start-1", "base64": "AQAB...", "summary": ["Registers your Phoenix trading account.", "Deposits 100 USDC into it.", "Lets 4lpha's agent key 4dfE...9pQ2 trade and swap collateral in it. It cannot withdraw."] } ],
+{ "data": { "operationId": "op_01J...", "kind": "deploy", "agentId": "ag_01J...", "portfolioIndex": 1, "agentKey": "4dfE...9pQ2",
+  "permissions": [ { "kind": "allow", "text": "Trade the SOL perpetual on Phoenix from this agent's account." } ],
+  "transactions": [ { "id": "start-1", "base64": "AQAB...", "summary": ["Creates a separate Phoenix account for this agent (portfolio 1). Your other Phoenix positions are not touched.", "Deposits 100 USDC into it.", "Lets 4lpha's agent key 4dfE...9pQ2 trade and swap collateral in that account only. It cannot withdraw."] } ],
   "expected": { "depositMicro": "100000000", "positionAuthority": "4dfE...9pQ2", "programs": ["<Phoenix program id>", "<Ember proxy program id>", "ComputeBudget111111111111111111111111111111", "<Token>", "<Associated Token>", "11111111111111111111111111111111"] },
   "expiresAt": "2026-12-05T03:05:00Z" } }
 ```
@@ -206,19 +212,21 @@ The web app sends the signed transactions through the wallet, then posts the sig
 
 ### Running agent
 
+All are per agent; the session's owner must own the agent.
+
 | Method and path | Purpose |
 |---|---|
-| `POST /v1/agents/:owner/pause` and `/resume` | Pause keeps positions and their on-chain stops; resume continues. |
-| `POST /v1/agents/:owner/stop` | The agent closes positions, swaps collateral back to USDC and cancels orders; `state` goes `stopping` then `stopped`. |
-| `POST /v1/agents/:owner/withdraw/prepare` with `{ amountMicro?, revoke?: true }` | The prepare shape above, `kind: "withdraw"`. **(proposed)** By default the withdrawal transaction also returns the position authority to the owner (`revoke: true`), so stopping and withdrawing leaves no live delegation. |
-| `POST /v1/agents/:owner/withdraw/confirm` with `{ operationId, signatures }` | The plane verifies and records it. |
-| `POST /v1/agents/:owner/revoke/prepare` | The prepare shape, `kind: "revoke"`: a `DelegateTrader` back to the owner's wallet. Works in any state. If positions are open, `summary` says they stay open with their on-chain stops but the agent stops managing them. |
-| `POST /v1/agents/:owner/revoke/confirm` with `{ operationId, signatures }` | The plane verifies and marks the agent `stopped`. |
+| `POST /v1/agents/:agentId/pause` and `/resume` | Pause keeps positions and their on-chain stops; resume continues. |
+| `POST /v1/agents/:agentId/stop` | The agent closes positions, swaps collateral back to USDC and cancels orders in its portfolio; `state` goes `stopping` then `stopped`. |
+| `POST /v1/agents/:agentId/withdraw/prepare` with `{ amountMicro?, revoke?: true }` | The prepare shape above, `kind: "withdraw"`. By default (ruled 2026-12-03) the withdrawal transaction also returns the position authority to the owner (`revoke: true`), so stopping and withdrawing leaves no live delegation. |
+| `POST /v1/agents/:agentId/withdraw/confirm` with `{ operationId, signatures }` | The plane verifies and records it. |
+| `POST /v1/agents/:agentId/revoke/prepare` | The prepare shape, `kind: "revoke"`: a `DelegateTrader` on that agent's portfolio back to the owner's wallet. Works in any state. If positions are open, `summary` says they stay open with their on-chain stops but the agent stops managing them. |
+| `POST /v1/agents/:agentId/revoke/confirm` with `{ operationId, signatures }` | The plane verifies and marks the agent `stopped`. |
 
 ## Open in v0.1
 
 - `regime` parameters (waits for the ruling on Regime Switch).
 - Whether start fits in one transaction or needs two (gate G2); `transactions` is an array for that reason, and `partially_landed` covers the gap.
 - Top-up (deposit more) while running: not in v0; under `marginHealth: "act"` the agent rebalances or exits to USDC.
-- Geo: the web app's middleware applies the IP block where the host provides a country, and the proxy forwards that country to the plane as `x-4lpha-country` so the plane can refuse `deploy/prepare` with `forbidden_region`.
 - Paying with SOL at deposit (a user-signed Jupiter swap to USDC before the deposit) is a stretch, not in v0.
+- The maximum number of portfolios per wallet, and whether the collateral swap works in a portfolio other than 0, are checked at gate G8.

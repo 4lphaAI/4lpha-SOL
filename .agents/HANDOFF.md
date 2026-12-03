@@ -14,6 +14,13 @@ Format:
 
 ---
 
+## 2026-12-03 (ICT, night) - setup - operator's research session
+
+- Did: operator rulings recorded: 7 several agents per user, one Phoenix portfolio each (portfolio 0 untouched, one agent key per agent); 9 withdraw also revokes; 10 no geo gate. `docs/API.md` moved to per-agent endpoints (`GET /v1/owners/:owner/agents`, `/v1/agents/:agentId/...`, `agentId` and `portfolioIndex`, `portfolio_limit`); `CLAUDE.md` gate G8 (portfolios) added. New research `docs/internal/research/CARRY-SETTINGS-RESEARCH.md` (buffers, rebalancing and funding filters of CEX bots and delta-neutral products; two arithmetic slips corrected).
+- Contract: `docs/API.md` v0.1 changed as above (web: the dashboard is a list of agents).
+- Then ruled 8: three safety levels for the Neutral Carry buffer (Conservative 30 %, Standard 20 % default, Efficient 12 %; locked while running; HYPE proposed 35 % and 25 % only). `docs/API.md` presets carry `bufferCoversRise`. Rebalance and funding-filter values from the research are recorded as proposals for the Neutral Carry spec, to be backtested first.
+- Open: decisions 1 to 6.
+
 ## 2026-12-03 (ICT, evening) - setup - operator's research session
 
 - Did: repository created and pushed: https://github.com/4lphaAI/4lpha-SOL (private). Initial commit on `main` with the docs, the design system copy and the preview script; the 80 MB design-system zip and the backtest data cache are gitignored and not pushed.
