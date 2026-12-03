@@ -24,10 +24,23 @@ Before funding, run the G2 dry run with the real addresses. It prints Phoenix's 
 | G5 | `npm run gate:g5 -- --market=SOL --login` (required before live: the first run against a real Phoenix response; send the record to the agent) | `npm run gate:g5 -- --market=SOL --usdc=2 --live`, then ETH, HYPE (BTC optional) | A collateral swap signed by the delegate, USDC to spot and back. Lists the programs (input to the G6 allowlist). The owner never signs. |
 | G3 | `npm run gate:g3` | `npm run gate:g3 -- --live` | A short of one lot plus an on-chain stop, both signed by the delegate. Then close and cancel. |
 | G4 | `npm run gate:g4` (optional `-- --foreign-builder=<authority>`) | none: simulations only, no key, nothing sent | Every withdraw, transfer, escrow, Flight-fee, re-delegation and preference path must be rejected for the delegate key. It runs against the funded, delegated trader from G2 and prints a proposed FINDINGS line. |
-| G6 | not written yet (needs the Privy app) | | The Privy policy accepts the G3 and G5 transactions and rejects a plain transfer. |
+| G6 | `npm run gate:g6` (add `-- --allow-login-message` to see that variant) | once `npm run gate:g6 -- --setup` (creates the policy and a test wallet in your Privy app), then `npm run gate:g6 -- --live` (add `--with-swap` after G5) | Privy signs the G3 order and stop and the G5 swap through the plane's signer key, and refuses a SOL transfer, a token transfer, a Flight-wrapped order, an arbitrary message and signAndSendTransaction. Nothing is broadcast. |
 | G7 | `npm run gate:g7` | `npm run gate:g7 -- --live` | The owner withdraws USDC and revokes in one transaction. |
 
 Run G7 last: it removes the delegation and the funds that G3 and G5 need.
+
+## G6 setup (in the Privy dashboard, once)
+
+1. Create the Privy app and put `PRIVY_APP_ID` and `PRIVY_APP_SECRET` in `.env`.
+2. Create two key quorums:
+   - **Q**, the owner of the policy and of the wallets. Its keys stay with the operator.
+   - **S**, the signer. It holds the plane's authorization key; put that key in `.env` as `PRIVY_AUTHORIZATION_KEY`.
+3. Put both quorum ids in `.env`: `PRIVY_OWNER_QUORUM_ID`, `PRIVY_SIGNER_QUORUM_ID`.
+4. Run G5 with `--login` first, so the policy includes the swap's programs.
+5. Run `npm run gate:g6 -- --setup`. It creates policy P and one test wallet, and prints `PRIVY_POLICY_ID`, `GATE_PRIVY_WALLET_ID` and `GATE_PRIVY_WALLET_ADDRESS` for `.env`.
+6. Run the G6 dry run, then `--live`.
+
+Whether P lets the agent sign Phoenix's login message (`--allow-login-message`) is an operator decision. The swap route needs a Phoenix session, while the signer spec denies `signMessage`.
 
 ## If a live run stops half way
 

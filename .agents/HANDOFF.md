@@ -14,6 +14,51 @@ Format:
 
 ---
 
+## 2026-12-03 (ICT, night, ~21:15) - plane - operator's session (gate G6)
+
+- Did: `scripts/gates/g6-privy-policy.mjs` (`npm run gate:g6`).
+  - Modes:
+    - dry run (default): prints policy P and predicts every test with a local copy of Privy's rule logic;
+    - `--setup`: creates P, owned by quorum Q, and a test wallet (owner Q, policy P, additional signer S with `override_policy_ids: [P]`);
+    - `--live`: asks Privy to sign each test through S. Nothing is broadcast, and signed answers are verified (same message, valid signature).
+  - Tests:
+    - must ALLOW: the G3 entry, G3 close and cancel, and the G5 swap legs (with `--with-swap`);
+    - must DENY: a SOL transfer, a token TransferChecked, a Flight-wrapped order, signAndSendTransaction, and an arbitrary message;
+    - recorded as allowed by Privy but refused by Phoenix (G4): a Phoenix withdraw signed by the agent.
+  - `@privy-io/node` 0.42.0 added, with an `overrides` entry. Its optional peer is `@solana/kit ^5`, while Rise needs kit 8; 0.42.0 is the latest release.
+  - Privy and G6 names added to `.env.example`; G6 setup steps added to the README.
+  - The operator's values in the working copy of `.env.example` were blanked at the operator's request. Commit 567ecd4 never contained them.
+- Found:
+  1. **Privy evaluates every instruction of a Solana transaction separately.** No match means DENY, and DENY wins.
+     - If the System or Token program were in the program allowlist, every Transfer would pass. So P allowlists by program only Phoenix, ComputeBudget and the swap wrappers from the newest G5 record.
+     - For System it allows only transfers from or to the fee payer (the swap's rent advance). A transfer from the fee payer still needs the fee payer's own signature.
+     - For Token it allows only CloseAccount by name.
+  2. **The signMessage conflict.** The signer spec denies `signMessage`, but G5 found the swap route needs a Phoenix session, logged in with a wallet signature.
+     - Phoenix's login message is `phoenix-wallet-login-v1
+wallet:<wallet>
+nonce:...
+expires_at:...`. A rule `starts_with "phoenix-wallet-login-v1
+wallet:"` plus `byte_length <= 256` allows that message and nothing else; G6 adds it only with `--allow-login-message`.
+     - The alternative is a Phoenix service account for the plane.
+     - Operator decision.
+  3. Privy supports a per-signer `override_policy_ids`. G6 sets it to P for S, so requests authorized by S are checked against P even if the wallet-level policy did not apply to additional signers. The docs read today do not say whether it does.
+- Contract: none.
+- Tests: dry run, with and without `--allow-login-message`: the local prediction matches the expectation for all 9 tests. Not run against Privy: there is no Privy app yet.
+- Review (same reviewer as the other gates): the policy JSON and the setup calls matched the SDK types; nothing can broadcast or export, and no secret reaches the record. Fixed:
+  - messages are sent as bytes (the SDK takes a string as base64, so both message tests were sending garbage);
+  - `caip2` added to signAndSendTransaction;
+  - DENY counts only for HTTP 400 or 403 with a body that names a policy decision; everything else is ERROR, with status and body recorded (Privy's real denial format is confirmed at the first live run);
+  - swap programs come only from G5 legs where every check passed, from the newest record by `startedAt`, and must sit inside the swap allowlist (setup refuses otherwise);
+  - `--setup` requires `GATE_FEE_PAYER_ADDRESS` and refuses an agent or Privy address (the System rules name the fee payer);
+  - a failed answer verification is ERROR; predictions are per method;
+  - the policy idempotency key is deterministic, so a rerun never leaves an orphan policy.
+  - Documented, not changed: CloseAccount by name and the ATA and wrapper programs in full. Narrowing them needs one policy per wallet, an operator decision; agent wallets hold nothing. The spec's explicit DENY on export is covered by Privy's default deny.
+- Open:
+  - Operator: create the Privy app and the quorums Q and S, run `--setup`, then `--live`.
+  - Decide the login-message question (2).
+  - Gate G3b (owner-signed orders for manual trading, `docs/specs/manual-trade.md` on `plane/manual-trade`) is not written; it is needed only for the trade screen.
+---
+
 ## 2026-12-03 (ICT, night, ~19:45) - plane - operator's session (gate scripts)
 
 - Did: branch `plane/gates` from `main` (not committed, not pushed). Gate scripts, dry run by default, `--live` only by the operator:

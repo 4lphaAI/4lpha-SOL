@@ -721,7 +721,7 @@ export function printSummary(run, extraLines = []) {
   const lines = [`${run.gate} ${run.mode}  (full record: ${run.file})`];
   for (const [role, p] of Object.entries(run.inputs ?? {})) {
     if (!p || typeof p !== 'object' || !('address' in p)) continue;
-    const warn = p.throwaway ? `  RANDOM ADDRESS: GATE_${role === 'feePayer' ? 'FEE_PAYER' : role.toUpperCase()}_ADDRESS is not set in .env` : '';
+    const warn = p.throwaway ? `  RANDOM ADDRESS: GATE_${role.replace(/([a-z])([A-Z])/g, '$1_$2').toUpperCase()}_ADDRESS is not set in .env` : '';
     lines.push(`  ${role.padEnd(8)} ${p.address}${warn}`);
   }
   if (run.whitelist) {

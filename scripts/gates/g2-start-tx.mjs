@@ -286,7 +286,13 @@ function verdictText() {
   // RegisterTrader is instruction 2 of start-1 (after the two compute-budget instructions) when it is needed.
   const s1 = run.simulateStart1;
   let gatedHint = '';
-  if (s1?.meaningful && !s1.ok && run.plan?.needRegister && run.whitelist?.owner?.whitelisted === false) {
+  // A System transfer failing with "insufficient lamports" inside an account creation is a SOL shortfall in the
+  // owner wallet (rent for the trader account), never a whitelist answer: say how much is missing.
+  const short = (s1?.logs ?? []).map((l) => /insufficient lamports (\d+), need (\d+)/.exec(l)).find(Boolean);
+  if (s1 && !s1.ok && short) {
+    const missing = BigInt(short[2]) - BigInt(short[1]);
+    gatedHint = `The owner wallet is short of SOL: an account creation in instruction ${s1.failedIndex ?? 'n/a'} needs ${short[2]} lamports (rent) and only ${short[1]} are left; top up at least ${(Number(missing) / 1e9).toFixed(4)} SOL plus fees, then run the dry run again. This is not a whitelist answer. `;
+  } else if (s1?.meaningful && !s1.ok && run.plan?.needRegister && run.whitelist?.owner?.whitelisted === false) {
     const atRegister = s1.failedIndex === 2 && (s1.failure?.program ?? s1.failedProgram) === PHOENIX_PROGRAM;
     gatedHint = atRegister
       ? `Phoenix rejected RegisterTrader (${s1.failure?.errorName ?? 'error not decoded'}) and the owner wallet is NOT whitelisted: registration is gated. Use an already-whitelisted wallet or an access code for the gates; how real users onboard is an operator decision. `

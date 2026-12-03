@@ -13,10 +13,17 @@
     "gate:g3": "node --env-file-if-exists=.env scripts/gates/g3-delegate-order.mjs",
     "gate:g4": "node --env-file-if-exists=.env scripts/gates/g4-delegate-cannot-withdraw.mjs",
     "gate:g5": "node --env-file-if-exists=.env scripts/gates/g5-collateral-swap.mjs",
+    "gate:g6": "node --env-file-if-exists=.env scripts/gates/g6-privy-policy.mjs",
     "gate:g7": "node --env-file-if-exists=.env scripts/gates/g7-withdraw-revoke.mjs"
   },
   "dependencies": {
     "@ellipsis-labs/rise": "0.12.1",
+    "@privy-io/node": "0.42.0",
     "@solana/kit": "8.6.0"
+  },
+  "overrides": {
+    "@privy-io/node": {
+      "@solana/kit": "$@solana/kit"
+    }
   }
 }
