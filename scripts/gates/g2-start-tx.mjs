@@ -18,13 +18,13 @@
 // that already exists it only enables swaps (if needed) and delegates.
 //
 // Usage: npm run gate:g2 -- [--usdc=10] [--strategy=neutral-carry|grid|regime-switch] [--cu-price=100000]
-//                           [--deposit-again] [--live]
+//                           [--agent=<address>] [--deposit-again] [--live]
 import {
   MarginType,
   TraderPreferenceToggleTarget,
   buildUpdateTraderPreferenceBits,
 } from '@ellipsis-labs/rise';
-import { getAddressDecoder } from '@solana/kit';
+import { address, getAddressDecoder } from '@solana/kit';
 import { randomBytes } from 'node:crypto';
 import {
   MAIN_ACCOUNT,
@@ -65,7 +65,7 @@ const STRATEGIES = ['neutral-carry', 'grid', 'regime-switch'];
 const MIN_OWNER_LAMPORTS = 10_000_000n; // 0.01 SOL before we even simulate; the real cost is measured below
 const DEFAULT_UNIT_LIMIT = 400_000; // for size measurement only; sends use a simulated limit
 
-const { live, opts, flags } = parseArgs(['usdc', 'strategy', 'cu-price'], ['deposit-again']);
+const { live, opts, flags } = parseArgs(['usdc', 'strategy', 'cu-price', 'agent'], ['deposit-again']);
 const strategy = opts.strategy ?? 'neutral-carry';
 if (!STRATEGIES.includes(strategy)) throw new Error(`--strategy must be one of ${STRATEGIES.join(', ')}`);
 const enableSwap = strategy !== 'grid';
@@ -79,8 +79,13 @@ const owner = await resolveParty('owner', { live });
 // Only the agent's address is needed (it never signs here). In live mode a declared GATE_AGENT_ADDRESS is checked
 // against the agent key file when that file exists; without the file the declared address is used as is (for
 // example a Privy server wallet).
-const agent = await resolveParty('agent', { live, addressOnly: true });
+// --agent=<address> delegates to that address instead (for example the G6 Privy test wallet, so G6 --with-swap can
+// ask Phoenix for a real swap: Phoenix builds swaps only for the account's on-chain position authority).
+const agent = opts.agent
+  ? { name: 'agent', address: address(opts.agent.trim()), signer: null, throwaway: false }
+  : await resolveParty('agent', { live, addressOnly: true });
 if (agent.address === owner.address) throw new Error('the agent key must differ from the owner');
+if (process.env.GATE_FEE_PAYER_ADDRESS && agent.address === process.env.GATE_FEE_PAYER_ADDRESS.trim()) throw new Error('the agent must not be the fee payer');
 Object.assign(run, { inputs: { strategy, enableSwap, amountMicro, cuPrice, owner: partyLabel(owner), agent: partyLabel(agent) } });
 
 await phoenix.exchange.ready();

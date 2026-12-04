@@ -146,6 +146,8 @@ export function connections({ withAuth = false, live = false } = {}) {
  * Phoenix API login with a wallet signature: GET /v1/auth/nonce, sign the nonce message OFF-CHAIN (no
  * transaction, moves nothing), POST /v1/auth/login/wallet. The session stays in the client's memory only.
  * The signature encoding is not documented in the SDK: base58 first, then base64 with a fresh nonce.
+ * `signer` is a local key ({ address, keyPair }) or a remote one ({ address, signMessageBytes(bytes) => signature
+ * bytes }), such as a Privy wallet.
  */
 export async function phoenixWalletLogin(phoenix, signer) {
   const attempts = [];
@@ -156,7 +158,8 @@ export async function phoenixWalletLogin(phoenix, signer) {
       if (typeof nonce.message !== 'string' || nonce.message.length > 2000 || /[\u0000-\u0008\u000e-\u001f]/.test(nonce.message)) {
         throw new Error('unexpected login message shape; not signed');
       }
-      const sig = await signBytes(signer.keyPair.privateKey, new TextEncoder().encode(nonce.message));
+      const bytes = new TextEncoder().encode(nonce.message);
+      const sig = signer.signMessageBytes ? await signer.signMessageBytes(bytes) : await signBytes(signer.keyPair.privateKey, bytes);
       const signature = encoding === 'base58' ? getBase58Decoder().decode(sig) : Buffer.from(sig).toString('base64');
       await phoenix.auth.loginWithWalletSignature(signer.address, signature, nonce.nonce_id);
       return { ok: true, wallet: signer.address, signatureEncoding: encoding, attempts };

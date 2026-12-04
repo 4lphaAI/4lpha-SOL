@@ -14,6 +14,28 @@ Format:
 
 ---
 
+## 2026-12-04 (ICT, ~11:40) - plane - operator's session (swap path ruling)
+
+- Operator rulings (2026-12-04): the agent's collateral swaps use **path B**, a Phoenix session of the owner kept by the plane. The owner signs Phoenix's login message **as a separate step at deploy**, before the start transaction. The 4lpha sign-in stays Sign In With Solana (Phoenix's message has no domain).
+- Did: spec `docs/specs/phoenix-owner-session.md` v0.1 (FULL CHAIN, needs the operator's independent reviewer). Recorded the ruling in `FINDINGS.md` section 2.
+- Contract (plane applies it to `docs/API.md` on the branch that builds it; this branch's copy is behind): new `POST /v1/phoenix-session/nonce`, `POST /v1/phoenix-session/verify`, `GET /v1/phoenix-session`; `deploy/prepare` refuses with `phoenix_session_missing` for Neutral Carry and Regime Switch; new `heldReason` `phoenix_session_lost`; new secret name `PHOENIX_SESSION_KEY`.
+- **For web:** the deploy screen gets one step before the start transaction: fetch the nonce, show the copy in spec section 2, have Solflare sign the exact message bytes, post the base58 signature to verify, then call `deploy/prepare`. The dashboard needs a "Sign in to Phoenix again" banner for `phoenix_session_lost`. Do not keep a Phoenix session in the browser: only the plane may refresh it.
+- Tests: none (spec only).
+- Ruled 2026-12-04: while the Phoenix session is lost, Stop first asks the owner to sign in to Phoenix again; without it the agent keeps the hedge and holds (spec section 5). **For web:** the Stop button shows the Phoenix sign-in step in that state.
+- Open: the operator names the reviewer for the spec. Then build it and run the small live round in spec section 8 (it also checks whether a phoenix.trade login kills the plane's session).
+
+## 2026-12-04 (ICT, ~11:00) - plane - operator's session (open items after the gates)
+
+- Did: read-only research on the open items, recorded in `FINDINGS.md` section 2. Nothing was sent or signed.
+  - Agent swap without a service account: three paths, with the deciding facts. (A) The plane builds the swap itself (the SDK exports the swap builders; venue instructions are caller-supplied; Jupiter `/swap/v2/build` works without a key). (B) The plane keeps the owner's Phoenix session (refresh every 7 days, forever; costs a second message at start and a stored token per user). (C) A Phoenix service account.
+  - Stops: the docs do not name who executes triggers; it is Phoenix's own service. G3's open point stays open.
+  - Builder fee: unverified only for 4lpha's own builder charging a fee (registered at 0 bps; rate is open decision 6).
+- Draft for the operator to send to Phoenix: `docs/internal/phoenix-service-account-request.md` (asks for the service account, whether a local swap build is supported, and who executes stops).
+- Contract: none.
+- Tests: none run.
+- **For web:** G2 signed the start transaction with a CLI key. Please check in the web app that Solflare signs that message without rewriting it (for example, adding a compute-unit price or priority fee). If it does rewrite, the plane's pre-sign check and the hash it records need to know. Report here.
+- Open, the operator's: pick the swap path (A, B or C). G5 for BTC is optional and live (G2 to fund and delegate, then `npm run gate:g5 -- --market=BTC --usdc=2 --live`, then G7).
+
 ## 2026-12-04 (ICT, ~09:40) - plane - operator's session (gate G6)
 
 - Did: walked the operator through G6. Two fixes in `scripts/gates/g6-privy-policy.mjs`:
@@ -21,7 +43,11 @@ Format:
   - the `fee-payer-transfer` case is now a rent advance plus repay, so the agent is a required signer (Privy refuses to sign otherwise).
 - Result: **G6 PASSED, 10 of 10** (operator ran `--setup` and `--live`; nothing broadcast). Recorded in `FINDINGS.md`. Policy and test wallet ids are in the operator's `.env`.
 - Tests: no unit tests touched; G6 dry run 10 of 10 after each fix.
-- Open: `--with-swap` not run. Operator decision: allow Phoenix's login message in P (`--allow-login-message`, needs a new `--setup`). Nothing committed.
+- A run with a login-message rule also passed (policy `u7h4ditw8ij4twgyl6tq3he0`), but that rule is dropped (ruling below).
+- `--with-swap`: three tries, all 403 from Phoenix. The cause was already in FINDINGS from G5: `/v1/ix/swap` builds only for the owner's session or a Phoenix service account. One of the tries delegated the account to the Privy wallet (G2 with the new `--agent=<address>` option, 3 USDC); G7 then withdrew everything and revoked. The account is back to the owner and empty.
+- Script changes, not committed: G6 `--with-swap` logs in as the Privy wallet; a live NOT_BUILT case makes the verdict INCOMPLETE; `phoenixWalletLogin` accepts a remote signer; G2 takes `--agent=<address>`.
+- **Operator ruling (2026-12-04, final): the agent policy has no signMessage rule** (the agent signs no message, Phoenix's login message included). An earlier ruling the same day allowed the login message; it was reversed because the swap route refuses the agent's session anyway. `docs/specs/signer-privy.md` already says this: no spec change. The plane's policy is `h64zijwojp5b397wp6elnv8o` (PASSED 10 of 10).
+- Open: the real swap is still not signed through Privy. It needs the Phoenix service account with the swap route scope (the operator asks Phoenix), or a test that logs in as the owner.
 
 ## 2026-12-03 (ICT, night, ~22:55) - plane - operator's session (finished G4)
 

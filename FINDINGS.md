@@ -20,7 +20,16 @@ Newest first. Section 1 records what a gate proved; it wins over any prose in th
   - Privy signs only a transaction in which the wallet is a required signer (400 `invalid_solana_transaction` for a transfer signed by the fee payer only).
 - **Not covered:**
   - Real Phoenix swap transactions (`--with-swap`). The policy covers their programs, but no real swap was signed through Privy.
-  - Operator decision still open: let the agent sign Phoenix's login message (`--allow-login-message`, needs a new `--setup`). The swap route needs a Phoenix session; the signer spec denies signMessage.
+    - Three tries on 2026-12-04, all `403 "Not authorized to build swaps for this authority"`, with the session of: the burner agent key; the Privy wallet (account revoked); the Privy wallet with the account delegated to it (G2 `--agent=<Privy wallet>`, 3 USDC, `3BQvGxHRPw5K8kThWYmCrAykhsGQ3eNVSnZvxJRKLxtUkEDoF9cjo8KAmekAF4FBzqcvZB6SAcb4TQHUwiCuhBTT`; then G7 withdrew all and revoked, `5iaLLYSLv9hCcGKiHYsr5oQHXzBczbiSQWhHnagJiZNJum4xQYeosXzN3v7uZdb9keEnGmjsEsH9knFszCfirigq`).
+    - **Cause, already found by G5 (below):** `/v1/ix/swap` builds only for a session of the wallet named by `authority` (the owner) or for a Phoenix service account with the route scope. Delegation does not matter. The third try was unnecessary.
+    - **Phoenix login as the Privy wallet works** (Privy signed Phoenix's real login message under P, the signature verified, Phoenix accepted it). But that session cannot build swaps, so it does not serve the swap route.
+    - To sign a real swap through Privy before the service account exists: log in as the owner (the owner key signs only the login message, as G5 did) with the account delegated to the Privy wallet.
+- **Operator ruling (2026-12-04, final): P has no signMessage rule; the agent signs no message, Phoenix's login message included.** The plane uses the first policy `h64zijwojp5b397wp6elnv8o` (four rules, PASSED 10 of 10 above). This reverses an earlier ruling the same day that allowed the login message: its reason (the swap route needs an agent session) proved wrong, because the swap route refuses the agent's session. Revisit only if a Phoenix route the agent needs requires the agent's own session. Confirmed after the ruling: `--live` on this policy PASSED 10 of 10 again, the login message refused (`g6-live-2026-12-04T03-01-07-188Z.json`).
+- **Run with the login-message rule (superseded by the ruling above): PASSED, 10 of 10** (2026-12-04, `--setup --allow-login-message`, then `--live --allow-login-message`).
+  - Policy `u7h4ditw8ij4twgyl6tq3he0`; test agent wallet `hkmyd4br6gct9sr2586q7in9` (`kJHabhNHiRscjsP3bbKezD4hjrYtjyka7VoXTbkQXKY`). Five rules: the four above plus "Phoenix login message only".
+  - Same answers as the first run, except that Phoenix's login message is now **signed**, while an arbitrary message is still refused (`policy_violation`).
+  - The script checks the returned signature for transactions only; for the login message it records Privy's acceptance, not a verified signature. (The `--with-swap` run later verified a Privy signature over Phoenix's real login message.)
+  - This policy and wallet (`u7h4...`, `hkmyd...`) stay in the Privy app unused; the wallet holds nothing.
 
 ### G3b - owner-signed orders for manual trading, through 4lpha's builder: PASSED (2026-12-03, live, operator's go)
 
@@ -164,3 +173,35 @@ Newest first. Section 1 records what a gate proved; it wins over any prose in th
 - **Isolated sub-accounts under portfolio 0 are supported.** `buildRegisterTrader({ marginType: Isolated, traderPdaIndex: 0, traderSubaccountIndex: 1, disableCollateralSweep: true })` and `buildDelegateTrader` on that sub-account both build (7 and 6 accounts). An isolated sub-account holds one position (`max_positions = 1`) with its own collateral and position authority.
 - **Collateral swaps run only in sub-account 0.** SDK changelog (0.11.1 consumer notes): "Swap requests accept only `traderSubaccountIndex: 0` and `transactionVersion: 0`. Other values are rejected before any request is sent." Neutral Carry swaps to enter, rebalance and exit, so today it can only run in the owner's main cross account (portfolio 0, sub-account 0).
 - **Not yet checked live:** that a delegate can trade an isolated sub-account, how collateral reaches it (owner transfer at start), and whether the collateral-sweep preference holds. These stay in G8.
+
+## 2. Research facts (read from docs and SDK source, not proven by a gate)
+
+### The agent's collateral swap without a Phoenix service account (2026-12-04, read-only)
+
+The swap route is the product blocker from G5: `/v1/ix/swap` builds only for a session of the `authority` wallet, or for a service account with the route scope. Three ways around it, with the facts that decide between them. None was run.
+
+- **A. The plane builds the swap itself.**
+  - The Rise SDK 0.12.1 exports the swap builders: `buildSwapNativeIx` (SOL), `buildSwapSpotWithUsdcIx` (wETH, wHYPE, cbBTC), `buildSwapSpotWithSolIx`, `buildSwapSpotWithSpotIx`, and `packVenueInstructions`.
+  - The venue instructions are entirely caller-supplied. No attestation is checked on chain; the `sponsorshipAttestation` from `/v1/ix/swap` is only for Phoenix's gas sponsorship. The program withdraws the input to the signer, runs the venue instructions, deposits the output, then checks the trader's margin did not worsen.
+  - SDK doc comment on `buildSwapNativeIx`: "`minAmountOut` is the **only** price protection this instruction has, there is no oracle floor." So code must compute it from the mark price (as the G5 checks did).
+  - Phoenix's own route used Jupiter for SOL and Titan (`T1TANpTeScyeqVzzgNViGDNrkQ6qHz9KrSBS4aNXvGT`) for HYPE. Parrot is Phoenix's temp token account for staging; a local build can use the agent's own token accounts instead.
+  - Jupiter Swap API: `GET https://api.jup.ag/swap/v2/build` returns the raw setup, swap and cleanup instructions plus lookup tables, for a `taker` (here the agent) and an optional `payer` (here the fee payer). No key needed at 0.5 requests per second; a free key (`https://developers.jup.ag/portal`) gives 1 per second. `lite-api.jup.ag` is being retired.
+  - Cost: it drops the SDK plan validation that G5 relied on. Building swap transactions is a full-chain item (spec, independent review), plus a new live gate.
+- **B. The plane keeps a Phoenix session of the owner.**
+  - G5 already built swaps this way (owner session, `positionAuthority` = the agent, the agent signs the transaction).
+  - Session lifetime (`/sdk/auth`): access token 15 minutes, refresh token 7 days, single use, each refresh returns a new one. A session lives as long as the plane refreshes at least once every 7 days. It ends on logout, on 7 days without a refresh, or if Phoenix revokes it; the user then has to sign Phoenix's login message again.
+  - What the owner's token opens (OpenAPI, routes with security): `/v1/ix/swap`, notifications, the deprecated referral activation, logout, price history. Nothing on this API moves funds without an on-chain signature.
+  - Cost: the user signs a second message at start (Phoenix's login message, off-chain, moves nothing). The plane stores a refresh token and a proof-of-possession key per user: a new secret that needs a spec. Not checked: what the message text shows the user in Solflare.
+- **C. A Phoenix service account with the swap route scope.** Builds for any authority; no extra user signature, Phoenix's validated route kept. Waits on Phoenix (draft request: `docs/internal/phoenix-service-account-request.md`).
+- **Operator ruling (2026-12-04): B for v1.** A stays the post-hackathon hardening; C is still requested and, if granted, replaces only how the plane gets the session. Second ruling the same day: the owner signs Phoenix's login message as a separate step at deploy; the 4lpha sign-in stays Sign In With Solana. Spec: `docs/specs/phoenix-owner-session.md`.
+- Phoenix's login message, read on 2026-12-04 from `GET /v1/auth/nonce` (public): four lines, `phoenix-wallet-login-v1`, `wallet:<address>`, `nonce:<id>`, `expires_at:<time>`. No domain, so a wallet cannot warn when another site asks for it.
+
+### Who executes stops (2026-12-04, read-only)
+
+- Docs (`/phoenix/matching-engine/take-profit-stop-loss`): triggers are evaluated on the mark price. A market stop goes out as IOC, all-or-none, with 10 % default slippage; a take profit with 0.25 %.
+- The program has `ExecuteStopLoss`, `ExecuteConditionalOrders` and `PingConditionalOrders` instructions, but the SDK exports no builder for them and the docs do not name the executor. It is Phoenix's own service; nothing public says how fast or how reliably. A `stop_loss_executed` notification exists.
+- So G3's open point stays open. For Neutral Carry the on-chain stop is a backstop; the plane's own funding exit and rebalance do not depend on it.
+
+### Builder fee (2026-12-04)
+
+- G4 showed the fee leg moving money through Flight (a builder at 10 bps took 678 micro-USDC). What stays unverified is 4lpha's own builder charging a fee: it is registered at 0 bps, and the rate is the operator's open decision 6. Before charging, check that the builder's fee collector trader holds the DepositCollateral capability.

@@ -20,8 +20,10 @@
 //   --allow-login-message  P also lets the agent sign Phoenix's login message, and only that (starts with
 //                          "phoenix-wallet-login-v1\nwallet:", at most 256 bytes). G5 found the swap route needs a
 //                          Phoenix session; the spec denies signMessage. Which way to go is an operator decision.
-//   --with-swap            live: also asks Phoenix for the real G5 swap transactions for the Privy wallet (needs a
-//                          Phoenix session: logged in with the local burner agent key, an off-chain message).
+//   --with-swap            live: also asks Phoenix for the real G5 swap transactions for the Privy wallet. Logs in to
+//                          Phoenix as the Privy wallet (Privy signs the login message, an off-chain message, so it
+//                          needs --allow-login-message in the policy). Phoenix may also require the account to be
+//                          delegated to the Privy wallet, which only a live G2 run does.
 //
 // Usage: npm run gate:g6 -- [--setup] [--live] [--allow-login-message] [--with-swap] [--market=SOL]
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -251,8 +253,23 @@ async function runTests() {
 
   // Real swap transactions, only on request (live) and only when Phoenix builds them for this wallet.
   if (flags['with-swap'] && live) {
-    const burner = await resolveParty('agent', { live: true });
-    run.phoenixLogin = await phoenixWalletLogin(phoenix, burner.signer);
+    // Log in to Phoenix as the Privy wallet itself, the way the plane's agent will: Privy signs the login message
+    // through S (allowed only with --allow-login-message). The first --with-swap run logged in with the local burner
+    // key and Phoenix answered 403 "Not authorized to build swaps for this authority" (2026-12-04).
+    if (!walletAddress || !process.env.GATE_PRIVY_WALLET_ID) throw new Error('--with-swap needs GATE_PRIVY_WALLET_ID and GATE_PRIVY_WALLET_ADDRESS');
+    const swapPrivy = privyClient();
+    const swapAuth = { authorization_private_keys: [(process.env.PRIVY_AUTHORIZATION_KEY ?? '').replace(/^wallet-auth:/, '').trim()] };
+    const walletKey = await getPublicKeyFromAddress(walletAddress);
+    const privySigner = {
+      address: walletAddress,
+      signMessageBytes: async (bytes) => {
+        const r = await swapPrivy.wallets().solana().signMessage(process.env.GATE_PRIVY_WALLET_ID, { message: bytes, authorization_context: swapAuth });
+        const sig = new Uint8Array(Buffer.from(r.signature, 'base64'));
+        if (!(await verifySignature(walletKey, sig, bytes))) throw new Error('Privy returned an invalid signature for the login message');
+        return sig;
+      },
+    };
+    run.phoenixLogin = await phoenixWalletLogin(phoenix, privySigner);
     const registry = await phoenix.api.collateral().getAssets();
     const asset = (Array.isArray(registry) ? registry : registry.assets ?? []).find((a) => a.spot?.perpMarketSymbol === symbol);
     const swapAsset = asset?.spot?.mint ? { spot: asset.spot.mint } : 'sol';
@@ -330,10 +347,14 @@ async function runTests() {
   }
 
   const checked = run.results.filter((r) => r.result !== 'NOT_BUILT');
+  const notBuilt = run.results.filter((r) => r.result === 'NOT_BUILT');
   const failed = checked.filter((r) => r.result !== r.expect);
-  run.passed = live && failed.length === 0 && checked.length > 0;
+  // A live case that could not be built was not tested: never PASSED (the first --with-swap run said PASSED with two
+  // swaps NOT_BUILT, 2026-12-04).
+  run.passed = live && failed.length === 0 && notBuilt.length === 0 && checked.length > 0;
+  const liveLabel = run.passed ? 'PASSED' : failed.length ? 'FAILED' : 'INCOMPLETE';
   run.verdict = live
-    ? `G6 live: ${run.passed ? 'PASSED' : 'FAILED'} (${checked.length - failed.length} of ${checked.length} as expected${failed.length ? `; unexpected: ${failed.map((f) => `${f.id} ${f.result}`).join(', ')}` : ''}).`
+    ? `G6 live: ${liveLabel} (${checked.length - failed.length} of ${checked.length} as expected${failed.length ? `; unexpected: ${failed.map((f) => `${f.id} ${f.result}`).join(', ')}` : ''}${notBuilt.length ? `; not built, so not tested: ${notBuilt.map((f) => f.id).join(', ')}` : ''}).`
     : `G6 dry run: the local copy of Privy's rules predicts ${checked.filter((r) => r.result === r.expect).length} of ${checked.length} as expected${failed.length ? ` (mismatch: ${failed.map((f) => f.id).join(', ')})` : ''}. Only --live asks Privy.`;
   run.save();
   printSummary(run, [
