@@ -14,6 +14,15 @@ Format:
 
 ---
 
+## 2026-12-04 (ICT, ~09:40) - plane - operator's session (gate G6)
+
+- Did: walked the operator through G6. Two fixes in `scripts/gates/g6-privy-policy.mjs`:
+  - shortened a policy rule name and added a guard (Privy refuses rule names of 50 characters or more);
+  - the `fee-payer-transfer` case is now a rent advance plus repay, so the agent is a required signer (Privy refuses to sign otherwise).
+- Result: **G6 PASSED, 10 of 10** (operator ran `--setup` and `--live`; nothing broadcast). Recorded in `FINDINGS.md`. Policy and test wallet ids are in the operator's `.env`.
+- Tests: no unit tests touched; G6 dry run 10 of 10 after each fix.
+- Open: `--with-swap` not run. Operator decision: allow Phoenix's login message in P (`--allow-login-message`, needs a new `--setup`). Nothing committed.
+
 ## 2026-12-03 (ICT, night, ~22:55) - plane - operator's session (finished G4)
 
 - Did: finished `scripts/gates/g4-delegate-cannot-withdraw.mjs` at the operator's request (it was written by the G4 session, which had stopped). Changes:

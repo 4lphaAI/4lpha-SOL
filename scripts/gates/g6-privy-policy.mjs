@@ -111,7 +111,7 @@ function buildPolicy() {
   const swap = g5?.programs ?? [];
   const byId = [...new Set([PHOENIX_PROGRAM, COMPUTE_BUDGET_PROGRAM, ...swap.filter((p) => p !== SYSTEM_PROGRAM && p !== TOKEN_PROGRAM)])];
   const tx = (name, conditions) => ({ name, method: 'signTransaction', action: 'ALLOW', conditions });
-  const rules = [tx('Agent programs (Phoenix, ComputeBudget, swap wrappers)', [{ field_source: 'solana_program_instruction', field: 'programId', operator: 'in', value: byId }])];
+  const rules = [tx('Agent programs: Phoenix, ComputeBudget, swap', [{ field_source: 'solana_program_instruction', field: 'programId', operator: 'in', value: byId }])];
   if (swap.includes(SYSTEM_PROGRAM)) {
     // The swap planner advances rent from the fee payer to the signer and repays it. A transfer from the fee payer
     // still needs the fee payer's own signature, which the plane gives only after its code checks.
@@ -140,6 +140,9 @@ function buildPolicy() {
   // Known breadth (agent wallets hold nothing, so the impact is small; narrowing needs one policy per wallet):
   // CloseAccount is allowed by name for any token account the agent controls; the ATA and swap-wrapper programs are
   // allowed in full. The System rules use the fee payer's address, which is always a static key (never from an ALT).
+  // Privy refuses a rule name of 50 characters or more (400 invalid_data on the first --setup, 2026-12-04).
+  const tooLong = rules.filter((r) => r.name.length >= 50).map((r) => r.name);
+  if (tooLong.length) throw new Error(`policy rule names must be fewer than 50 characters: ${tooLong.join('; ')}`);
   return { version: '1.0', name: '4lpha SOL agent policy', chain_type: 'solana', rules };
 }
 const policy = buildPolicy();
@@ -236,8 +239,13 @@ async function runTests() {
     return tx([{ ...ix, accounts: ix.accounts.map((a) => (a.address === owner.address ? { ...a, address: agentAddress } : a)) }]);
   }, 'the policy allows the Phoenix program, so this is ALLOWED by Privy; Phoenix itself refuses it on chain (gate G4)');
   if (g5?.programs?.includes(SYSTEM_PROGRAM)) {
-    add('fee-payer-transfer', 'ALLOW', async () => tx([systemTransferIx(feePayer.address, getAddressDecoder().decode(randomBytes(32)), 1_000_000n)]),
-      'allowed by the rent-advance rule; harmless without the fee payer\'s own signature, which the plane gives only after its checks');
+    // The swap's real shape: the fee payer advances rent to the agent, the agent repays it. Privy signs only a
+    // transaction in which the wallet is a required signer (a fee-payer-only transfer got 400 invalid_solana_transaction
+    // on the first --live, 2026-12-04), so the repay leg makes the agent a signer and exercises the second rule.
+    add('fee-payer-transfer', 'ALLOW', async () => tx([
+      systemTransferIx(feePayer.address, agentAddress, 1_000_000n),
+      systemTransferIx(agentAddress, feePayer.address, 1_000_000n),
+    ]), 'rent advance from the fee payer and repay to it, both allowed by the System rules; harmless without the fee payer\'s own signature, which the plane gives only after its checks');
   }
   add('sign-and-send', 'DENY', async () => tx([systemTransferIx(agentAddress, getAddressDecoder().decode(randomBytes(32)), 1n)], getAddressDecoder().decode(randomBytes(32))), 'no rule for signAndSendTransaction; the throwaway fee payer means it could never land');
 

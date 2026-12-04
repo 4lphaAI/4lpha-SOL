@@ -4,6 +4,42 @@ Newest first. Section 1 records what a gate proved; it wins over any prose in th
 
 ## 1. Gate results
 
+### G6 - Privy policy on the agent wallet: PASSED, 10 of 10 (2026-12-04, live signing requests, nothing broadcast)
+
+- **Question:** does Privy policy P, owned by the operator's key quorum Q, let the plane's signer quorum S sign the real agent transactions, and refuse everything else?
+- **Run:** `npm run gate:g6 -- --setup` (once), then `npm run gate:g6 -- --live` (`scripts/gates/g6-privy-policy.mjs`). Market SOL, without `--allow-login-message` and without `--with-swap`.
+  - Policy `h64zijwojp5b397wp6elnv8o`; test agent wallet `nh8eesye2vne6wsci59t6kcc` (`E61VuARXyDEJ9WSdWzVua9GTCmtxi2duGQf7DMSi3hsV`), owner Q, additional signer S with override policy P.
+  - Swap programs taken from `g5-live-2026-12-03T15-12-18-381Z.json`.
+  - Four rules: agent programs by ID (Phoenix, ComputeBudget, Parrot, Associated Token), System Transfer from the fee payer, System Transfer to the fee payer, Token CloseAccount. No signMessage rule.
+- **Result:** every answer matched the expectation. Accepted signatures were checked (same message bytes, valid agent signature) and discarded.
+  - **Signed:** the G3 entry (conditional orders account, market short, position stop), the G3 close and stop cancel, and a fee-payer rent advance with repay.
+  - **Refused** (`400 policy_violation`): a SOL transfer out, a USDC TransferChecked out, a Flight-wrapped order, signAndSendTransaction, an arbitrary message, Phoenix's login message.
+  - **Signed by design, refused by Phoenix:** a `withdraw_funds` with the agent as signer. P allows the Phoenix program as a whole, so Phoenix (gate G4) is what blocks withdrawals, not Privy.
+- **Privy facts found:**
+  - A policy rule name must be fewer than 50 characters (400 `invalid_data` on the first `--setup`).
+  - Privy signs only a transaction in which the wallet is a required signer (400 `invalid_solana_transaction` for a transfer signed by the fee payer only).
+- **Not covered:**
+  - Real Phoenix swap transactions (`--with-swap`). The policy covers their programs, but no real swap was signed through Privy.
+  - Operator decision still open: let the agent sign Phoenix's login message (`--allow-login-message`, needs a new `--setup`). The swap route needs a Phoenix session; the signer spec denies signMessage.
+
+### G3b - owner-signed orders for manual trading, through 4lpha's builder: PASSED (2026-12-03, live, operator's go)
+
+- **Question:** can the owner trade from their own wallet (the manual trade screen; Solflare signs every order) through 4lpha's Flight builder, while the account is delegated to the agent? Which programs do these transactions contain (`expected.programs` for the web check)?
+- **Run:** `npm run gate:g3b -- --via-builder --live` (`scripts/gates/g3b-owner-order.mjs`). The account was re-funded by G2 (`--deposit-again`, 10 USDC) and is delegated to the agent. SOL, 0.01 per order, mark 68.55, builder `ESpvQ1JEN7VtgYMdsqVLkX5WSCEqcNs8iW2DNVpiNgNT` at its registered 0 bps.
+- **Result:** five owner-signed transactions, each simulated before it was sent, all confirmed. The owner is the only signer.
+  - Limit buy resting at -8 % (63.066), 710 bytes: `CHVU6RSEtnJLkCWrZUvWpiuMd5HUw2iyGkQfYva45hqibH3ikF61DqYS24XsSM6VPFdP4mW19WkcGgExZBHLQEg`.
+  - Market sell with an attached reduce-only position stop at 85.6875, 858 bytes: `3s8odWro3mCbTKffrYLqcEbeHZcXmK9qVG1PnPDcggtoK85UQoBakjxrzQ4Xk7au8n1vXsPSeo4DmmZ3iJbVFVYg`.
+  - Reduce-only close, 728 bytes: `36zQFCCHX4cvknWBmjBvqN9zXob1XQ5b6r4oDPWuDQZrUz2RQkv5avVGzTa9wNCSHdskGC2qMFxPaj8Kq9vzfKpt`.
+  - Cancel of the resting order by id, 497 bytes: `BKX6gB7QwotRdbS3hkJpARLJ5kk5uvbB1NTgxpAq1x5tr9LhjSKDMhvYPCdnmZfQVHuConBzXEnd1i3NWkuTYyD`.
+  - Cancel of the stop, 401 bytes: `44puPZ2vCHPWECo6CcHgb3QGHBjXScBdhKhAGFR2ucTSL4sDhtYyA9uoBjNgYxQJwYVW86RVwyv2mEiDP8nwnuiX`.
+  - Checks: the limit order rested, the short opened, the stop was placed, no orders left, flat, the stop was cancelled, every token account of the owner was unchanged, the wallet's SOL changed only as expected.
+  - Programs: ComputeBudget, Flight `F1ightu9cujFYo34k9CabifLrJT8qzfDVM2Q7BqhJn2W`, Phoenix. The exact templates are in the run record.
+  - Quote collateral 10,000,000 to 9,999,920 (80 micro-USDC of costs).
+- **The spec's two questions:**
+  1. **Q1: an owner-signed order is ACCEPTED while the account is delegated to the agent.** Phoenix does not stop the owner trading a delegated account. The plane's `manual_locked` lock is the only protection, as the spec rules.
+  2. **Q2: routing through 4lpha's builder needs no approval instruction or signature from the owner.** At 0 bps the fee leg does not run, so it stays unverified until a fee is set. Before charging a fee, check that the builder trader holds the DepositCollateral capability.
+- Then G7 again: withdraw and revoke PASSED (`5KTqQMEt9J6RaCXUpAzqnMJdnQjhiEzACHexsSMbTZNyKzpBRGmSxhvHemLg4WpBgYmz8ARHWS4nn8FiAfMNWzau`). The account is back to the owner, empty.
+
 ### G7 - withdraw and revoke in one owner transaction: PASSED (2026-12-03, live, operator's go)
 
 - **Question:** can the owner take everything back (withdraw all USDC and return the position authority to their own wallet) in one transaction, as ruling 9 ("withdraw also revokes") requires?
