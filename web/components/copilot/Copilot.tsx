@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { Button } from "@/components/ds/Button";
 import { Icon } from "@/components/ds/Icon";
 import { DRAFT_KEY, streamCopilot, type Handlers } from "@/lib/copilot/client";
 import type { AgentCardEvent, CopilotAction, HistoryCardEvent, NextStepsEvent, QuestionEvent, SignalCardEvent, StrategyCardEvent } from "@/lib/types";
@@ -14,7 +13,7 @@ import { QuestionCard, type AnswerPayload } from "./QuestionCard";
 import { RichText } from "./RichText";
 import { StrategyCard } from "./StrategyCard";
 
-type Item =
+export type Item =
   | { id: string; kind: "user"; text: string }
   | { id: string; kind: "assistant"; text: string }
   | { id: string; kind: "status"; label: string; done: boolean }
@@ -27,31 +26,76 @@ type Item =
   | { id: string; kind: "disclaimer"; text: string }
   | { id: string; kind: "error"; text: string };
 
-const SUGGESTIONS = [
-  "How does Neutral Carry work?",
-  "What has SOL funding paid in past years?",
-  "Set up a Neutral Carry agent for me",
-  "What can the agent do with my funds?",
+type ModeId = "research" | "setup" | "mine";
+
+/** The three entry modes on the empty screen. Each opens a short list of starter questions. */
+const MODES: Array<{ id: ModeId; icon: string; title: string; text: string; prompts: string[] }> = [
+  {
+    id: "research",
+    icon: "activity",
+    title: "Learn and Research",
+    text: "How the agents work, what funding paid in past years and what it costs.",
+    prompts: [
+      "How does Neutral Carry work?",
+      "What has SOL funding paid in past years?",
+      "Is a 500 USDC Neutral Carry on SOL worth it now?",
+      "What can the agent do with my funds?",
+    ],
+  },
+  {
+    id: "setup",
+    icon: "activate",
+    title: "Set Up an Agent",
+    text: "Neutral Carry, Grid or Regime Switch on Phoenix. You review and sign every step.",
+    prompts: ["Set up a Neutral Carry agent for me", "Explain Grid and its outcome distribution", "How does Regime Switch choose what to run?"],
+  },
+  {
+    id: "mine",
+    icon: "wallet",
+    title: "My Agent",
+    text: "Status, positions, why it is holding, and how to stop and withdraw.",
+    prompts: ["How is my agent doing?", "Why is my agent holding?", "How do I stop and withdraw?"],
+  },
 ];
 
 // Random ids: a module counter restarts on hot reload and would collide with items already on screen.
 const nextId = () => `i_${crypto.randomUUID()}`;
 
-export function Copilot({ initialQuestion = "", sample = false }: { initialQuestion?: string; sample?: boolean }) {
+/** Items restored from storage: a step that was running when the page closed is no longer running. */
+export function restoreItems(items: Item[]): Item[] {
+  return items.map((x) => (x.kind === "status" && !x.done ? { ...x, done: true } : x));
+}
+
+type Props = {
+  sessionId: string;
+  initialItems?: Item[];
+  initialQuestion?: string;
+  sample?: boolean;
+  onItems?: (items: Item[]) => void;
+};
+
+export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sample = false, onItems }: Props) {
   const router = useRouter();
-  const [items, setItems] = useState<Item[]>([]);
+  const [items, setItems] = useState<Item[]>(() => restoreItems(initialItems));
   const [input, setInput] = useState(initialQuestion);
   const [busy, setBusy] = useState(false);
-  const sessionRef = useRef<string | null>(null);
+  const [mode, setMode] = useState<ModeId | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-
-  const session = () => (sessionRef.current ??= crypto.randomUUID());
+  const onItemsRef = useRef(onItems);
+  useEffect(() => {
+    onItemsRef.current = onItems;
+  }, [onItems]);
 
   useEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    onItemsRef.current?.(items);
   }, [items]);
+
+  // Leaving the session (switch, new chat, unmount) stops a running turn.
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const handlers = useCallback((): Handlers => {
     return {
@@ -78,12 +122,15 @@ export function Copilot({ initialQuestion = "", sample = false }: { initialQuest
 
   const run = useCallback(
     async (path: string, body: unknown) => {
+      const ac = new AbortController();
+      abortRef.current = ac;
       setBusy(true);
       try {
-        await streamCopilot(path, body, handlers());
+        await streamCopilot(path, body, handlers(), ac.signal);
       } catch {
-        handlers().error("The connection dropped. Try again.");
+        if (!ac.signal.aborted) handlers().error("The connection dropped. Try again.");
       } finally {
+        if (abortRef.current === ac) abortRef.current = null;
         setBusy(false);
         inputRef.current?.focus();
       }
@@ -91,21 +138,31 @@ export function Copilot({ initialQuestion = "", sample = false }: { initialQuest
     [handlers],
   );
 
+  const stop = () => {
+    const ac = abortRef.current;
+    if (!ac) return;
+    ac.abort();
+    setItems((xs) => [
+      ...xs.map((x) => (x.kind === "status" && !x.done ? { ...x, done: true } : x)),
+      { id: nextId(), kind: "error", text: "Stopped. Nothing after this point was sent to you." },
+    ]);
+  };
+
   const send = useCallback(
     (text: string, select?: { strategyId: string; market: string }) => {
       const t = text.trim();
       if (!t || busy) return;
       setInput("");
+      setMode(null);
       // Open questions are closed as skipped by the server when a new message arrives.
       setItems((xs) => [
         ...xs.map((x) => (x.kind === "question" && !x.answered ? { ...x, answered: "Skipped" } : x)),
         { id: nextId(), kind: "user", text: t },
       ]);
-      void run("/api/copilot/turn", { sessionId: session(), text: t, select });
+      void run("/api/copilot/turn", { sessionId, text: t, select });
     },
-    [busy, run],
+    [busy, run, sessionId],
   );
-
 
   const act = (a: CopilotAction) => {
     if (a.href?.startsWith("https://")) window.open(a.href, "_blank", "noopener,noreferrer");
@@ -116,7 +173,7 @@ export function Copilot({ initialQuestion = "", sample = false }: { initialQuest
   const answer = (itemId: string, q: QuestionEvent, a: AnswerPayload) => {
     setItems((xs) => xs.map((x) => (x.id === itemId ? { ...x, answered: a.shown } : x)));
     void run("/api/copilot/answer", {
-      sessionId: session(),
+      sessionId,
       questionId: q.questionId,
       optionIds: a.optionIds,
       otherText: a.otherText,
@@ -145,9 +202,10 @@ export function Copilot({ initialQuestion = "", sample = false }: { initialQuest
   };
 
   const empty = items.length === 0;
+  const openMode = MODES.find((m) => m.id === mode);
 
   return (
-    <section className="cp" aria-label="Copilot">
+    <section className="cp" aria-label="Sigma copilot">
       {sample && (
         <div className="cp__sample" role="note">
           <Icon name="info" size={13} />
@@ -156,22 +214,50 @@ export function Copilot({ initialQuestion = "", sample = false }: { initialQuest
       )}
       <div className="cp__list" ref={listRef} aria-live="polite">
         {empty ? (
-          <div className="cp__intro">
-            <span className="cp__badge">
-              <Icon name="spark" size={18} />
-            </span>
-            <h1 className="cp__title">Ask the 4lpha copilot</h1>
-            <p className="cp__lede">
-              It explains the agents, shows their history honestly and helps you set one up. You review and sign every step yourself.
-            </p>
-            <div className="cp__suggest">
-              {SUGGESTIONS.map((s) => (
-                <button key={s} type="button" className="cp__chip" onClick={() => send(s)}>
-                  {s}
-                  <Icon name="arrow-right" size={14} />
+          <div className="sw-home">
+            <div className="sw-home__head">
+              <span className="sw-home__avatar">
+                <img src="/assets/sigma-avatar.svg" alt="" width={56} height={56} />
+                <span className="sw-home__dot" aria-hidden="true" />
+              </span>
+              <h1 className="sw-home__title">Your Perps Desk on Solana.</h1>
+            </div>
+            <p className="sw-home__lede">Ask Sigma about the agents, the numbers behind them and your own account. You review and sign every step.</p>
+
+            <div className="sw-modes">
+              {MODES.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  className={`sw-mode sw-mode--${m.id}${mode === m.id ? " sw-mode--on" : ""}`}
+                  aria-expanded={mode === m.id}
+                  onClick={() => setMode(mode === m.id ? null : m.id)}
+                >
+                  <span className="sw-mode__icon">
+                    <Icon name={m.icon} size={20} />
+                  </span>
+                  <span className="sw-mode__title">{m.title}</span>
+                  <span className="sw-mode__text">{m.text}</span>
                 </button>
               ))}
             </div>
+
+            {openMode && (
+              <div className="sw-prompts" role="region" aria-label={`${openMode.title} questions`}>
+                <div className="sw-prompts__head">
+                  <span>Tap a question to start</span>
+                  <button type="button" className="sw-iconbtn" aria-label="Close" onClick={() => setMode(null)}>
+                    <Icon name="close" size={14} />
+                  </button>
+                </div>
+                {openMode.prompts.map((p) => (
+                  <button key={p} type="button" className="sw-prompt" onClick={() => send(p)}>
+                    {p}
+                    <Icon name="arrow-right" size={14} />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         ) : (
           items.map((it) => {
@@ -185,7 +271,10 @@ export function Copilot({ initialQuestion = "", sample = false }: { initialQuest
               case "assistant":
                 return (
                   <div key={it.id} className="cp__msg cp__msg--bot">
-                    <RichText text={it.text} />
+                    <img src="/assets/sigma-avatar.svg" alt="" className="cp__msg__avatar" width={28} height={28} aria-hidden="true" />
+                    <div className="cp__msg__body">
+                      <RichText text={it.text} />
+                    </div>
                   </div>
                 );
               case "status":
@@ -231,29 +320,47 @@ export function Copilot({ initialQuestion = "", sample = false }: { initialQuest
           })
         )}
         {busy && (
-          <div className="cp__typing" aria-label="Copilot is thinking">
-            <span />
-            <span />
-            <span />
+          <div className="cp__working" role="status">
+            <span className="cp__working__dots" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
+            Sigma is working
           </div>
         )}
       </div>
 
-      <form className="cp__composer" onSubmit={onSubmit}>
+      <form className="sw-composer" onSubmit={onSubmit}>
         <textarea
           ref={inputRef}
-          className="cp__input"
-          rows={1}
+          className="sw-composer__input"
+          rows={2}
           value={input}
           maxLength={2000}
-          placeholder="Ask about an agent, funding or your account"
+          placeholder={busy ? "Sigma is working. Stop it to send a new message." : "Ask about an agent, funding or your account"}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={onKey}
           aria-label="Message"
         />
-        <Button type="submit" variant="secondary" disabled={busy || !input.trim()} aria-label="Send" icon={<Icon name="arrow-right" size={15} />} />
+        <div className="sw-composer__bar">
+          <span className="sw-composer__chip" title="Sigma reads data and prepares plans. Only your wallet signs.">
+            <Icon name="key" size={13} />
+            Read only, you sign
+          </span>
+          <span className="sw-composer__spacer" />
+          {busy ? (
+            <button type="button" className="sw-send sw-send--stop" onClick={stop} aria-label="Stop generating">
+              <span className="sw-send__square" aria-hidden="true" />
+            </button>
+          ) : (
+            <button type="submit" className="sw-send" disabled={!input.trim()} aria-label="Send">
+              <Icon name="arrow-right" size={16} />
+            </button>
+          )}
+        </div>
       </form>
-      <p className="cp__fine">Not financial advice. Never paste a seed phrase or private key. The copilot cannot sign, deposit or trade.</p>
+      <p className="cp__fine">Not financial advice. Never paste a seed phrase or private key. Sigma cannot sign, deposit or trade.</p>
     </section>
   );
 }

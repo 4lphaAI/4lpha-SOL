@@ -1,0 +1,144 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useCallback, useState, useSyncExternalStore } from "react";
+import { Icon } from "@/components/ds/Icon";
+import { loadSessions, removeSession, saveSessions, titleFrom, upsertSession, type StoredSession } from "@/lib/copilot/sessions";
+import { Copilot, type Item } from "./Copilot";
+
+const NAV: Array<{ href: string; label: string; icon: string }> = [
+  { href: "/copilot", label: "Sigma", icon: "spark" },
+  { href: "/", label: "Agents", icon: "grid-trading" },
+  { href: "/agent", label: "Dashboard", icon: "activity" },
+];
+
+const newId = () => crypto.randomUUID();
+const noSubscribe = () => () => {};
+
+/** Minara-style workspace in 4lpha colours: sidebar with navigation and sessions, chat in the main pane. */
+export function SigmaWorkspace({ initialQuestion = "", sample = false }: { initialQuestion?: string; sample?: boolean }) {
+  // False on the server and during hydration, true after: stored chats render only in the browser,
+  // so the server render and the hydrating render match.
+  const ready = useSyncExternalStore(noSubscribe, () => true, () => false);
+  const [sessions, setSessions] = useState<StoredSession<Item>[]>(() => (typeof window === "undefined" ? [] : loadSessions<Item>()));
+  const [activeId, setActiveId] = useState<string>(newId);
+  const [navOpen, setNavOpen] = useState(false);
+
+  const active = sessions.find((s) => s.id === activeId);
+
+  const onItems = useCallback(
+    (items: Item[]) => {
+      if (items.length === 0) return;
+      setSessions((list) => {
+        const prev = list.find((s) => s.id === activeId);
+        const firstUser = items.find((x) => x.kind === "user");
+        const title = prev?.title ?? (firstUser && firstUser.kind === "user" ? titleFrom(firstUser.text) : "New chat");
+        const next = upsertSession(list, { id: activeId, title, updatedAt: Date.now(), items });
+        saveSessions(next);
+        return next;
+      });
+    },
+    [activeId],
+  );
+
+  const openSession = (id: string) => {
+    setActiveId(id);
+    setNavOpen(false);
+  };
+  const newChat = () => {
+    setActiveId(newId());
+    setNavOpen(false);
+  };
+  const deleteSession = (id: string) => {
+    setSessions((list) => {
+      const next = removeSession(list, id);
+      saveSessions(next);
+      return next;
+    });
+    if (id === activeId) setActiveId(newId());
+  };
+
+  return (
+    <div className={`sw${navOpen ? " sw--nav" : ""}`}>
+      <aside className="sw-side" aria-label="Sigma navigation">
+        <div className="sw-side__top">
+          <Link href="/" className="sw-side__logo" aria-label="4lpha home">
+            <Image src="/4lpha-logo-official.png" alt="4lpha" width={104} height={104} priority />
+          </Link>
+          <button type="button" className="sw-iconbtn sw-side__close" aria-label="Close menu" onClick={() => setNavOpen(false)}>
+            <Icon name="close" size={15} />
+          </button>
+        </div>
+
+        <nav className="sw-nav">
+          {NAV.map((n) => (
+            <Link key={n.href} href={n.href} className={`sw-nav__item${n.href === "/copilot" ? " sw-nav__item--on" : ""}`}>
+              <Icon name={n.icon} size={16} />
+              {n.label}
+            </Link>
+          ))}
+        </nav>
+
+        <div className="sw-sessions">
+          <div className="sw-sessions__head">
+            <span>Sessions</span>
+            <button type="button" className="sw-iconbtn" aria-label="New chat" onClick={newChat}>
+              <Icon name="plus" size={15} />
+            </button>
+          </div>
+          {!ready || sessions.length === 0 ? (
+            <p className="sw-sessions__empty">Your chats appear here. They stay in this browser only.</p>
+          ) : (
+            <ul className="sw-sessions__list">
+              {sessions.map((s) => (
+                <li key={s.id} className={`sw-session${s.id === activeId ? " sw-session--on" : ""}`}>
+                  <button type="button" className="sw-session__open" onClick={() => openSession(s.id)} title={s.title}>
+                    {s.title}
+                  </button>
+                  <button type="button" className="sw-iconbtn sw-session__del" aria-label={`Delete ${s.title}`} onClick={() => deleteSession(s.id)}>
+                    <Icon name="close" size={13} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="sw-side__foot">
+          <span className="app-net__dot" />
+          Solana
+        </div>
+      </aside>
+
+      <button type="button" className="sw-scrim" aria-label="Close menu" onClick={() => setNavOpen(false)} />
+
+      <main className="sw-main">
+        <header className="sw-bar">
+          <button type="button" className="sw-iconbtn sw-bar__menu" aria-label="Open menu" onClick={() => setNavOpen(true)}>
+            <Icon name="activity" size={16} />
+          </button>
+          <span className="sw-bar__title">
+            <Icon name="spark" size={14} />
+            {(ready && active?.title) || "New chat"}
+          </span>
+          <span className="sw-bar__spacer" />
+          <button type="button" className="sw-bar__new" onClick={newChat}>
+            <Icon name="plus" size={14} />
+            New chat
+          </button>
+        </header>
+        {ready && (
+          <Copilot
+            key={activeId}
+            sessionId={activeId}
+            initialItems={active?.items ?? []}
+            initialQuestion={active ? "" : initialQuestion}
+            sample={sample}
+            onItems={onItems}
+          />
+        )}
+      </main>
+    </div>
+  );
+}

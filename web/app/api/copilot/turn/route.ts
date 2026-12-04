@@ -28,5 +28,5 @@ export async function POST(req: Request) {
   // A choice made on an agent card. Code checks it against the strategy list before keeping it.
   const sel = body.select as { strategyId?: unknown; market?: unknown } | undefined;
   const select = sel && typeof sel.strategyId === "string" && typeof sel.market === "string" ? { strategyId: sel.strategyId, market: sel.market } : undefined;
-  return sseResponse(session.id, (emit) => userTurn(session, text, llmClient(), plane, emit, select));
+  return sseResponse(session.id, (emit) => userTurn(session, text, llmClient(), plane, emit, select, req.signal));
 }

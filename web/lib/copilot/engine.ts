@@ -369,7 +369,7 @@ function lastUserText(session: Session): string {
   return session.messages.filter((m) => m.role === "user" && typeof m.content === "string").map((m) => m.content as string).join(" ");
 }
 
-export async function runLoop(session: Session, client: LlmClient, plane: PlaneReads, rawEmit: Emit): Promise<void> {
+export async function runLoop(session: Session, client: LlmClient, plane: PlaneReads, rawEmit: Emit, signal?: AbortSignal): Promise<void> {
   const base = plane.sample ? sampleEmit(rawEmit) : rawEmit;
   let wrote = false;
   const emit: Emit = (e) => {
@@ -377,23 +377,31 @@ export async function runLoop(session: Session, client: LlmClient, plane: PlaneR
     base(e);
   };
   try {
-    await loopSteps(session, client, plane, emit);
+    await loopSteps(session, client, plane, emit, signal);
   } finally {
-    // Once per finished answer (not while a question card waits for the user).
-    if (wrote && !session.pending.size) base({ type: "disclaimer", text: notAdviceLine(lastUserText(session)) });
+    // Once per finished answer (not while a question card waits for the user, nor after Stop).
+    if (wrote && !session.pending.size && !signal?.aborted) base({ type: "disclaimer", text: notAdviceLine(lastUserText(session)) });
   }
 }
 
-async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads, emit: Emit): Promise<void> {
+async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads, emit: Emit, signal?: AbortSignal): Promise<void> {
   for (let step = 0; step < MAX_STEPS; step++) {
+    if (signal?.aborted) return;
     trimHistory(session);
     const res = await client.chat([{ role: "system", content: SYSTEM_PROMPT }, ...session.messages], TOOLS);
+    // Stopped while the model was answering: drop the answer so history stays as the user saw it.
+    if (signal?.aborted) return;
     session.messages.push({ role: "assistant", content: res.content || null, tool_calls: res.toolCalls.length ? res.toolCalls : undefined });
     if (res.content.trim()) emit({ type: "text_delta", text: res.content.replace(/\u2014/g, ", ") });
     if (!res.toolCalls.length) return;
 
     let stop = false;
     for (const call of res.toolCalls) {
+      // Stopped between tools: every tool call still needs a result, or the next model call is rejected.
+      if (signal?.aborted) {
+        session.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ interrupted: true }) });
+        continue;
+      }
       const label = TOOL_LABELS[call.name];
       if (label) emit({ type: "tool_start", tool: call.name, label });
       let out: string | null;
@@ -413,7 +421,7 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
       if (call.name === "offer_next_steps" && out?.includes('"shown":true')) stop = true;
     }
     // The buttons close the answer: no extra model call that would only add filler text.
-    if (stop) return;
+    if (stop || signal?.aborted) return;
     if (session.pending.size) return; // wait for the user's answers
   }
 }
@@ -426,6 +434,7 @@ export async function userTurn(
   plane: PlaneReads,
   emit: Emit,
   select?: { strategyId: string; market: string },
+  signal?: AbortSignal,
 ) {
   closePending(session, "skipped");
   session.questionsThisTurn = 0;
@@ -441,7 +450,7 @@ export async function userTurn(
     }
   }
   session.messages.push({ role: "user", content });
-  await runLoop(session, client, plane, emit);
+  await runLoop(session, client, plane, emit, signal);
 }
 
 function closePending(session: Session, why: string) {
@@ -480,7 +489,7 @@ export function recordAnswer(session: Session, input: AnswerInput): string | nul
   return null;
 }
 
-export async function answerTurn(session: Session, input: AnswerInput, client: LlmClient, plane: PlaneReads, emit: Emit) {
+export async function answerTurn(session: Session, input: AnswerInput, client: LlmClient, plane: PlaneReads, emit: Emit, signal?: AbortSignal) {
   const err = recordAnswer(session, input);
   if (err) {
     emit({ type: "error", message: err });
@@ -488,5 +497,5 @@ export async function answerTurn(session: Session, input: AnswerInput, client: L
   }
   if (session.pending.size) return; // more answers to come
   session.questionsThisTurn = 0;
-  await runLoop(session, client, plane, emit);
+  await runLoop(session, client, plane, emit, signal);
 }

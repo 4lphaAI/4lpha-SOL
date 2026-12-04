@@ -21,6 +21,6 @@ export async function POST(req: Request) {
   const optionIds = Array.isArray(body.optionIds) ? body.optionIds.filter((x): x is string => typeof x === "string").slice(0, 10) : [];
   const otherText = typeof body.otherText === "string" ? scrub(body.otherText.slice(0, 100)).text : undefined;
   return sseResponse(session.id, (emit) =>
-    answerTurn(session, { questionId: body.questionId as string, optionIds, otherText, skip: body.skip === true }, llmClient(), plane, emit),
+    answerTurn(session, { questionId: body.questionId as string, optionIds, otherText, skip: body.skip === true }, llmClient(), plane, emit, req.signal),
   );
 }

@@ -25,12 +25,19 @@ export function clientIp(req: Request): string {
 
 export function sseResponse(sessionId: string, run: (emit: (e: CopilotEvent) => void) => Promise<void>): Response {
   const enc = new TextEncoder();
+  // Set when the browser stops reading (Stop, closed tab): later events are dropped, not thrown.
+  let gone = false;
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const emit = (e: CopilotEvent) => {
+        if (gone) return;
         const { type, ...rest } = e;
         const payload = "question" in rest ? rest.question : "card" in rest ? rest.card : rest;
-        controller.enqueue(enc.encode(`event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`));
+        try {
+          controller.enqueue(enc.encode(`event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`));
+        } catch {
+          gone = true;
+        }
       };
       try {
         await run(emit);
@@ -39,7 +46,10 @@ export function sseResponse(sessionId: string, run: (emit: (e: CopilotEvent) => 
         emit({ type: "error", message });
       }
       emit({ type: "done" });
-      controller.close();
+      if (!gone) controller.close();
+    },
+    cancel() {
+      gone = true;
     },
   });
   return new Response(stream, {

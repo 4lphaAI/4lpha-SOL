@@ -14,6 +14,52 @@ Format:
 
 ---
 
+## 2026-12-05 (ICT) - web - colleague, decision record
+- Did: decision D-11 ruled by the colleague and agreed by the operator on 2026-12-05: Sigma keeps the "Go long/short on Phoenix" buttons on the trend card (the user trades and signs on phoenix.trade; 4lpha does not manage it). The card eyebrow becomes "Trend signal, not financial advice". This is an agreed exception to "not a trader, not an advisor" in COPILOT-UI.md.
+- Also approved 2026-12-05: the copilot's name "Sigma" and the current avatar `web/public/assets/sigma-avatar.svg`.
+- Open: Sonnet B changes the eyebrow in `web/lib/copilot/cards.ts` (WP-B1).
+
+## 2026-12-04 23:58 (ICT) - web - colleague's agent: Sigma workspace layout (Minara v2 style, 4lpha tokens)
+- Did: `/copilot` is now a workspace (`web/components/copilot/SigmaWorkspace.tsx`): left sidebar (logo, Sigma / Agents / Dashboard, Sessions list with new and delete, drawer under 760 px), top bar with session title and New chat, empty screen with three mode cards (Learn and Research, Set Up an Agent, My Agent) that open starter questions, new composer (read-only chip, round Send, Stop while running). Sessions persist in localStorage (`web/lib/copilot/sessions.ts`, key `4lpha-sol:sigma-sessions:v1`, 30 sessions, 200 items each, malformed storage dropped). Stop: the browser aborts the stream; the routes pass `req.signal` to `userTurn` / `answerTurn`; the loop stops between steps and tools, pairs every pending tool call with `{interrupted:true}` and skips the disclaimer; `sseResponse` drops events after the client goes away. The colleague picked "Minara v2 layout, keep 4lpha dark tokens".
+- Contract: none.
+- Tests: 91 / 91 / 0 skipped (new `test/workspace.test.ts`, 6 tests). tsc and oxlint clean. Checked in the browser at 306 px (drawer, mode card prompts) and in a headless screenshot at 1440 px.
+- Open: server sessions stay in memory, so after a server restart a restored chat shows its history but the model starts without it. No message was sent to the LLM during this check. Not committed.
+
+## 2026-12-04 (ICT) - web - colleague's agent: Sigma mascot avatar for copilot
+- Did: added `web/public/assets/sigma-avatar.svg` (320x320 inline SVG, anime-style girl character with 4lpha green/teal circuit aesthetic, Σ hairpin, name Sigma). Updated `web/components/copilot/Copilot.tsx`: intro screen now shows the 112px mascot avatar with live dot, "Sigma / 4lpha copilot" byline, and title "Ask Sigma anything". Bot messages now render with 28px avatar prefix. Updated `web/app/copilot/copilot.css` with `.cp__mascot`, `.cp__byline`, `.cp__msg--bot` (flex with avatar), `.cp__msg__avatar`, `.cp__msg__body`.
+- Tests: tsc clean. Page renders at localhost:3000/copilot.
+- Open: operator to confirm character design and name "Sigma" (open decision in COPILOT-UI.md re: copilot LLM provider).
+
+## 2026-12-03 (ICT, night) - web - colleague's agent: no invented data, not-advice line
+- Did: the copilot quoted the fixture's SOL funding (an example from docs/API.md) as if live. Now, while PLANE_URL is unset: a "Demo mode: sample data" banner, a sample note on every history and signal card, and tool results wrapped with `dataSource: "sample"` so the model says so. Fixtures answer funding and candles only for SOL (before, BTC got SOL's data). Prompt: never invent; missing data is "not available". Code appends "Not financial advice" (Vietnamese or English, from what the user typed) after every answer, and every card carries it. Buttons can no longer cut an answer short (`offer_next_steps` is refused when called next to other tools).
+- Tests: 63 / 63 / 0 skipped. tsc and oxlint clean. Live check with qwen3.8-flash done.
+- Open: real figures need PLANE_URL pointing at the plane.
+
+## 2026-12-03 (ICT, night) - web - colleague's agent: directional trend signal
+- Did: `trend_signal` tool and card (`web/lib/copilot/trend.ts`, `trendCard` in `cards.ts`). Code reads 120 bars of 4h candles: ADX(14) above 25 with EMA 20 above or below EMA 50 is up or down, ADX below 20 is sideways, otherwise unclear (the Regime Switch rule). Buttons: "Go long/short {M} on Phoenix" opens phoenix.trade in a new tab (the user trades and signs there, 4lpha does not manage it), plus the carry signal and Set up. Labelled "Trend signal, not advice"; the copilot never states a price or target.
+- Contract: request `GET /v1/markets/:symbol/candles?interval=4h&limit=120` returning `{ symbol, interval, bars: [{ t, o, h, l, c }] }` (strings), from Phoenix `/v1/candles/{symbol}`. Web uses a mock SOL fixture until then (`web/fixtures/markets-SOL-candles.json`, not market data).
+- Tests: 61 / 61 / 0 skipped. tsc and oxlint clean. Live check with qwen3.8-flash done.
+- Open: the user (colleague) asked for directional signals; the operator should confirm, since COPILOT-UI.md says "not a trader, not an advisor". The signal's hit rate is unmeasured; a backtest of it would make the card honest about accuracy.
+
+## 2026-12-03 (ICT, night) - web - colleague's agent: copilot follow-up buttons and carry signal card
+
+- New tools: `offer_next_steps` (model picks ids from a fixed catalog in `web/lib/copilot/cards.ts`; code writes labels and messages; loop ends right after) and `carry_signal` (code checks the Neutral Carry entry rule, 7-day average Phoenix funding vs 5 % a year; state met, not_met or unknown; card offers "Deposit and run" or "Set up, it waits for the signal", both continue into preset, amount and the deposit ticket).
+- Prompt: buy, sell, long, short or timing questions get "no price prediction" plus `carry_signal`; other answers end with `offer_next_steps`.
+- Needs from plane: `/v1/markets/:symbol/funding` with at least 7 daily points per market; the fixture has 1 SOL point, so every signal shows "unknown" offline.
+- Open for the operator: directional buy/sell calls are not built (conflicts with "not a trader, not an advisor").
+- Tests: 59, 59 pass, 0 skipped. tsc and oxlint clean. Live check with qwen3.8-flash done.
+
+## 2026-12-03 (ICT, evening) - web - colleague's agent (branch `web/copilot`)
+
+- Did: `web/` Next.js app (versions pinned as in `COPILOT-UI.md`, plus `@scure/bip39` 2.4.0 for the mnemonic scrub). Design tokens and `components.css` copied to `web/app/ds/` (em dashes in their comments replaced by hyphens, per the writing rule); `Icon`, `Button`, `PermissionItem` ported to `web/components/ds/`. Copilot screen `/copilot` (home redirects there until the marketplace exists): suggestions, chat, tool status lines, question cards built by code from `GET /v1/strategies` (strategy, market, preset, amount with "Other" parsed by code), strategy card from `drafts/validate` with the permission sentences, Deploy writes `sessionStorage["4lpha-sol:draft:v1"]` and opens `/deploy/:strategy` (placeholder that reads the draft once, 10-minute expiry). Server: `POST /api/copilot/turn` and `/answer` (SSE), the seven tools, at most two questions a turn, input scrub (BIP39 runs, ed25519 keypair check for base58 and JSON arrays, API-key shapes), rate limit per IP and session, LLM behind one interface (OpenAI-compatible; `LLM_PROVIDER=mock` gives a scripted client for dev and tests). `web/fixtures/` holds the `docs/API.md` examples; `lib/fixturePlane.ts` stands in for the plane while `PLANE_URL` is empty.
+- Contract: none. Request: add `LLM_BASE_URL` (optional, default `https://llm.bankr.bot/v1`) and `LLM_PROVIDER` (optional, `mock` for dev) to `.env.example`.
+- Decision 4 (the colleague's pick, for the operator to confirm): Bankr LLM gateway, OpenAI-compatible. Only two models can ever be called, fixed in code (`ALLOWED_MODELS` in `web/lib/llm.ts`) so token spend stays bounded: `qwen3.8-flash` by default, `glm-5.3-flash` as the fallback. `LLM_MODEL` may only put glm first; any other value is ignored. The fallback fires on a timeout, network error, 404, 408 or 5xx, at most once per step; key, credit and rate errors (401, 402, 403, 429) stop without a second call. Side by side on the same flow: qwen about 5 s a step, `glm-5.3-flash` 10 to 30 s a step (1,000 to 2,000 reasoning tokens each). qwen misread the API's rate fractions (said 0.109 % for 10.9 %), so tool results now pass through `lib/copilot/rates.ts`, which turns every rate into a labelled percent string in code before the model sees it.
+- Tests: vitest 45 / 45 pass / 0 skipped (includes model allowlist and fallback); `tsc` clean; `oxlint` clean. Browser, mock LLM: desktop full flow and 375 px. Browser, live `qwen3.8-flash` on fixtures: Vietnamese request through market, preset, typed amount (300) to a validated ETH strategy card; the answer quoted the backtest by year, Phoenix's single figure since 2025-11-20 and the rate "now", and said ETH funding is unknown because the fixtures only hold SOL.
+- Fixed during live runs: strategy name passed instead of id; token cap raised to 2,500 (reasoning tokens); markdown tables rendered; the session store moved to `globalThis` (the turn and answer routes held separate stores after a dev reload).
+- Lint note: `design-system/_adherence.oxlintrc.json` uses `no-restricted-syntax`, which oxlint 1.96.0 does not support, and an `x-omelette` key it rejects. `web/.oxlintrc.json` keeps only the React rule; the raw hex and px checks are not enforced by lint for now.
+- Cards (all copy in English, every number built by code): history table card from `backtest_summary` (Neutral Carry by year with Phoenix's own figure and the rate now; Grid as its distribution with the stop rule), agent card from the new `suggest_agent` tool (facts, fees, permissions, a market picker and Set up; while it waits, the turn asks no questions), and the strategy card redrawn as a deposit ticket (amount, working capital and buffer split, steps, permissions folded). The market picked on an agent card reaches the server as `select` and is checked against `GET /v1/strategies` before it is kept. Tests now 55 / 55.
+- Open: floating panel on home, detail and dashboard; streaming tokens (now one `text_delta` per model step); strict JSON fallback if the provider's tool calling is unreliable; Grid `range` slot; deploy flow, wallet, transaction check.
+
 ## 2026-12-03 (ICT, late night) - plane - operator's session
 
 - Did: gate G1 run and PASSED: Rise SDK 0.12.1 works on Node 24.22.1 (read-only API calls, metadata, in-memory instruction builds). Added root `package.json` (plane, `@ellipsis-labs/rise` 0.12.1 exact, installed with `--ignore-scripts`), `package-lock.json`, `scripts/gates/g1-rise-node.mjs` (`npm run gate:g1`), `FINDINGS.md`.
