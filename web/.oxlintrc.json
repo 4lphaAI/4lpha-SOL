@@ -11,6 +11,16 @@
       }
     ]
   },
+  "overrides": [
+    {
+      "files": [
+        "**/index.js"
+      ],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    }
+  ],
   "ignorePatterns": [
     ".next",
     "node_modules",

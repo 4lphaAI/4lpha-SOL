@@ -1,4 +1,6 @@
 export default {
+  reactStrictMode: true,
+  poweredByHeader: false,
   devIndicators: false,
   turbopack: { root: import.meta.dirname },
   async redirects() {
@@ -14,8 +16,13 @@ export default {
         permanent: false,
       },
       {
-        source: "/copilot-panel.html",
+        source: "/copilot.html",
         destination: "/copilot",
+        permanent: false,
+      },
+      {
+        source: "/copilot-panel.html",
+        destination: "/copilot/preview",
         permanent: false,
       },
       {
