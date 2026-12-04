@@ -47,42 +47,46 @@ Never use the em dash character (U+2014) in any content: docs, UI copy, comments
 1. **Venue: Phoenix perps only.** No second venue, no Jupiter spot vault, no cross-venue legs. (Jupiter is still used indirectly: Phoenix routes its collateral swaps through Jupiter.)
 2. **Custody: the user's Solflare wallet owns the Phoenix trader account.** The agent is a per-user key in a **Privy server wallet**, set as the account's `position_authority` with Phoenix's `DelegateTrader`. It can trade and swap collateral; it cannot withdraw. Details in "Custody and authority".
 3. **Account asset: USDC only.** Deposits, buffers, PnL and accounting are in USDC. (Paying with SOL through a user-signed swap at deposit was raised with this ruling and is a stretch to confirm, not in v0.)
-4. **Strategies: Neutral Carry, Grid, Regime Switch.** Funding Carry and Neutral are merged into **Neutral Carry**: long spot collateral inside the user's Phoenix account, short the same size on the perp, earn funding while delta-neutral. Markets: SOL, BTC, ETH, HYPE (all four are Phoenix collateral). **Grid stays in v1** as a user-configured tool shown with its outcome distribution (ruled 2026-12-03, after the backtests). Regime Switch is still an open decision.
+4. **Strategies: Neutral Carry, Grid, Regime Switch.** Funding Carry and Neutral are merged into **Neutral Carry**: long spot collateral inside the user's Phoenix account, short the same size on the perp, earn funding while delta-neutral. Markets: SOL, BTC, ETH, HYPE (all four are Phoenix collateral). **Grid stays in v1** as a user-configured tool shown with its outcome distribution (ruled 2026-12-03, after the backtests). **Regime Switch stays in v1** (ruled 2026-12-03), with the backtested design, labelled honestly: over 2023 to 2026 it stayed below Neutral Carry alone.
 5. **"Deposit and let the agent do the rest."** The user connects Solflare, signs in (a message, moves nothing), picks an amount and a preset, approves one transaction at start (two if gate G2 says so), and signs the withdrawal at the end. Everything in between is the agent's.
 Research finding (2026-12-03, a reading of the terms, not an operator ruling): **Phoenix's terms do not block an agent.** Terms section 6 covers trading through the API; section 7.5(c) is an anti-scraping clause. Confirming with Phoenix is courteous, not a gate.
 
 ## Open decisions (the operator's; do not settle them in code)
 
-1. **Regime Switch.** Grid is settled (ruling 4: kept, as a tool with its distribution). The backtests (research "11." and "12.") found Grid has no stable edge on SOL, BTC, ETH, HYPE over 2023 to 2026 and Regime Switch as designed stays below Neutral Carry alone. Options: redesign it, drop it, or make it "Auto" = Neutral Carry's funding filter. **Build order: Neutral Carry first, then Grid, then Regime Switch if ruled in.**
+1. ~~Role of Grid and Regime Switch~~. Settled 2026-12-03: both stay in v1 (ruling 4). **Build order: Neutral Carry, then Grid, then Regime Switch** (it reuses the other two engines in the same account).
 2. **Neutral Carry's design-system category and headline metric** (the system has no carry category; `cat-yield` with "Realized APR" is the proposal).
 3. **Regime Switch in the UI:** a strategy card, or an "Auto" preset.
 4. **Copilot LLM provider and model** (Base's Bankr gateway does not exist on Solana).
 5. **Paying with SOL at deposit** (stretch).
 6. **Builder fee rate** for Flight (Solflare appears to charge about 5 bps; a starting point, not a decision).
 
-Proposed defaults, built as written until the operator rules (marked "(proposed)" in `docs/API.md` and `COPILOT-UI.md`):
+Decisions 7 to 10, ruled on 2026-12-03 (sub-points still marked "(proposed)" here and in `docs/API.md` and `COPILOT-UI.md` are built as written until the operator rules on them):
 
-7. **v0 scope:** one agent per owner wallet, on the owner's cross-margin Phoenix account (no isolated sub-accounts), one market per agent; the user picks the market for Neutral Carry, default SOL. Deploy is refused while that account already holds positions or orders (Solflare's in-wallet perps run on Phoenix), and if foreign positions appear later the agent leaves them alone and holds (`foreign_positions`).
-8. **Presets** are risk levels, not strategies: Neutral Carry "Standard" (20 % USDC buffer) and "Conservative" (30 %), in line with the research's 20 to 25 % (research "9. Neutral inside Phoenix only", 9.2). No "Auto" preset until decision 1 or 3 creates one.
-9. **Withdraw also revokes:** the withdrawal transaction returns the position authority to the owner by default, so stopping leaves no live delegation. Revoke stays available on its own at any time.
-10. **Geo gate:** a self-attestation at the Permissions step plus a server-side block on US, Canadian and UK IP addresses where the host provides the country.
+7. **One agent per user, in the owner's main Phoenix account** (ruled 2026-12-03; replaces the earlier "one portfolio per agent" ruling and its fallback after gate G1 found that Rise SDK 0.12.1 refuses portfolio indexes other than 0 and runs collateral swaps only in sub-account 0, `FINDINGS.md`).
+   - The agent runs in portfolio 0, sub-account 0 (the owner's main cross account). The user picks one strategy: Neutral Carry, Grid or Regime Switch. To change strategy, stop and deploy again (Regime Switch changes between Grid and Neutral Carry by itself).
+   - Deploy is refused while the main account holds positions or orders (Solflare's in-wallet perps use the same account); the user must not trade by hand there while the agent runs (if foreign positions appear, the agent leaves them alone and holds, `foreign_positions`).
+   - One agent key per user. The API keeps `agentId` in every path so several agents can return later: when Phoenix supports other portfolios, revisit one portfolio per agent.
+   - Still **(proposed)**: one market per agent, the user picks it, default SOL.
+8. **Three safety levels for Neutral Carry's USDC buffer** (ruled 2026-12-03, after `docs/internal/research/CARRY-SETTINGS-RESEARCH.md`): Conservative 30 %, Standard 20 % (default), Efficient 12 %; floor 10 %, cap 40 %. The user picks one at start; it is locked while the agent runs (change = stop and deploy again). Each level is shown with what it covers, computed by code: the buffer lasts until a price rise of b / (1 - b) (30 %: +43 %, 20 %: +25 %, 12 %: +14 %). **(proposed)** HYPE (35 % collateral discount, more volatile) offers Conservative 35 % and Standard 25 % only. No "Auto" preset until decision 1 or 3 creates one.
+9. **Withdraw also revokes** (ruled 2026-12-03): the withdrawal transaction returns the position authority to the owner by default, so stopping leaves no live delegation. Revoke stays available on its own at any time.
+10. **No geo gate in the app** (ruled 2026-12-03): no attestation and no IP block. Phoenix's own terms still bar US, Canadian and UK persons; that is between the user and Phoenix.
 
 ## The product on one page
 
 **User flow.** Connect Solflare and sign in, pick market, amount (USDC) and preset, read the permission sentences, approve the start transaction (Phoenix registration if new, deposit, delegate). The agent then runs. Dashboard: equity, funding earned, fees, USDC buffer, margin health, positions, activity with Solscan links; Pause, Stop and withdraw, Revoke always visible. Stop: the agent flattens to USDC, then the user signs the withdrawal. If 4lpha disappears, the user opens phoenix.trade with the same wallet and has full control.
 
-**Neutral Carry** (lead strategy). Swap most of the USDC into the market's spot collateral inside Phoenix (the delegate signs; Phoenix routes the swap through Jupiter), keep a USDC buffer, short the same size on the perp, collect funding (positive funding: longs pay shorts, settled hourly). Starting rules from the backtest, to be fixed in its spec: enter when the 7-day average funding is above about 5 % a year; exit when it falls below zero after a minimum hold of about a week, or at once when the 24-hour average is below about -30 % a year; hold long enough to recover entry and exit costs (about 4 to 5 days of funding at past rates). Rebalance before Phoenix's automatic spot-collateral conversion (it sells collateral when USDC debt exceeds 50 % of the discounted spot value): swap a slice of collateral to USDC and trim the short by the same amount. Liquidation needs a price rise of roughly 2.5x (HYPE) to 4.7x (BTC) with no buffer (research "9. Neutral inside Phoenix only", subsection 9.2); the conversion comes much earlier and is what the agent manages. Yield reality: about 11 % a year over 2023 to 2026 on Hyperliquid funding, but 0.5 to 4 % in 2026, and Phoenix's own average funding has been near zero (research "10. Carry backtest"). The figures the UI shows come from that engine (`docs/internal/research/backtest/carry-backtest.mjs`, rules mode); research "11." used a different hourly engine (12.3 % for SOL) and is not quoted to users.
+**Neutral Carry** (lead strategy). Swap most of the USDC into the market's spot collateral inside Phoenix (the delegate signs; Phoenix routes the swap through Jupiter), keep a USDC buffer, short the same size on the perp, collect funding (positive funding: longs pay shorts, settled hourly). Starting rules from the backtest, to be fixed in its spec: enter when the 7-day average funding is above about 5 % a year; exit when it falls below zero after a minimum hold of about a week, or at once when the 24-hour average is below about -30 % a year; hold long enough to recover entry and exit costs (about 4 to 5 days of funding at past rates). Rebalance before Phoenix's automatic spot-collateral conversion (it sells collateral when USDC debt exceeds 50 % of the discounted spot value): swap a slice of collateral to USDC and trim the short by the same amount. Proposed for the Neutral Carry spec (from the carry-settings research, not yet ruled or backtested): rebalance when the buffer falls below 60 % of its target, urgently below 40 %, on any Phoenix auto-sale, or when net delta exceeds 3 % of notional; at most 3 non-urgent rebalances a day, 6 hours apart; entry when the 7-day average funding is at least 8 % a year, the 3-day at least 5 % and the 24-hour above 0; exit when the 3-day average turns negative after the minimum hold or the 7-day falls below 1 %, at once below -30 % a year over 24 hours, then 48 hours before re-entry. Re-run the backtest with these rules before adopting them. Liquidation needs a price rise of roughly 2.5x (HYPE) to 4.7x (BTC) with no buffer (research "9. Neutral inside Phoenix only", subsection 9.2); the conversion comes much earlier and is what the agent manages. Yield reality: about 11 % a year over 2023 to 2026 on Hyperliquid funding, but 0.5 to 4 % in 2026, and Phoenix's own average funding has been near zero (research "10. Carry backtest"). The figures the UI shows come from that engine (`docs/internal/research/backtest/carry-backtest.mjs`, rules mode); research "11." used a different hourly engine (12.3 % for SOL) and is not quoted to users.
 
 **Grid** (in v1, ruling 4). User-configured: market, range, levels, leverage cap, mandatory stops outside the range; resting limit orders refilled on fills (Phoenix maker fee 0.5 bps). Shown with its outcome distribution (win rate, median, worst 10 %, worst), no profit claim. Research "12. CEX-style grid check" measured that distribution **without** stops; before Grid ships, the plane re-runs it with the product's stop rule for each range preset the UI offers, and only that run is shown.
 
-**Regime Switch** (pending decision 1). As backtested: ADX(14, 4h) below 20 is range (Grid), above 25 is trend (Neutral Carry if 7-day funding is above 5 %), otherwise flat, with 3-bar confirmation.
+**Regime Switch** (in v1, ruling 4). Switches happen inside the one main account: cancel grid orders and close the grid position, then swap and short for carry, or the reverse. As backtested: ADX(14, 4h) below 20 is range (Grid), above 25 is trend (Neutral Carry if 7-day funding is above 5 %), otherwise flat, with 3-bar confirmation.
 
 **Caps (code, not LLM).** Phoenix collateral capacity per trader and globally (collateral above capacity carries no margin value, so check before swapping); a 4lpha-wide cap per market (all agents exit together when funding flips; HYPE and ETH are the tightest); per-user minimum and maximum; minimum USDC buffer; leverage caps; a global kill switch. Values live in plane constants and reach the UI through `GET /v1/strategies`.
 
 ## Custody and authority
 
 - **Owner:** the user's Solflare wallet is the Phoenix trader `authority`. Only it can deposit from its token account, withdraw and change the delegation.
-- **Agent key:** one per user, a Privy server wallet. The owner signs `DelegateTrader` to make it the account's `position_authority`; it signs orders, stops, conditionals and collateral swaps. Revoke = `DelegateTrader` back to the owner's own wallet. Each isolated sub-account has its own position authority.
+- **Agent key:** one per user (one agent per user, ruling 7), a Privy server wallet. The owner signs `DelegateTrader` on the main account (portfolio 0, sub-account 0) to make the key its `position_authority`; it signs orders, stops, conditionals and collateral swaps there and nowhere else. Revoke = `DelegateTrader` back to the owner's own wallet, per agent. `DelegateTrader` is per trader account (each portfolio, and each isolated sub-account, stores its own position authority); a compromised key reaches one agent's portfolio only.
 - **Privy policy on every agent key:** allow only the programs a real agent transaction contains (Phoenix, Flight, ComputeBudget, plus whatever the collateral-swap transaction includes, which gate G5 records); the policy is owned by a separate key quorum so a compromised server cannot rewrite it. Policy checks by program ID work with Address Lookup Tables; address-based rules fail when the address comes from an ALT.
 - **Fees:** a 4lpha fee-payer key co-signs agent transactions, so agent keys hold nothing and users never fund gas for the agent. Recovered through the Flight builder fee.
 - **Swap preference:** Neutral Carry needs the delegate to swap collateral, so the swap opt-out stays off for it; a stolen key could then swap with bad slippage. Code bounds slippage, the chain does not. Grid-only accounts set the opt-out.
@@ -91,14 +95,15 @@ Proposed defaults, built as written until the operator rules (marked "(proposed)
 ## Things that bite
 
 - **No Phoenix devnet.** Use LiteSVM fixtures from the Rise SDK for offline tests; live checks are mainnet at tiny size with the operator's go.
-- **Rise SDK `@ellipsis-labs/rise` 0.12.1 declares `engines: bun >= 1.4.4`.** Whether it runs on Node 22 is gate G1; the fallback is running the plane on Bun. It moves fast (beta, breaking changes in its CHANGELOG): pin exactly.
+- **Rise SDK `@ellipsis-labs/rise` 0.12.1 declares `engines: bun >= 1.4.4` but runs on Node** (gate G1 passed on Node 24.22.1, `FINDINGS.md`). It moves fast (beta, breaking changes in its CHANGELOG): pin exactly, install with `--ignore-scripts`. Limits found: no portfolio index other than 0 yet; collateral swaps only in sub-account 0; isolated sub-accounts (one position each) work.
 - **Collateral facts come from the live registry**, `GET https://perp-api.phoenix.trade/v1/collateral/assets`, not from the docs page (the page lists only SOL and cbBTC; the registry also has wETH and wHYPE). Discounts on 2026-12-03: SOL 20 %, cbBTC 20 %, wETH 25 %, wHYPE 35 %; per-trader caps 1,000 SOL, 1 cbBTC, 35 wETH, 1,000 wHYPE.
 - **Cross-chain deposits arrive as USDC** (Relay swaps them). ETH or HYPE exposure inside Phoenix comes only from the collateral swap or a Solana-native wETH or wHYPE deposit.
 - **Deposit needs the owner's signature** and comes from the owner's token account: the agent cannot add margin. It can only rebalance inside the account.
+- **Portfolios vs isolated sub-accounts:** a portfolio (`portfolio_index`) is a fully separate cross account (up to 128 positions; collateral and risk not shared with other portfolios). An isolated sub-account (`subaccount_index > 0`) sits under a portfolio and holds one position. The SDK does not support portfolios other than 0 yet, so v1 runs one agent per user in the main account (ruling 7). Creating either kind of account needs the owner's signature.
 - **Maintenance margin is 50 % of initial margin** (`riskFactors.maintenance`). Max leverage: BTC 40x, SOL and ETH 25x, HYPE 10x.
 - **Funding sign:** mark above index means longs pay shorts; hourly settlement; with zero premium a crypto market pays 0.01 % per 8 hours to shorts. Some alts have strongly negative funding (JUP, JTO on 2026-12-03).
 - **Phoenix TP/SL trigger on the mark price**; who executes triggers and how reliably is unverified.
-- **Geo:** Phoenix's terms exclude residents and citizens of the US, Canada and the UK. Show it before Deploy and do not serve those users.
+- **Geo:** Phoenix's terms exclude residents and citizens of the US, Canada and the UK. The operator ruled no geo gate in the app (decision 10); do not add one without asking.
 - **Dead or changed in 2026:** Drift was drained and relaunched as Velocity (new program, USDT); Flash Trade, Adrena and Switchboard shut down; Pyth's Hermes API needs a key; Solana Agent Kit's perp tools target dead venues.
 - **Transaction size:** Phoenix instructions carry many accounts; bundling registration, deposit and delegate into one transaction may not fit (gate G2).
 
@@ -139,20 +144,21 @@ Say the level before starting. On this deadline, keep specs short, but do not sk
 
 | Gate | Check | If it fails |
 |---|---|---|
-| G1 | Rise SDK imports and makes read-only calls on Node 22 | Run the plane on Bun |
+| G1 | Rise SDK imports and makes read-only calls on Node 22 | Run the plane on Bun. **PASSED 2026-12-03** (`npm run gate:g1`) |
 | G2 | Register a trader, deposit, `DelegateTrader` to a Privy key: one transaction or two | Two signatures at start |
 | G3 | Delegate-signed order plus an on-chain stop (reduce-only trigger) | Stop; re-plan |
 | G4 | Builder-fee checklist (`solana-stack.md` section 3): every withdraw variant, a cross-owner transfer, an escrow send and a foreign-builder fee override must fail with the delegate key | Ask Phoenix; fallback venue Velocity |
 | G5 | Delegate-signed collateral swap USDC to SOL, wETH, wHYPE and back; list the programs in the transaction | Limit markets to those that pass |
 | G6 | Privy policy accepts G3 and G5 transactions and rejects a plain transfer | Tighten or fall back to a program allowlist only |
 | G7 | Revoke, then owner withdrawal | Stop; re-plan |
+| G8 | Not needed for v1 (one agent per user, ruling 7). Later: check whether Phoenix and the SDK support portfolios other than 0, for several agents per user | Stay at one agent per user |
 
 ### Timeline (submissions close 2026-12-08 16:00 ET = 2026-12-09 04:00 Vietnam time)
 
 - 12-03 and 12-04: gates; plane skeleton with `docs/API.md` stubs; web skeleton and design-system port against fixtures.
 - 12-05: Neutral Carry engine; deploy flow end to end.
 - 12-06: dashboard, stop and withdraw, revoke; copilot v0.
-- 12-07: Grid (with its outcome distribution); Regime Switch only if ruled in; honesty labels; polish.
+- 12-07: Grid (with its outcome distribution), then Regime Switch on top of both engines; honesty labels; polish.
 - 12-08: mainnet demo at small size; 3-minute pitch video, 5-minute technical video; the "built during the hackathon" list; the operator submits.
 
 ## Competition

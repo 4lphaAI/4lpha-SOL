@@ -1,6 +1,7 @@
 {
   "plugins": [
-    "react"
+    "react",
+    "import"
   ],
   "rules": {
     "react/forbid-elements": [
@@ -21,8 +22,8 @@
     }
   ],
   "ignorePatterns": [
-    "app/ds/**",
-    ".next/**",
-    "node_modules/**"
+    ".next",
+    "node_modules",
+    "next-env.d.ts"
   ]
 }

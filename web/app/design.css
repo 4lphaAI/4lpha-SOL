@@ -1,4 +1,310 @@
-/* copied from design-system/ on 2026-12-03; do not edit here */
+/* 4lpha design system, copied from design-system/ in 4lpha-SOL on 2026-12-03 (tokens + components.css, fonts loaded separately). Do not edit here. */
+/* tokens/colors.css */
+/* ── 4lpha color system ───────────────────────────────────────────────
+   Dark-first. Cool neutral surfaces, one green accent, muted category hues.
+   Never fill large areas with the brand green or a category hue.
+   ─────────────────────────────────────────────────────────────────── */
+:root {
+  /* Base neutrals - page → raised surface */
+  --void: #15191d;
+  --base: #1a1f24;
+  --raised: #1f252b;
+  --raised-2: #262d34;
+  --raised-3: #2e373f;
+  --overlay-scrim: rgb(8 10 12 / 0.72);
+
+  /* Neutral ink */
+  --ink-1: #f6f8f9;
+  --ink-2: #a3adb6;
+  --ink-3: #6f7a84;
+  --ink-4: #4b545c;
+  --ink-inverse: #15191d;
+
+  /* Hairlines - 1px only, never 2px */
+  --line-1: rgb(255 255 255 / 0.07);
+  --line-2: rgb(255 255 255 / 0.12);
+  --line-3: rgb(255 255 255 / 0.20);
+
+  /* Brand green - from the 4lpha wordmark. CTAs, active state, focus. Sparingly. */
+  --brand: #86dc57;
+  --brand-hover: #9ce676;
+  --brand-press: #66bb3c;
+  --brand-tint: rgb(134 220 87 / 0.10);
+  --brand-line: rgb(134 220 87 / 0.32);
+
+  /* Legacy aliases - earlier files referenced the gold accent. */
+  --gold: var(--brand);
+  --gold-hover: var(--brand-hover);
+  --gold-press: var(--brand-press);
+  --gold-tint: var(--brand-tint);
+  --gold-line: var(--brand-line);
+
+  /* Status scale */
+  --live: #2fd48c;
+  --live-tint: rgb(47 212 140 / 0.10);
+  --paused: #7a7a7a;
+  --paused-tint: rgb(122 122 122 / 0.12);
+  --warn: #f0913a;
+  --warn-tint: rgb(240 145 58 / 0.10);
+  --danger: #e5484d;
+  --danger-tint: rgb(229 72 77 / 0.10);
+
+  /* Numbers: profit / loss / flat */
+  --profit: #2fd48c;
+  --loss: #e5484d;
+  --flat: #a1a1a1;
+
+  /* Agent category hues - evenly spaced, low chroma, equal lightness.
+     Used as 6px dots, 1px tinted borders and chip accents only. */
+  --cat-grid: oklch(0.72 0.09 205);
+  --cat-lp: oklch(0.70 0.10 258);
+  --cat-yield: oklch(0.70 0.10 305);
+  --cat-health: oklch(0.70 0.11 350);
+  --cat-grid-tint: oklch(0.72 0.09 205 / 0.12);
+  --cat-lp-tint: oklch(0.70 0.10 258 / 0.12);
+  --cat-yield-tint: oklch(0.70 0.10 305 / 0.12);
+  --cat-health-tint: oklch(0.70 0.11 350 / 0.12);
+
+  /* Tier badges */
+  --tier-verified: var(--brand);
+  --tier-verified-line: var(--brand-line);
+  --tier-registry: var(--ink-3);
+  --tier-registry-line: var(--line-2);
+
+  /* Agentic Wallet integration badge - near-black chip, literal gold.
+     Independent of --brand; this is the one place gold isn't the green alias. */
+  --integration-bg: #050505;
+  --integration-gold: #F0B90B;
+  --integration-gold-tint: rgb(240 185 11 / 0.14);
+
+  /* ── Semantic aliases (prefer these in components) ── */
+  --bg-page: var(--void);
+  --bg-header: rgb(21 25 29 / 0.86);
+  --surface-card: var(--raised);
+  --surface-card-hover: var(--raised-2);
+  --surface-sunken: var(--base);
+  --surface-input: var(--raised-2);
+  --surface-modal: var(--raised-2);
+  --surface-skeleton: var(--raised-3);
+
+  --text-heading: var(--ink-1);
+  --text-body: var(--ink-1);
+  --text-muted: var(--ink-2);
+  --text-subtle: var(--ink-3);
+  --text-disabled: var(--ink-4);
+  --text-link: var(--brand);
+  --text-link-hover: var(--brand-hover);
+
+  --border-card: var(--line-1);
+  --border-card-hover: var(--line-2);
+  --border-control: var(--line-2);
+  --border-focus: var(--brand);
+
+  --action-primary-bg: var(--brand);
+  --action-primary-fg: var(--ink-inverse);
+  --action-secondary-bg: var(--raised-2);
+  --action-secondary-fg: var(--ink-1);
+  --action-ghost-fg: var(--ink-2);
+  --action-danger-fg: var(--danger);
+
+  --chart-line: var(--brand);
+  --chart-grid: rgb(255 255 255 / 0.05);
+  --chart-area: rgb(134 220 87 / 0.08);
+}
+
+/* tokens/typography.css */
+/* ── 4lpha typography ─────────────────────────────────────────────────
+   Inter Tight for everything readable. IBM Plex Mono for every number a user
+   could compare: prices, PnL, percentages, counts, hashes, timestamps.
+   Dense product → 14px body, 13px for table/row text.
+   ─────────────────────────────────────────────────────────────────── */
+:root {
+  --font-sans: "Inter Tight", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Scale */
+  --text-2xs: 10px;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-base: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 18px;
+  --text-2xl: 22px;
+  --text-3xl: 28px;
+  --text-4xl: 36px;
+  --text-5xl: 48px;
+
+  /* Line heights */
+  --leading-tight: 1.15;
+  --leading-snug: 1.35;
+  --leading-normal: 1.5;
+  --leading-relaxed: 1.65;
+
+  /* Weights - 700 is reserved for numeric emphasis and page titles */
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* Tracking */
+  --tracking-tight: -0.02em;
+  --tracking-normal: 0;
+  --tracking-wide: 0.04em;
+  --tracking-caps: 0.09em;
+
+  /* Semantic type roles */
+  --type-page-title: var(--weight-semibold) var(--text-3xl) / var(--leading-tight) var(--font-sans);
+  --type-section-title: var(--weight-semibold) var(--text-lg) / var(--leading-snug) var(--font-sans);
+  --type-card-title: var(--weight-semibold) var(--text-md) / var(--leading-snug) var(--font-sans);
+  --type-body: var(--weight-regular) var(--text-base) / var(--leading-normal) var(--font-sans);
+  --type-body-md: var(--weight-regular) var(--text-md) / var(--leading-normal) var(--font-sans);
+  --type-label: var(--weight-medium) var(--text-sm) / var(--leading-snug) var(--font-sans);
+  --type-metric: var(--weight-semibold) var(--text-2xl) / var(--leading-tight) var(--font-mono);
+  --type-metric-sm: var(--weight-medium) var(--text-base) / var(--leading-snug) var(--font-mono);
+  --type-mono-xs: var(--weight-regular) var(--text-xs) / var(--leading-snug) var(--font-mono);
+
+  /* Eyebrow / overline: uppercase, mono, tracked out */
+  --type-eyebrow: var(--weight-medium) var(--text-2xs) / 1.2 var(--font-mono);
+}
+
+/* tokens/spacing.css */
+/* ── 4lpha spacing & layout ───────────────────────────────────────────
+   4px base. Operational density: 12/16 inside controls and rows,
+   20/24 inside cards, 32/56 between page sections.
+   ─────────────────────────────────────────────────────────────────── */
+:root {
+  --space-0: 0px;
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 12px;
+  --space-6: 16px;
+  --space-7: 20px;
+  --space-8: 24px;
+  --space-9: 32px;
+  --space-10: 40px;
+  --space-11: 56px;
+  --space-12: 72px;
+
+  /* Layout */
+  --page-max: 1280px;
+  --page-gutter: 24px;
+  --page-gutter-mobile: 16px;
+  --header-height: 56px;
+  --grid-gap: 16px;
+  --card-pad: 20px;
+  --row-pad-y: 14px;
+  --row-pad-x: 16px;
+  --control-h-sm: 28px;
+  --control-h: 34px;
+  --control-h-lg: 40px;
+  --tap-min: 44px;
+  --modal-width: 480px;
+}
+
+/* tokens/borders.css */
+/* ── 4lpha borders, radii, elevation ─────────────────────────────────
+   Flat surfaces. Depth comes from 1px hairlines and a step up in
+   surface value - never from glow or coloured shadow.
+   ─────────────────────────────────────────────────────────────────── */
+:root {
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  --border-width: 1px;
+
+  /* The only shadows in the system: modal/sheet lift and dropdown lift.
+     Neutral black, no colour, no inner highlight. */
+  --shadow-none: none;
+  --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.48);
+  --shadow-modal: 0 24px 64px rgb(0 0 0 / 0.6);
+
+  --focus-ring: 0 0 0 2px var(--void), 0 0 0 3px var(--brand);
+  --blur-header: saturate(1.1) blur(12px); /* @kind other */
+}
+
+/* tokens/motion.css */
+/* ── 4lpha motion ────────────────────────────────────────────────────
+   Calm and short. State changes fade or shift value; nothing bounces,
+   nothing scales except a 0.98 press. Only the live dot loops.
+   ─────────────────────────────────────────────────────────────────── */
+:root {
+  --dur-instant: 80ms; /* @kind other */
+  --dur-fast: 130ms; /* @kind other */
+  --dur-base: 200ms; /* @kind other */
+  --dur-slow: 320ms; /* @kind other */
+
+  --ease-out: cubic-bezier(0.2, 0, 0, 1); /* @kind other */
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1); /* @kind other */
+
+  --transition-control: background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+  --press-scale: 0.98; /* @kind other */
+}
+
+@keyframes fourlpha-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@keyframes fourlpha-skeleton {
+  0% { opacity: 0.55; }
+  50% { opacity: 1; }
+  100% { opacity: 0.55; }
+}
+
+@keyframes fourlpha-rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* tokens/base.css */
+/* ── 4lpha base reset ────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg-page);
+  color: var(--text-body);
+  font: var(--type-body-md);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a { color: var(--text-link); text-decoration: none; transition: color var(--dur-fast) var(--ease-out); }
+a:hover { color: var(--text-link-hover); text-decoration: underline; text-underline-offset: 3px; }
+
+h1, h2, h3, h4, h5, h6 { margin: 0; font-weight: var(--weight-semibold); letter-spacing: var(--tracking-tight); text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+
+code, kbd, samp, pre { font-family: var(--font-mono); }
+
+/* Every number is mono + tabular so columns align while values tick. */
+.num, table, [role="table"] { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+button { font: inherit; color: inherit; }
+:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+::selection { background: var(--brand-tint); color: var(--ink-1); }
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.10); border-radius: var(--radius-pill); border: 2px solid transparent; background-clip: padding-box; }
+
+/* components/components.css */
 /* ── 4lpha component styles ───────────────────────────────────────────
    Every class here is consumed by a component in components/**.
    Values come from tokens; nothing is hard-coded except 1px hairlines.
@@ -253,3 +559,47 @@
 .fl-navlink--active:hover{color:var(--brand-hover)!important;background:var(--brand-tint)}
 .fl-eyebrow{font:var(--type-eyebrow);letter-spacing:var(--tracking-caps);text-transform:uppercase;color:var(--text-subtle)}
 @media (max-width:760px){.fl-grid{grid-template-columns:1fr}.fl-shell{padding:var(--space-7) var(--page-gutter-mobile) var(--space-11)}.fl-header{padding:0 var(--page-gutter-mobile)}}
+
+/* ── 4lpha SOL layout helpers (app-level, not part of the design system) ── */
+.sol-wrap{max-width:var(--page-max);margin:0 auto;padding:var(--space-9) var(--page-gutter) var(--space-12)}
+.sol-fam{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--grid-gap)}
+.sol-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--grid-gap)}
+.sol-cols{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:var(--space-8);align-items:start}
+.sol-cols--wide{grid-template-columns:minmax(0,1fr) 340px}
+.sol-tablebox{overflow-x:auto}
+.sol-table{width:100%;border-collapse:collapse;font-size:var(--text-base)}
+.sol-table th{padding:var(--space-4) var(--row-pad-x);background:var(--surface-sunken);font:var(--type-eyebrow);letter-spacing:var(--tracking-caps);text-transform:uppercase;color:var(--text-subtle);text-align:right;white-space:nowrap}
+.sol-table th:first-child,.sol-table td:first-child{text-align:left}
+.sol-table td{padding:var(--row-pad-y) var(--row-pad-x);border-top:1px solid var(--line-1);text-align:right;white-space:nowrap;color:var(--ink-1)}
+.sol-panel{border:1px solid var(--border-card);border-radius:var(--radius-md);background:var(--surface-card)}
+.sol-panel__head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-5);padding:var(--space-6) var(--card-pad);border-bottom:1px solid var(--line-1)}
+.sol-panel__body{padding:var(--space-6) var(--card-pad)}
+.sol-option{display:flex;align-items:flex-start;gap:var(--space-5);width:100%;padding:var(--space-5) var(--space-6);border:1px solid var(--line-2);border-radius:var(--radius-sm);background:var(--surface-sunken);color:var(--ink-1);text-align:left;cursor:pointer;transition:var(--transition-control)}
+.sol-option:hover{border-color:var(--line-3);background:var(--raised)}
+.sol-option--on{border-color:var(--brand-line);background:var(--raised-2)}
+.sol-radio{width:16px;height:16px;margin-top:2px;flex:0 0 auto;border-radius:999px;border:1px solid var(--line-3);background:var(--surface-input)}
+.sol-option--on .sol-radio{border:5px solid var(--brand);background:var(--ink-inverse)}
+.sol-famcard{display:flex;flex-direction:column;gap:var(--space-5);padding:var(--card-pad);border:1px solid;border-radius:var(--radius-md);background:var(--surface-card);text-decoration:none;color:var(--ink-1);transition:background-color var(--dur-base) var(--ease-out)}
+.sol-famcard:hover{background:var(--surface-card-hover);text-decoration:none}
+@media (max-width:960px){.sol-cols,.sol-cols--wide{grid-template-columns:1fr}.sol-fam{grid-template-columns:1fr}}
+@media (max-width:760px){.sol-wrap{padding:var(--space-7) var(--page-gutter-mobile) var(--space-11)}.sol-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.sol-hide-sm{display:none!important}.fl-header{gap:var(--space-4)}}
+/* ── v2 helpers: app shell, chat rail, trade terminal, ticker, cards ── */
+.sol-app{display:flex;align-items:flex-start;min-width:0}
+.sol-app__main{flex:1 1 auto;min-width:0}
+.sol-chatrail{position:sticky;top:var(--header-height);flex:0 0 340px;width:340px;height:calc(100vh - var(--header-height) - 37px);min-height:520px;display:flex;flex-direction:column;border-right:1px solid var(--line-1);background:var(--base)}
+.sol-ticker{position:sticky;bottom:0;z-index:30}
+.sol-tab{display:inline-flex;align-items:center;height:40px;padding:0 2px;border:none;background:none;color:var(--text-muted);font:var(--weight-medium) var(--text-base)/1 var(--font-sans);cursor:pointer;box-shadow:inset 0 -2px 0 transparent;transition:var(--transition-control)}
+.sol-tab:hover{color:var(--ink-1)}
+.sol-tab--on{color:var(--ink-1);box-shadow:inset 0 -2px 0 var(--brand)}
+.sol-term{display:grid;grid-template-columns:minmax(0,1fr) 250px 340px;min-width:0}
+.sol-term__book{border-left:1px solid var(--line-1)}
+.sol-term__side{border-left:1px solid var(--line-1)}
+.sol-mcard{display:flex;flex-direction:column;gap:16px;padding:20px;border:1px solid var(--border-card);border-radius:var(--radius-md);background:var(--surface-card);transition:border-color var(--dur-base) var(--ease-out),background-color var(--dur-base) var(--ease-out)}
+.sol-mcard:hover{border-color:var(--border-card-hover);background:var(--surface-card-hover)}
+.sol-tag{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:var(--radius-xs);background:var(--raised-3);font:var(--weight-medium) var(--text-xs)/1 var(--font-sans);color:var(--ink-2);white-space:nowrap}
+.sol-dotted{text-decoration:underline dotted var(--ink-4);text-underline-offset:3px}
+.sol-side{display:flex;align-items:center;justify-content:center;height:36px;border:1px solid var(--line-2);border-radius:var(--radius-sm);background:var(--surface-sunken);color:var(--text-muted);font:var(--weight-semibold) var(--text-base)/1 var(--font-sans);cursor:pointer;transition:var(--transition-control)}
+.sol-side--long{border-color:rgb(47 212 140 / .5);background:var(--live-tint);color:var(--profit)}
+.sol-side--short{border-color:rgb(229 72 77 / .5);background:var(--danger-tint);color:var(--loss)}
+@media (max-width:1200px){.sol-term{grid-template-columns:minmax(0,1fr) 340px}.sol-term__book{display:none}}
+@media (max-width:960px){.sol-app{flex-direction:column}.sol-chatrail{position:static;width:100%;flex:none;height:160px;min-height:0;border-right:none;border-bottom:1px solid var(--line-1)}.sol-term{grid-template-columns:1fr}.sol-term__side{border-left:none;border-top:1px solid var(--line-1)}}

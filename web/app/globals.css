@@ -1,15 +1,1 @@
-@import "./ds/colors.css";
-@import "./ds/typography.css";
-@import "./ds/spacing.css";
-@import "./ds/borders.css";
-@import "./ds/motion.css";
-@import "./ds/base.css";
-@import "./ds/components.css";
-
-/* next/font sets these variables on <html>; the tokens read them. */
-:root {
-  --font-sans: var(--font-inter-tight), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: var(--font-plex-mono), ui-monospace, "SF Mono", Menlo, monospace;
-}
-
 html, body { min-height: 100%; }

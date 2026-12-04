@@ -1,16 +1,17 @@
 {
   "name": "4lpha-sol-web",
-  "private": true,
   "version": "0.1.0",
-  "type": "module",
-  "engines": { "node": ">=22.12" },
+  "private": true,
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
-    "dev": "next dev -p 3100",
+    "dev": "next dev",
     "build": "next build",
-    "start": "next start -p 3100",
+    "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "lint": "oxlint -c .oxlintrc.json app components lib"
+    "lint": "oxlint -c .oxlintrc.json app components lib",
+    "test": "vitest run"
   },
   "dependencies": {
     "@scure/bip39": "2.4.0",
