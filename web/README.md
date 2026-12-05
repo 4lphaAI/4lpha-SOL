@@ -40,6 +40,8 @@ For a double-click launch, install Node.js 22.12 or later with npm, then open th
 
 Both launchers run `web/launch-preview.mjs`.
 
+Run one dev server per checkout, and do not run `npm run build` in the same folder while a dev server is running: both rewrite `next-env.d.ts` and `.next/`, and the dev server can fall into a reload loop (the page keeps refreshing). Stop the server, build, then start it again.
+
 The first launch installs the dependencies and needs internet access. The launcher opens Marketplace in your default browser. Keep the terminal open while using the app and press Ctrl+C there to stop the server. Opening the launcher again reuses the running preview.
 
 Use Node 22.12 or later. From this directory:

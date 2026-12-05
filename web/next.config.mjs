@@ -1,5 +1,7 @@
 export default {
   devIndicators: false,
+  // next dev would otherwise write an AGENTS.md into web/ on every start.
+  agentRules: false,
   turbopack: { root: import.meta.dirname },
   async redirects() {
     return [
