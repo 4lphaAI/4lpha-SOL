@@ -11,7 +11,8 @@ const plane: PlaneReads = {
   funding: async () => fixtureGet("/v1/markets/SOL/funding"),
   backtest: async (id) => fixtureGet(`/v1/strategies/${id}/backtest`),
   agent: async () => fixtureGet("/v1/agents/x"),
-  activity: async () => fixtureGet("/v1/agents/x/activity"),
+    activity: async () => fixtureGet("/v1/agents/x/activity"),
+    balances: async () => fixtureGet("/v1/wallets/x/balances"),
   validate: async (d) => fixtureValidate(d),
 };
 
@@ -22,6 +23,28 @@ function collect() {
 const questions = (ev: CopilotEvent[]) => ev.flatMap((e) => (e.type === "question" ? [e.question] : []));
 
 describe("copilot loop", () => {
+  it("injects a null wallet context when the session has no trusted wallet", async () => {
+    const s = await getSession("test-context-null");
+    let prompt: Array<{ role: string; content: string | null }> = [];
+    const client: LlmClient = { async chat(messages) { prompt = messages; return { content: "No wallet is connected.", toolCalls: [] }; } };
+    await userTurn(s, "How is my account?", client, plane, () => {});
+    expect(prompt[0]?.content).toContain('"wallet":null');
+    expect(prompt[0]?.content).toContain('"usdcBalance":null');
+    expect(prompt[0]?.content).toContain('"agentStatus":null');
+  });
+
+  it("replaces unsafe model output with a safe fallback", async () => {
+    const s = await getSession("test-output-validation");
+    const client: LlmClient = { async chat() { return { content: "This is guaranteed profit.", toolCalls: [] }; } };
+    const out = collect();
+    await userTurn(s, "Explain this strategy", client, plane, out.emit);
+    expect(out.events.some((event) => event.type === "text_delta" && event.text.includes("can't provide that response safely"))).toBe(true);
+  });
+
+  it("registers the carry economics tool as a visible non-parallel read", () => {
+    expect(toolActivity("carry_economics")).toMatchObject({ action: "analyze", visibility: "primary" });
+  });
+
   it("hides internal tools and emits metadata for visible tools", async () => {
     expect(toolActivity("ask_user")?.visibility).toBe("hidden");
     expect(toolActivity("offer_next_steps")?.visibility).toBe("hidden");
