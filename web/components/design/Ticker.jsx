@@ -50,7 +50,7 @@ export default class TickerScreen extends React.Component {
     const logo = (sym) => (markets.find((m) => m.symbol === sym) || {}).logo || LOCAL_LOGO[sym] || null;
     const phoenixOn = seenAt ? now - seenAt < FRESH_MS : null;
     const rpcOn = rpc ? (rpc.configured ? rpc.ok : null) : null;
-    const rpcTitle = !rpc ? "Checking the Solana RPC" : !rpc.configured ? "WEB_SOLANA_RPC_URL is not set for the web app" : rpc.ok ? "Helius RPC is healthy" : "Helius RPC is not answering";
+    const rpcTitle = !rpc ? "Checking the Solana RPC" : !rpc.configured ? "Add WEB_SOLANA_RPC_URL to the root .env" : rpc.ok ? "Helius RPC is healthy" : "Helius RPC is not answering";
     return (
       <footer aria-label="Market prices" style={{ display: "flex", alignItems: "center", gap: "22px", height: "34px", padding: "0 20px", borderTop: "1px solid var(--line-1)", background: "rgb(21 25 29 / 0.94)", backdropFilter: "saturate(1.1) blur(12px)", color: "var(--ink-1)", overflowX: "auto", whiteSpace: "nowrap" }}>
         {tickers.map((t) => {

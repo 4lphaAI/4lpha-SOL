@@ -96,6 +96,7 @@ describe("CoinGecko spot", () => {
   it("says what is missing without a key and never calls the network", async () => {
     vi.stubEnv("COINGECKO_API", "");
     vi.stubEnv("COINGECKO_DEMO_API", "");
+    vi.stubEnv("WEB_ROOT_ENV_FILE", "./no-such-root.env");
     const fn = mockFetch({});
     const r = await coingeckoSpot("SOL", "1h");
     expect(r.spot).toBeNull();
@@ -163,5 +164,20 @@ describe("display helpers", () => {
     expect(fmtPct(0.00127, 4)).toBe("+0.0013%");
     expect(fmtPct(-1.5)).toBe("-1.50%");
     expect(untilNextHour(3600000 * 5 + 60000 * 32 + 41000)).toBe("00:27:19");
+  });
+});
+
+describe("web keys from the root .env", () => {
+  it("keeps only the allowlisted names and strips quotes and comments", async () => {
+    const { parseWebKeys } = await import("../lib/serverEnv");
+    const text = [
+      "# comment",
+      "PRIVY_APP_SECRET=never-load-me",
+      "COINGECKO_API=\"cg-key\"",
+      "export WEB_SOLANA_RPC_URL=https://rpc.example/?api-key=x # trailing",
+      "COINGECKO_DEMO_API=",
+      "FEE_PAYER_SECRET=[1,2,3]",
+    ].join("\r\n");
+    expect(parseWebKeys(text)).toEqual({ COINGECKO_API: "cg-key", WEB_SOLANA_RPC_URL: "https://rpc.example/?api-key=x" });
   });
 });

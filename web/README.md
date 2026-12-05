@@ -14,7 +14,7 @@ Live Phoenix data reaches the screens through the app's own read-only routes: `/
 - Regime Switch: 4h candles, ADX(14) and the regime bands computed from them, ATR, 7d funding.
 - Footer ticker on every screen.
 
-CoinGecko needs `COINGECKO_API` (paid) or `COINGECKO_DEMO_API` in `web/.env.local`. Backtest figures, account, positions, orders, agents and the copilot are still placeholders.
+CoinGecko needs `COINGECKO_API` (paid) or `COINGECKO_DEMO_API` in the root `.env` (see Keys). Backtest figures, account, positions, orders, agents and the copilot are still placeholders.
 
 The hire steps and stop-and-withdraw open as modals over Marketplace and Account; Copilot opens as a drawer over Account. Escape or a click outside closes them.
 
@@ -22,14 +22,25 @@ Hand-edited after generation (re-running the converter overwrites them): `Trade.
 
 ## Keys
 
-No key is needed to run the app: every Phoenix chart, order book, price and funding figure comes from Phoenix's public API. Optional keys go in `web/.env.local` (git-ignored; names in `.env.example`): `COINGECKO_API` or `COINGECKO_DEMO_API` adds the CoinGecko spot line and the Neutral Carry spot leg, and `WEB_SOLANA_RPC_URL` turns the footer's Helius RPC dot green. Without them the spot views say so and the dot stays grey.
+No key is needed to run the app: every Phoenix chart, order book, price and funding figure comes from Phoenix's public API.
+
+Optional keys live in ONE place, the repository's root `.env` (git-ignored; the same file the plane uses; names in the root `.env.example`). The web app reads only these three names from it (`lib/serverEnv.ts`) and never loads the plane's other secrets:
+
+- `COINGECKO_API` (paid) or `COINGECKO_DEMO_API` (demo): the CoinGecko spot line and the Neutral Carry spot leg.
+- `WEB_SOLANA_RPC_URL`: the web app's read-only Solana RPC (Helius); turns the footer's Helius RPC dot green.
+
+Without them the spot views say so and the dot stays grey. A real environment variable with the same name still wins over the file (useful on a server).
 
 ## Run
 
-For a double-click launch, install Node.js 22.12 or later with npm, then open the file for your computer:
+For a double-click launch, install Node.js 22.12 or later with npm, then open the file for your computer in the **repository root** (one folder up from `web/`):
 
 - Windows: double-click `Start 4lpha.cmd`.
-- macOS: double-click `Start 4lpha.command` in Finder. If a copy has lost its executable permission, run `chmod +x "Start 4lpha.command"` once from this directory.
+- macOS: double-click `Start 4lpha.command` in Finder. If macOS blocks it the first time, right-click it and choose Open. If it has lost its executable permission, run `chmod +x "Start 4lpha.command"` once in the repository root.
+
+Both launchers run `web/launch-preview.mjs`.
+
+Run one dev server per checkout, and do not run `npm run build` in the same folder while a dev server is running: both rewrite `next-env.d.ts` and `.next/`, and the dev server can fall into a reload loop (the page keeps refreshing). Stop the server, build, then start it again.
 
 The first launch installs the dependencies and needs internet access. The launcher opens Marketplace in your default browser. Keep the terminal open while using the app and press Ctrl+C there to stop the server. Opening the launcher again reuses the running preview.
 
