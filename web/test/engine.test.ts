@@ -25,7 +25,7 @@ describe("copilot loop", () => {
   it("hides internal tools and emits metadata for visible tools", async () => {
     expect(toolActivity("ask_user")?.visibility).toBe("hidden");
     expect(toolActivity("offer_next_steps")?.visibility).toBe("hidden");
-    const s = getSession("test-metadata-1");
+    const s = await getSession("test-metadata-1");
     const client: LlmClient = { async chat() { return { content: "", toolCalls: [
       { id: "visible-call", name: "product_facts", arguments: "{}" },
       { id: "hidden-call", name: "ask_user", arguments: '{"slot":"strategy"}' },
@@ -63,7 +63,7 @@ describe("copilot loop", () => {
       ] };
       return { content: "Finished.", toolCalls: [] };
     } };
-    const s = getSession("test-parallel-1");
+    const s = await getSession("test-parallel-1");
     const out = collect();
     await userTurn(s, "Check markets", client, concurrentPlane, out.emit);
     expect(peak).toBe(2);
@@ -73,7 +73,7 @@ describe("copilot loop", () => {
   });
 
   it("pairs every tool call when the step budget is reached, then emits one error without a disclaimer", async () => {
-    const s = getSession("test-budget-1");
+    const s = await getSession("test-budget-1");
     let callCount = 0;
     const client: LlmClient = { async chat() {
       callCount++;
@@ -91,7 +91,7 @@ describe("copilot loop", () => {
   });
 
   it("asks with code-built options, then emits a validated strategy card", async () => {
-    const s = getSession("test-session-1");
+    const s = await getSession("test-session-1");
     const client = mockClient();
     const a = collect();
     await userTurn(s, "Set up Neutral Carry", client, plane, a.emit);
@@ -116,7 +116,7 @@ describe("copilot loop", () => {
   });
 
   it("rejects an option id that was not offered and an unparseable amount", async () => {
-    const s = getSession("test-session-2");
+    const s = await getSession("test-session-2");
     const a = collect();
     await userTurn(s, "go", mockClient(), plane, a.emit);
     const [market, amount] = questions(a.events) as [QuestionEvent, QuestionEvent];
@@ -129,7 +129,7 @@ describe("copilot loop", () => {
   });
 
   it("never lets the model's own amount through draft_strategy", async () => {
-    const s = getSession("test-session-3");
+    const s = await getSession("test-session-3");
     const sneaky: LlmClient = {
       async chat(messages) {
         if (messages.at(-1)?.role === "user")
@@ -145,7 +145,7 @@ describe("copilot loop", () => {
   });
 
   it("caps questions at two per turn", async () => {
-    const s = getSession("test-session-4");
+    const s = await getSession("test-session-4");
     const greedy: LlmClient = {
       async chat() {
         return {

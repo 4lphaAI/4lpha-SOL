@@ -1,4 +1,4 @@
-import { answerTurn, getSession } from "@/lib/copilot/engine";
+import { answerTurn, loadSession } from "@/lib/copilot/engine";
 import { allow, clientIp, jsonError, sseResponse } from "@/lib/copilot/http";
 import { llmClient } from "@/lib/llm";
 import { plane } from "@/lib/plane";
@@ -15,7 +15,7 @@ export async function POST(req: Request) {
     return jsonError(400, "Send JSON with sessionId, questionId and optionIds.");
   }
   if (typeof body.sessionId !== "string" || typeof body.questionId !== "string") return jsonError(400, "Missing sessionId or questionId.");
-  const session = getSession(body.sessionId);
+  const session = await loadSession(body.sessionId);
   if (!allow(`ip:${clientIp(req)}`, 20) || !allow(`s:${session.id}`, 10)) return jsonError(429, "Too many answers. Wait a minute.");
 
   const optionIds = Array.isArray(body.optionIds) ? body.optionIds.filter((x): x is string => typeof x === "string").slice(0, 10) : [];

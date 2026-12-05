@@ -8,6 +8,7 @@ import { buildQuestion, isSlot, type Slot } from "./questions";
 import { percentify } from "./rates";
 import { NEXT_STEP_IDS, agentCard, carryHistoryCard, carrySignalCard, gridHistoryCard, nextStepsCard, trendCard, type NextStepId } from "./cards";
 import type { Market } from "../types";
+import { getSessionStore, type SessionRecord, type SessionStore } from "./session-store";
 
 export type PlaneReads = {
   strategies(): Promise<Strategy[]>;
@@ -28,6 +29,7 @@ type Pending = { toolCallId: string; slot: Slot; question: QuestionEvent };
 
 export type Session = {
   id: string;
+  ownerSession: boolean;
   messages: ChatMessage[];
   answers: { strategyId?: string; market?: string; preset?: string; amountMicro?: string };
   pending: Map<string, Pending>;
@@ -35,6 +37,11 @@ export type Session = {
   /** Cards already shown this turn, so a repeated tool call does not stack duplicates. */
   shownCards: Set<string>;
   lastActive: number;
+  turns: number;
+  windowStart: number | null;
+  interjections: string[];
+  activeTurn: Promise<void> | null;
+  turnController: AbortController | null;
 };
 
 const MAX_STEPS = 12;
@@ -136,16 +143,56 @@ export function toolActivity(name: string): ToolActivity | undefined {
   return TOOL_ACTIVITY[name];
 }
 
+export async function consumeTurn(session: Session, limit: number, rollingWindow: boolean, store: SessionStore | undefined = undefined, now = Date.now()): Promise<{ allowed: true } | { allowed: false; limit: number; resetAt: string | null }> {
+  if (!rollingWindow && session.turns >= limit) return { allowed: false, limit, resetAt: null };
+  if (rollingWindow && session.windowStart !== null && now - session.windowStart >= 30 * 60_000) {
+    session.turns = 0;
+    session.windowStart = null;
+  }
+  if (rollingWindow && session.turns >= limit) {
+    return { allowed: false, limit, resetAt: new Date((session.windowStart ?? now) + 30 * 60_000).toISOString() };
+  }
+  if (rollingWindow && session.windowStart === null) session.windowStart = now;
+  session.turns++;
+  await persistSession(session, store ?? getSessionStore());
+  return { allowed: true };
+}
+
 export function emitBlock(emit: Emit, blockType: string, version: number, data: unknown): void {
   emit({ type: "block", namespace: "sigma", blockType, version, data });
 }
 
 const PARALLEL_READ_TOOLS = new Set(["product_facts", "market_snapshot", "funding_history", "agent_status"]);
 
-// One store per server process. On globalThis so every route bundle (and dev hot reloads) share it.
-// In memory only: a multi-instance host needs a shared store instead.
 const g = globalThis as typeof globalThis & { __copilotSessions?: Map<string, Session> };
 const sessions = (g.__copilotSessions ??= new Map<string, Session>());
+
+function sessionFromRecord(record: SessionRecord): Session {
+  return {
+    ...record,
+    ownerSession: record.ownerSession === true,
+    turns: record.turns ?? 0,
+    windowStart: record.windowStart ?? null,
+    pending: new Map(),
+    questionsThisTurn: 0,
+    shownCards: new Set(),
+    interjections: [],
+    activeTurn: null,
+    turnController: null,
+  };
+}
+
+function sessionRecord(session: Session): SessionRecord {
+  return {
+    id: session.id,
+    ownerSession: session.ownerSession,
+    messages: session.messages,
+    answers: session.answers,
+    lastActive: session.lastActive,
+    turns: session.turns,
+    windowStart: session.windowStart,
+  };
+}
 
 export function getSession(id: string | undefined): Session {
   const now = Date.now();
@@ -153,11 +200,84 @@ export function getSession(id: string | undefined): Session {
   const safeId = id && /^[A-Za-z0-9_-]{8,64}$/.test(id) ? id : randomUUID();
   let s = sessions.get(safeId);
   if (!s) {
-    s = { id: safeId, messages: [], answers: {}, pending: new Map(), questionsThisTurn: 0, shownCards: new Set(), lastActive: now };
+    s = sessionFromRecord({ id: safeId, messages: [], answers: {}, lastActive: now, turns: 0, windowStart: null });
     sessions.set(safeId, s);
   }
   s.lastActive = now;
+  void persistSession(s).catch(() => {});
   return s;
+}
+
+export function getSessionForTest(id: string | undefined): Session {
+  return getSession(id);
+}
+
+export async function loadSession(id: string | undefined, store: SessionStore = getSessionStore()): Promise<Session> {
+  const now = Date.now();
+  for (const [key, value] of sessions) if (now - value.lastActive > 60 * 60_000) sessions.delete(key);
+  const safeId = id && /^[A-Za-z0-9_-]{8,64}$/.test(id) ? id : randomUUID();
+  const cached = sessions.get(safeId);
+  if (cached) {
+    cached.interjections = cached.messages.filter((message) => message.role === "user" && message.content.startsWith("[Queued interjection] ")).map((message) => message.role === "user" ? message.content.slice("[Queued interjection] ".length) : "");
+    return cached;
+  }
+  const record = await store.load(safeId);
+  const session = sessionFromRecord(record ?? { id: safeId, messages: [], answers: {}, lastActive: now, turns: 0, windowStart: null });
+  const queued = session.messages.filter((message) => message.role === "user" && message.content.startsWith("[Queued interjection] "));
+  session.interjections = queued.map((message) => message.role === "user" ? message.content.slice("[Queued interjection] ".length) : "");
+  sessions.set(safeId, session);
+  return session;
+}
+
+async function persistSession(session: Session, store: SessionStore = getSessionStore()): Promise<void> {
+  session.lastActive = Date.now();
+  await store.save(sessionRecord(session));
+}
+
+export async function restoreSession(id: string, store: SessionStore = getSessionStore()): Promise<SessionRecord | null> {
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(id)) return null;
+  const cached = sessions.get(id);
+  if (cached) return sessionRecord(cached);
+  return store.load(id);
+}
+
+export async function interjectSession(session: Session, text: string, store: SessionStore = getSessionStore()): Promise<"injected" | "queued"> {
+  const message = text.trim();
+  if (!message || message.length > 2000) throw new Error("Interjection must contain 1 to 2000 characters.");
+  const active = Boolean(session.activeTurn);
+  if (active) session.interjections.push(message);
+  else if (session.messages.length) session.messages.push({ role: "user", content: `[Queued interjection] ${message}` });
+  await persistSession(session, store);
+  return active ? "injected" : "queued";
+}
+
+export async function retrySession(session: Session): Promise<{ error: string } | { text: string }> {
+  if (session.activeTurn) return { error: "Wait for the current turn to finish before retrying." };
+  let assistantIndex = session.messages.length - 1;
+  while (assistantIndex >= 0 && session.messages[assistantIndex]?.role !== "assistant") assistantIndex--;
+  const userIndex = session.messages.slice(0, assistantIndex).findLastIndex((message) => message.role === "user");
+  if (assistantIndex < 0 || userIndex < 0) return { error: "There is no assistant turn to retry." };
+  const selected = session.messages[userIndex];
+  if (!selected || selected.role !== "user") return { error: "There is no user message to retry." };
+  session.messages = session.messages.slice(0, userIndex + 1);
+  session.pending.clear();
+  session.shownCards.clear();
+  session.questionsThisTurn = 0;
+  await persistSession(session);
+  return { text: selected.content };
+}
+
+export async function editSession(session: Session, userMessageIndex: number): Promise<{ error: string } | { text: string }> {
+  if (session.activeTurn) return { error: "Wait for the current turn to finish before editing." };
+  const message = session.messages[userMessageIndex];
+  if (!message || message.role !== "user") return { error: "That user message is not in this session." };
+  const text = message.content;
+  session.messages = session.messages.slice(0, userMessageIndex + 1);
+  session.pending.clear();
+  session.shownCards.clear();
+  session.questionsThisTurn = 0;
+  await persistSession(session);
+  return { text };
 }
 
 function parseArgs(raw: string): Record<string, unknown> {
@@ -438,7 +558,7 @@ export async function runLoop(session: Session, client: LlmClient, plane: PlaneR
 async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads, emit: Emit, signal?: AbortSignal): Promise<void> {
   const turnStartedAt = Date.now();
   for (let step = 0; step < MAX_STEPS; step++) {
-    if (signal?.aborted) return;
+  if (signal?.aborted) return;
     if (Date.now() - turnStartedAt >= MAX_TURN_MS && step > 0) {
       emit({ type: "error", message: "This turn reached its time limit. Start a new turn to continue." });
       return;
@@ -448,6 +568,7 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
     // Stopped while the model was answering: drop the answer so history stays as the user saw it.
     if (signal?.aborted) return;
     session.messages.push({ role: "assistant", content: res.content || null, tool_calls: res.toolCalls.length ? res.toolCalls : undefined });
+    await persistSession(session);
     if (res.content.trim()) emit({ type: "text_delta", text: res.content.replace(/\u2014/g, ", ") });
     if (!res.toolCalls.length) return;
 
@@ -521,6 +642,7 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
       if (out !== null) session.messages.push({ role: "tool", tool_call_id: outcome.call.id, content: out });
       if (outcome.call.name === "offer_next_steps" && out?.includes('"shown":true')) stop = true;
     }
+    await persistSession(session);
     if (outcomes.some((outcome) => outcome.out?.includes('"budget_exhausted"'))) {
       emit({ type: "error", message: "This turn reached its time limit. Start a new turn to continue." });
       return;
@@ -551,6 +673,7 @@ export async function userTurn(
   select?: { strategyId: string; market: string },
   signal?: AbortSignal,
 ) {
+  if (session.activeTurn) throw new Error("A turn is already running for this session.");
   closePending(session, "skipped");
   session.questionsThisTurn = 0;
   session.shownCards.clear();
@@ -565,7 +688,37 @@ export async function userTurn(
     }
   }
   session.messages.push({ role: "user", content });
-  await runLoop(session, client, plane, emit, signal);
+  const controller = new AbortController();
+  session.turnController = controller;
+  const abort = () => controller.abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  const turn = Promise.resolve().then(async () => {
+    try {
+      const queued = session.messages.filter((message) => message.role === "user" && message.content.startsWith("[Queued interjection] "));
+      session.interjections.push(...queued.map((message) => message.role === "user" ? message.content.slice("[Queued interjection] ".length) : ""));
+      session.messages = session.messages.filter((message) => message.role !== "user" || !message.content.startsWith("[Queued interjection] "));
+      while (!controller.signal.aborted) {
+        const batch = session.interjections.splice(0);
+        if (batch.length) session.messages.push({ role: "user", content: `[Interjection] ${batch.join("\n")}` });
+        await runLoop(session, client, plane, emit, controller.signal);
+        if (controller.signal.aborted || session.pending.size) break;
+        const next = session.interjections.splice(0);
+        if (next.length) {
+          session.messages.push({ role: "user", content: `[Interjection] ${next.join("\n")}` });
+          continue;
+        }
+        if (!batch.length) break;
+      }
+    } finally {
+      signal?.removeEventListener("abort", abort);
+      session.activeTurn = null;
+      session.turnController = null;
+      await persistSession(session);
+    }
+  });
+  session.activeTurn = turn;
+  await persistSession(session);
+  await turn;
 }
 
 function closePending(session: Session, why: string) {
@@ -612,5 +765,22 @@ export async function answerTurn(session: Session, input: AnswerInput, client: L
   }
   if (session.pending.size) return; // more answers to come
   session.questionsThisTurn = 0;
-  await runLoop(session, client, plane, emit, signal);
+  if (session.activeTurn) return;
+  const controller = new AbortController();
+  session.turnController = controller;
+  const abort = () => controller.abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  const turn = Promise.resolve().then(async () => {
+    try {
+      await runLoop(session, client, plane, emit, controller.signal);
+    } finally {
+      signal?.removeEventListener("abort", abort);
+      session.activeTurn = null;
+      session.turnController = null;
+      await persistSession(session);
+    }
+  });
+  session.activeTurn = turn;
+  await persistSession(session);
+  await turn;
 }
