@@ -10,6 +10,9 @@ import { NEXT_STEP_IDS, agentCard, carryHistoryCard, carrySignalCard, gridHistor
 import type { Market } from "../types";
 import { getSessionStore, type SessionRecord, type SessionStore } from "./session-store";
 import { runCarryEconomicsTool, CARRY_ECONOMICS_ACTIVITY } from "./calc/carryTool";
+import { bufferCheck, buildBufferBlock, BUFFER_CHECK_ACTIVITY } from "./calc/bufferCheck";
+import { gridOutcomes, GRID_OUTCOMES_ACTIVITY } from "./calc/gridOutcomes";
+import { docsSearch, DOCS_SEARCH_ACTIVITY } from "./docsSearch";
 import { validateModelOutput } from "./security";
 
 export type PlaneReads = {
@@ -51,7 +54,7 @@ export type Session = {
 const MAX_STEPS = 12;
 const MAX_TURN_MS = 60_000;
 /** Tools whose results carry market or backtest figures. */
-const DATA_TOOLS = new Set(["market_snapshot", "funding_history", "backtest_summary", "carry_signal", "trend_signal", "agent_status", "carry_economics"]);
+const DATA_TOOLS = new Set(["market_snapshot", "funding_history", "backtest_summary", "carry_signal", "trend_signal", "agent_status", "carry_economics", "buffer_check"]);
 const MAX_QUESTIONS_PER_TURN = 2;
 const MAX_HISTORY = 40;
 
@@ -62,6 +65,9 @@ const TOOL_ACTIVITY: Record<string, ToolActivity> = {
   backtest_summary: { action: "backtest", domains: ["strategy", "market"], visibility: "primary", label: { running: "Loading backtest", done: "Loaded backtest" } },
   agent_status: { action: "read", domains: ["portfolio", "risk"], visibility: "primary", label: { running: "Checking your agent", done: "Checked your agent" } },
   carry_economics: CARRY_ECONOMICS_ACTIVITY,
+  buffer_check: BUFFER_CHECK_ACTIVITY,
+  grid_outcomes: GRID_OUTCOMES_ACTIVITY,
+  docs_search: DOCS_SEARCH_ACTIVITY,
   suggest_agent: { action: "preview", domains: ["strategy"], visibility: "primary", label: { running: "Preparing an agent card", done: "Prepared an agent card" } },
   carry_signal: { action: "analyze", domains: ["market", "strategy"], visibility: "primary", label: { running: "Checking the entry signal", done: "Checked the entry signal" } },
   trend_signal: { action: "analyze", domains: ["market", "strategy"], visibility: "primary", label: { running: "Reading the trend", done: "Read the trend" } },
@@ -112,6 +118,29 @@ export const TOOLS: ToolSpec[] = [
         holdDays: { type: "number" },
       },
     },
+  },
+  {
+    name: "buffer_check",
+    description: "Show a card with the agent's buffer health: distance to Phoenix auto-conversion (triggered when USDC debt exceeds 50% of discounted collateral value) and overall status (safe, watch, act). Call when the user asks about buffer, margin health, or liquidation risk.",
+    parameters: {
+      type: "object",
+      properties: { agentId: { type: "string" } },
+      required: ["agentId"],
+    },
+  },
+  {
+    name: "grid_outcomes",
+    description: "Show the Grid strategy's outcome distribution (win rate, median, worst 10%, worst) for the user's amount. Returns unknown until the P-12 backtest is available. Call when the user asks about Grid results or risk.",
+    parameters: {
+      type: "object",
+      properties: { rangePreset: { type: "string" }, amountMicro: { type: "string" } },
+      required: ["rangePreset", "amountMicro"],
+    },
+  },
+  {
+    name: "docs_search",
+    description: "Search the docs corpus for Phoenix concepts and return matching documentation sources.",
+    parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
   },
   {
     name: "suggest_agent",
@@ -180,7 +209,7 @@ export function emitBlock(emit: Emit, blockType: string, version: number, data: 
   emit({ type: "block", namespace: "sigma", blockType, version, data });
 }
 
-const PARALLEL_READ_TOOLS = new Set(["product_facts", "market_snapshot", "funding_history", "agent_status"]);
+const PARALLEL_READ_TOOLS = new Set(["product_facts", "market_snapshot", "funding_history", "agent_status", "docs_search"]);
 
 const g = globalThis as typeof globalThis & { __copilotSessions?: Map<string, Session> };
 const sessions = (g.__copilotSessions ??= new Map<string, Session>());
@@ -462,6 +491,35 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
         return JSON.stringify({ ...parsed, sources });
       }
       return output;
+    }
+    case "buffer_check": {
+      const statusOutput = await runTool(session, { ...call, name: "agent_status", arguments: "{}" }, plane, emit);
+      if (!statusOutput) return JSON.stringify({ error: "Agent status is unavailable." });
+      const statusData = JSON.parse(statusOutput) as { status?: unknown };
+      const status = statusData.status as { collateralUsdMicro?: unknown; discountBps?: unknown; usdcDebtMicro?: unknown } | null | undefined;
+      if (
+        typeof status?.collateralUsdMicro !== "string" ||
+        typeof status.discountBps !== "number" ||
+        typeof status.usdcDebtMicro !== "string"
+      ) return JSON.stringify({ error: "Buffer data is unavailable." });
+      const result = bufferCheck(status.collateralUsdMicro, status.discountBps, status.usdcDebtMicro);
+      if (!result.ok) return JSON.stringify({ error: "Buffer data is invalid." });
+      const blockData = buildBufferBlock(result);
+      emitBlock(emit, "buffer", 1, blockData);
+      return JSON.stringify({ shown: true, state: result.status, note: "Buffer card shown to user." });
+    }
+    case "grid_outcomes": {
+      const result = gridOutcomes(str(args.rangePreset) ?? "", str(args.amountMicro) ?? "", undefined);
+      return JSON.stringify({ ...result, note: "P-12 backtest not yet available. Tell the user the distribution is not ready yet." });
+    }
+    case "docs_search": {
+      const q = str(args.query) ?? "";
+      const { results, sources } = docsSearch(q);
+      const output = JSON.stringify({
+        found: results.length,
+        results: results.map((r) => ({ label: r.label, path: r.path })),
+      });
+      return JSON.stringify({ ...JSON.parse(output), sources });
     }
     case "ask_user": {
       const slot = args.slot;

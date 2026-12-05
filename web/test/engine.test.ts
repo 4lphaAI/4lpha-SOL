@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { answerTurn, emitBlock, getSession, toolActivity, userTurn, type PlaneReads } from "@/lib/copilot/engine";
+import { answerTurn, emitBlock, getSession, toolActivity, TOOLS, userTurn, type PlaneReads } from "@/lib/copilot/engine";
 import { amountOptions } from "@/lib/copilot/questions";
 import { fixtureGet, fixtureValidate } from "@/lib/fixturePlane";
 import { mockClient, type LlmClient } from "@/lib/llm";
 import type { CopilotEvent, QuestionEvent, Strategy } from "@/lib/types";
+import { vi } from "vitest";
+import * as docsSearchModule from "@/lib/copilot/docsSearch";
 
 const plane: PlaneReads = {
   strategies: async () => fixtureGet<Strategy[]>("/v1/strategies"),
@@ -23,6 +25,51 @@ function collect() {
 const questions = (ev: CopilotEvent[]) => ev.flatMap((e) => (e.type === "question" ? [e.question] : []));
 
 describe("copilot loop", () => {
+  it("registers and runs buffer_check with fixture agent status", async () => {
+    expect(TOOLS.some((tool) => tool.name === "buffer_check")).toBe(true);
+    expect(toolActivity("buffer_check")).toMatchObject({ action: "analyze", visibility: "primary" });
+    const fixturePlane: PlaneReads = {
+      ...plane,
+      agent: async () => ({
+        collateralUsdMicro: "100000000",
+        discountBps: 2000,
+        usdcDebtMicro: "10000000",
+      }),
+    };
+    const session = await getSession("test-buffer-check");
+    session.walletAddress = "7xKXabcd";
+    const client: LlmClient = { async chat() { return { content: "", toolCalls: [{ id: "buffer-call", name: "buffer_check", arguments: '{"agentId":"agent-1"}' }] }; } };
+    const out = collect();
+    await userTurn(session, "Check the buffer", client, fixturePlane, out.emit);
+    const result = session.messages.find((message) => message.role === "tool");
+    expect(result && result.role === "tool" ? result.content : "").toContain('"shown":true');
+    expect(out.events.some((event) => event.type === "block" && event.blockType === "buffer")).toBe(true);
+  });
+
+  it("registers and runs grid_outcomes with unavailable P-12 data", async () => {
+    expect(TOOLS.some((tool) => tool.name === "grid_outcomes")).toBe(true);
+    expect(toolActivity("grid_outcomes")).toMatchObject({ action: "backtest", visibility: "primary" });
+    const session = await getSession("test-grid-outcomes");
+    const client: LlmClient = { async chat() { return { content: "", toolCalls: [{ id: "grid-call", name: "grid_outcomes", arguments: '{"rangePreset":"standard","amountMicro":"100000000"}' }] }; } };
+    const out = collect();
+    await userTurn(session, "Show Grid outcomes", client, plane, out.emit);
+    const result = session.messages.find((message) => message.role === "tool");
+    expect(result && result.role === "tool" ? result.content : "").toContain('"available":false');
+  });
+
+  it("registers and runs docs_search with matching sources", async () => {
+    expect(TOOLS.some((tool) => tool.name === "docs_search")).toBe(true);
+    expect(toolActivity("docs_search")).toMatchObject({ action: "search", visibility: "primary" });
+    vi.spyOn(docsSearchModule, "docsSearch").mockReturnValue({ results: [{ label: "funding", path: "/docs/funding", score: 1 }], sources: [{ provider: "phoenix-docs", label: "funding", url: "https://4lpha.sol/docs/funding" }] });
+    const session = await getSession("test-docs-search");
+    const client: LlmClient = { async chat() { return { content: "", toolCalls: [{ id: "docs-call", name: "docs_search", arguments: '{"query":"Funding"}' }] }; } };
+    const out = collect();
+    await userTurn(session, "What is funding?", client, plane, out.emit);
+    const result = session.messages.find((message) => message.role === "tool");
+    expect(result && result.role === "tool" ? result.content : "").toContain('"found":');
+    expect(result && result.role === "tool" ? result.content : "").toContain('"provider":"phoenix-docs"');
+  });
+
   it("injects a null wallet context when the session has no trusted wallet", async () => {
     const s = await getSession("test-context-null");
     let prompt: Array<{ role: string; content: string | null }> = [];
