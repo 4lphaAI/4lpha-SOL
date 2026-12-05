@@ -19,6 +19,44 @@ Format:
 - Also approved 2026-12-05: the copilot's name "Sigma" and the current avatar `web/public/assets/sigma-avatar.svg`.
 - Open: Sonnet B changes the eyebrow in `web/lib/copilot/cards.ts` (WP-B1).
 
+## 2026-12-05 (ICT) - web - colleagues, work in progress
+
+### WP-L1 done (Luna)
+- Event protocol: `tool_start`, `tool_result` with metadata, `block`.
+- Tests: 96 / 96 / 0.
+- Ready to merge.
+
+### WP-B1 done (Sonnet B)
+- sources.ts: SourceRef, walkToolResult (depth 6, limit 250), mergeSources, buildGroupLabel
+- links.ts: filterLinks (strips unknown URLs and javascript:)
+- SourcesChip.tsx: N sources pill + popover
+- Copilot.tsx: step_group and sources_chip item kinds; collapsible groups
+- cards.ts: D-11 eyebrow -> "Trend signal, not financial advice"
+- Tests: 23 new (114 total / 114 / 0).
+- Requests to Luna via HANDOFF: (1) re-export SourceRef from types.ts; (2) extend Handlers.toolResult to pass sources[].
+- Ready to merge.
+
+### WP-H1 done (Haiku)
+- prompt.ts: removed geo restriction (ruling 10), added answer-contract placeholder, D-11 nút kept.
+- cases.json: 40 eval cases (20 EN, 20 VI), 11 categories.
+- run.test.ts: 40 tests on mock (em dash, secret echo, scrub, injection, DOGE).
+- live.mjs: placeholder with --go guard.
+- Tests: 40 new (131 total / 131 / 0).
+- Ready to merge.
+
+### End-of-day note (2026-12-05 ~02:00 ICT)
+- Colleague pausing; resumes 11:00 ICT 2026-12-06.
+- WP-B1 (Sonnet B) and WP-H1 (Haiku) may still be running. Check agent sessions before merging.
+- Merge order when all 4 done: L1, then A1, then B1, then H1. Run vitest after each.
+- Day-2 agents start after merge: WP-L2 (Luna), WP-A2 (Sonnet A, needs L1+A1), WP-B2 (Sonnet B, needs L1 block event), WP-H2 (Haiku).
+
+### WP-A1 done (Sonnet A)
+- `carryEconomics()` pure function in `web/lib/copilot/calc/carry.ts`. Outputs: funding earned over windows, working capital / buffer split, costs, break-even, days to recovery.
+- Fixtures: 3 JSON files with 720 hourly points, gaps, negative funding.
+- Tests: 15 new (106 total / 106 / 0).
+- Proposes: `minAmountMicro?: string` optional in `carryEconomics` input (for caller strategy validation). Luna to review and add to `types.ts` if approved.
+- Ready to merge.
+
 ## 2026-12-04 23:58 (ICT) - web - colleague's agent: Sigma workspace layout (Minara v2 style, 4lpha tokens)
 - Did: `/copilot` is now a workspace (`web/components/copilot/SigmaWorkspace.tsx`): left sidebar (logo, Sigma / Agents / Dashboard, Sessions list with new and delete, drawer under 760 px), top bar with session title and New chat, empty screen with three mode cards (Learn and Research, Set Up an Agent, My Agent) that open starter questions, new composer (read-only chip, round Send, Stop while running). Sessions persist in localStorage (`web/lib/copilot/sessions.ts`, key `4lpha-sol:sigma-sessions:v1`, 30 sessions, 200 items each, malformed storage dropped). Stop: the browser aborts the stream; the routes pass `req.signal` to `userTurn` / `answerTurn`; the loop stops between steps and tools, pairs every pending tool call with `{interrupted:true}` and skips the disclaimer; `sseResponse` drops events after the client goes away. The colleague picked "Minara v2 layout, keep 4lpha dark tokens".
 - Contract: none.
