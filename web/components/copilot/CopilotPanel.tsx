@@ -130,7 +130,7 @@ export function CopilotPanel({ open, context, onClose, triggerRef }: Props) {
           <Icon name="close" size={15} />
         </button>
       </div>
-      <div className={styles.body}>
+      <div className={`${styles.body} sw--compact`}>
         <Copilot
           sessionId={sessionId}
           initialQuestion={buildInitialQuestion(context)}

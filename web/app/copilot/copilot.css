@@ -384,3 +384,19 @@
 .cp__msg-edit:disabled, .cp__msg-retry:disabled { cursor: not-allowed; }
 .cp__msg-retry { margin-top: var(--space-2); opacity: 0; transition: opacity 0.1s; }
 .cp__msg__body:hover .cp__msg-retry { opacity: 0.5; }
+
+/* ---- Compact mode for the floating panel popup (sw--compact) ---- */
+.sw--compact .cp { padding: 0 var(--space-6); }
+.sw--compact .cp__sample { padding: 6px 10px; font-size: 12px; gap: var(--space-2); }
+.sw--compact .cp__list { padding: var(--space-5) 0 var(--space-3); }
+.sw--compact .sw-home { padding: var(--space-3) 0; gap: var(--space-3); }
+.sw--compact .sw-home__head { gap: var(--space-3); }
+.sw--compact .sw-home__avatar { width: 36px; height: 36px; }
+.sw--compact .sw-home__dot { width: 9px; height: 9px; }
+.sw--compact .sw-home__title { font-size: var(--text-2xl); letter-spacing: 0; }
+.sw--compact .sw-home__lede { font-size: var(--text-sm); }
+.sw--compact .sw-modes { margin-top: var(--space-2); gap: var(--space-2); }
+.sw--compact .sw-mode { padding: var(--space-4); gap: var(--space-2); }
+.sw--compact .sw-mode__text { display: none; }
+.sw--compact .sw-mode__icon { width: 28px; height: 28px; }
+.sw--compact .sw-prompts { padding: var(--space-4); }
