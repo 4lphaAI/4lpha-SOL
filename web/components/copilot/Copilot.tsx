@@ -16,6 +16,9 @@ import { SourcesChip } from "./SourcesChip";
 import { StrategyCard } from "./StrategyCard";
 import { BlockBoundary, BlockFallback, isKnownBlock, makeBlockRef } from "./BlockBoundary";
 import { MultiQuestionPanel, type PanelAnswerPayload, type PanelQuestion } from "./MultiQuestionPanel";
+import { VerdictCard } from "./VerdictCard";
+import type { VerdictBlockData } from "@/lib/copilot/verdict";
+import { DeployCard, type DeployBlockData } from "./DeployCard";
 
 type StepItem = { label: string; done: boolean; startedAt: number };
 
@@ -99,6 +102,8 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
   const [input, setInput] = useState(initialQuestion);
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<ModeId | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editText, setEditText] = useState("");
   const abortRef = useRef<AbortController | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -327,6 +332,27 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
     });
   };
 
+  const startEdit = (itemId: string, currentText: string) => {
+    setEditingId(itemId);
+    setEditText(currentText);
+  };
+
+  const submitEdit = (itemId: string) => {
+    const t = editText.trim();
+    if (!t || busy) return;
+    const messageIndex = items.findIndex((x) => x.id === itemId);
+    if (messageIndex < 0) return;
+    setEditingId(null);
+    setEditText("");
+    setItems((xs) => xs.slice(0, messageIndex + 1).map((x) => (x.id === itemId && x.kind === "user" ? { ...x, text: t } : x)));
+    void run("/api/copilot/edit", { sessionId, userMessageIndex: messageIndex, text: t });
+  };
+
+  const retry = () => {
+    if (busy) return;
+    void run("/api/copilot/retry", { sessionId });
+  };
+
   const deploy = (card: StrategyCardEvent) => {
     try {
       sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ v: 1, normalized: card.normalized, savedAt: Date.now() }));
@@ -411,38 +437,69 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
               case "user":
                 return (
                   <div key={it.id} className="cp__msg cp__msg--user">
-                    {it.text}
-                    {/* TODO(WP-L2): wire POST /api/copilot/edit (truncate after this message and rerun) */}
-                    <button
-                      type="button"
-                      className="sw-iconbtn cp__msg-edit"
-                      aria-label="Edit message"
-                      title="Edit (coming soon)"
-                      disabled
-                    >
-                      <Icon name="copy" size={12} />
-                    </button>
+                    {editingId === it.id ? (
+                      <form
+                        className="cp__edit-form"
+                        onSubmit={(e) => { e.preventDefault(); submitEdit(it.id); }}
+                      >
+                        <textarea
+                          className="sw-composer__input"
+                          rows={2}
+                          value={editText}
+                          maxLength={2000}
+                          autoFocus
+                          onChange={(e) => setEditText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submitEdit(it.id); }
+                            if (e.key === "Escape") { setEditingId(null); setEditText(""); }
+                          }}
+                          aria-label="Edit message"
+                        />
+                        <div className="cp__edit-actions">
+                          <button type="submit" className="fl-btn fl-btn--primary" disabled={!editText.trim() || busy}>Send</button>
+                          <button type="button" className="fl-btn fl-btn--secondary" onClick={() => { setEditingId(null); setEditText(""); }}>Cancel</button>
+                        </div>
+                      </form>
+                    ) : (
+                      <>
+                        {it.text}
+                        <button
+                          type="button"
+                          className="sw-iconbtn cp__msg-edit"
+                          aria-label="Edit message"
+                          title="Edit message"
+                          disabled={busy}
+                          onClick={() => startEdit(it.id, it.text)}
+                        >
+                          <Icon name="copy" size={12} />
+                        </button>
+                      </>
+                    )}
                   </div>
                 );
-              case "assistant":
+              case "assistant": {
+                const isLast = items.findLastIndex((x) => x.kind === "assistant") === items.indexOf(it);
                 return (
                   <div key={it.id} className="cp__msg cp__msg--bot">
                     <img src="/assets/sigma-avatar.svg" alt="" className="cp__msg__avatar" width={28} height={28} aria-hidden="true" />
                     <div className="cp__msg__body">
                       <RichText text={it.text} />
-                      {/* TODO(WP-L2): wire POST /api/copilot/retry (drop last turn and rerun) */}
-                      <button
-                        type="button"
-                        className="sw-iconbtn cp__msg-retry"
-                        aria-label="Retry"
-                        title="Retry (coming soon)"
-                        disabled
-                      >
-                        <Icon name="refresh" size={12} />
-                      </button>
+                      {isLast && (
+                        <button
+                          type="button"
+                          className="sw-iconbtn cp__msg-retry"
+                          aria-label="Retry"
+                          title="Retry last response"
+                          disabled={busy}
+                          onClick={retry}
+                        >
+                          <Icon name="refresh" size={12} />
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
+              }
               case "status":
                 return (
                   <div key={it.id} className={`cp__status${it.done ? " cp__status--done" : ""}`}>
@@ -522,7 +579,6 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
                   return <BlockFallback key={it.id} blockRef={bref} />;
                 }
                 // Inline per-type rendering; avoids passing callbacks to an external fn (oxlint false positive).
-                // verdict@1: TODO(WP-A2) add VerdictCard case here and register "verdict@1" in KNOWN_BLOCK_KEYS.
                 const bkey = `${it.blockType}@${it.version}`;
                 return (
                   <BlockBoundary key={it.id} blockRef={bref}>
@@ -540,6 +596,8 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
                     )}
                     {bkey === "strategy@1" && <StrategyCard card={it.data as StrategyCardEvent} onDeploy={() => deploy(it.data as StrategyCardEvent)} />}
                     {bkey === "next_steps@1" && <NextSteps card={it.data as NextStepsEvent} disabled={busy} onAction={act} />}
+                    {bkey === "verdict@1" && <VerdictCard data={it.data as VerdictBlockData} />}
+                    {bkey === "deploy@1" && <DeployCard data={it.data as DeployBlockData} />}
                   </BlockBoundary>
                 );
               }

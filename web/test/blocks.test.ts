@@ -37,8 +37,8 @@ describe("isKnownBlock", () => {
   it("returns true for question_panel@1", () => expect(isKnownBlock("question_panel", 1)).toBe(true));
   it("returns false for unknown block type", () => expect(isKnownBlock("unknown_card", 1)).toBe(false));
   it("returns false for a known type at the wrong version", () => expect(isKnownBlock("history", 2)).toBe(false));
-  // verdict@1 is not registered until WP-A2 merges; see handoff/b2.md
-  it("returns false for verdict@1 (pending WP-A2)", () => expect(isKnownBlock("verdict", 1)).toBe(false));
+  it("returns true for verdict@1 (WP-A2 carry-over)", () => expect(isKnownBlock("verdict", 1)).toBe(true));
+  it("returns true for deploy@1 (WP-B3)", () => expect(isKnownBlock("deploy", 1)).toBe(true));
 });
 
 // ---------------------------------------------------------------------------
