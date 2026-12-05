@@ -3,6 +3,7 @@ import { allow, clientIp, jsonError, sseResponse } from "@/lib/copilot/http";
 import { llmClient } from "@/lib/llm";
 import { plane } from "@/lib/plane";
 import { scrub } from "@/lib/scrub";
+import { sanitizeUserInput } from "@/lib/copilot/security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,6 +20,8 @@ export async function POST(req: Request) {
   const raw = typeof body.text === "string" ? body.text.trim() : "";
   if (!raw) return jsonError(400, "Type a message.");
   if (raw.length > MAX_INPUT) return jsonError(400, `Keep messages under ${MAX_INPUT} characters.`);
+  const inputCheck = sanitizeUserInput(raw);
+  if (!inputCheck.safe) return Response.json({ error: "input_rejected", reason: inputCheck.reason }, { status: 400 });
 
   const sessionId = typeof body.sessionId === "string" ? body.sessionId : undefined;
   const session = process.env.NODE_ENV === "production" ? await loadSession(sessionId) : getSession(sessionId);

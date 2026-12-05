@@ -17,6 +17,10 @@ export function usingFixtures(): boolean {
   return base() === null;
 }
 
+export function planeBaseUrl(): string | null {
+  return base();
+}
+
 async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
   const root = base();
   if (!root) {
@@ -49,7 +53,8 @@ export const plane = {
   strategies: async () => (await call<Strategy[]>("GET", "/v1/strategies")).filter((s) => s.enabled),
   markets: () => call<Market[]>("GET", "/v1/markets"),
   funding: (symbol: string, source: string) =>
-    call<unknown>("GET", `/v1/markets/${encodeURIComponent(symbol)}/funding?source=${encodeURIComponent(source)}&interval=1d`),
+    call<unknown>("GET", `/v1/markets/${encodeURIComponent(symbol)}/funding?source=${encodeURIComponent(source)}&interval=1h`),
+  balances: (owner: string) => call<unknown>("GET", `/v1/wallets/${encodeURIComponent(owner)}/balances`),
   candles: (symbol: string) =>
     call<unknown>("GET", `/v1/markets/${encodeURIComponent(symbol)}/candles?interval=4h&limit=120`),
   backtest: (strategyId: string) => call<unknown>("GET", `/v1/strategies/${encodeURIComponent(strategyId)}/backtest`),

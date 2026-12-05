@@ -10,12 +10,14 @@ import carryBacktest from "@/fixtures/strategies-neutral-carry-backtest.json";
 import gridBacktest from "@/fixtures/strategies-grid-backtest.json";
 import agent from "@/fixtures/agents-owner.json";
 import activity from "@/fixtures/agents-owner-activity.json";
+import balances from "@/fixtures/wallets-owner-balances.json";
 import { formatMicro } from "./money";
 import type { DraftRequest, DraftResult, Strategy } from "./types";
 
 const ROUTES: Array<[RegExp, unknown]> = [
   [/^\/v1\/health$/, health],
   [/^\/v1\/markets$/, markets],
+  [/^\/v1\/wallets\/[^/]+\/balances$/, balances],
   [/^\/v1\/markets\/SOL\/funding/, funding],
   [/^\/v1\/markets\/SOL\/candles/, candles],
   [/^\/v1\/strategies$/, strategies],

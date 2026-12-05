@@ -5,6 +5,7 @@ import type { ChatMessage } from "../llm";
 export type SessionRecord = {
   id: string;
   ownerSession?: boolean;
+  walletAddress?: string | null;
   messages: ChatMessage[];
   answers: { strategyId?: string; market?: string; preset?: string; amountMicro?: string };
   lastActive: number;

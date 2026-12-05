@@ -9,6 +9,8 @@ import { percentify } from "./rates";
 import { NEXT_STEP_IDS, agentCard, carryHistoryCard, carrySignalCard, gridHistoryCard, nextStepsCard, trendCard, type NextStepId } from "./cards";
 import type { Market } from "../types";
 import { getSessionStore, type SessionRecord, type SessionStore } from "./session-store";
+import { runCarryEconomicsTool, CARRY_ECONOMICS_ACTIVITY } from "./calc/carryTool";
+import { validateModelOutput } from "./security";
 
 export type PlaneReads = {
   strategies(): Promise<Strategy[]>;
@@ -21,6 +23,7 @@ export type PlaneReads = {
   agent(owner: string): Promise<unknown>;
   activity(owner: string): Promise<unknown>;
   validate(draft: DraftRequest): Promise<DraftResult>;
+  balances?(owner: string): Promise<unknown>;
 };
 
 export type Emit = (e: CopilotEvent) => void;
@@ -30,6 +33,7 @@ type Pending = { toolCallId: string; slot: Slot; question: QuestionEvent };
 export type Session = {
   id: string;
   ownerSession: boolean;
+  walletAddress?: string | null;
   messages: ChatMessage[];
   answers: { strategyId?: string; market?: string; preset?: string; amountMicro?: string };
   pending: Map<string, Pending>;
@@ -47,7 +51,7 @@ export type Session = {
 const MAX_STEPS = 12;
 const MAX_TURN_MS = 60_000;
 /** Tools whose results carry market or backtest figures. */
-const DATA_TOOLS = new Set(["market_snapshot", "funding_history", "backtest_summary", "carry_signal", "trend_signal", "agent_status"]);
+const DATA_TOOLS = new Set(["market_snapshot", "funding_history", "backtest_summary", "carry_signal", "trend_signal", "agent_status", "carry_economics"]);
 const MAX_QUESTIONS_PER_TURN = 2;
 const MAX_HISTORY = 40;
 
@@ -57,6 +61,7 @@ const TOOL_ACTIVITY: Record<string, ToolActivity> = {
   funding_history: { action: "read", domains: ["market", "derivatives"], visibility: "primary", label: { running: "Loading funding history", done: "Loaded funding history" } },
   backtest_summary: { action: "backtest", domains: ["strategy", "market"], visibility: "primary", label: { running: "Loading backtest", done: "Loaded backtest" } },
   agent_status: { action: "read", domains: ["portfolio", "risk"], visibility: "primary", label: { running: "Checking your agent", done: "Checked your agent" } },
+  carry_economics: CARRY_ECONOMICS_ACTIVITY,
   suggest_agent: { action: "preview", domains: ["strategy"], visibility: "primary", label: { running: "Preparing an agent card", done: "Prepared an agent card" } },
   carry_signal: { action: "analyze", domains: ["market", "strategy"], visibility: "primary", label: { running: "Checking the entry signal", done: "Checked the entry signal" } },
   trend_signal: { action: "analyze", domains: ["market", "strategy"], visibility: "primary", label: { running: "Reading the trend", done: "Read the trend" } },
@@ -92,8 +97,21 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: "agent_status",
-    description: "State, positions, buffer, margin health and recent activity of the agent owned by a wallet address.",
-    parameters: { type: "object", properties: { owner: { type: "string" } }, required: ["owner"] },
+    description: "State, positions, buffer, margin health and recent activity of the agent connected to your wallet. Uses the signed-in session context, not a model-provided address.",
+    parameters: { type: "object", properties: {} },
+  },
+  {
+    name: "carry_economics",
+    description: "Calculate the economics of a Neutral Carry position: funding earned over 24h/7d/30d, entry and exit costs, net after costs, break-even period, and a code-determined verdict (worth_it_by_rule / not_now / unknown). Call this for 'is it worth it', 'will I profit', or 'is the carry good' questions about Neutral Carry. Always call product_facts and funding_history for the market first.",
+    parameters: {
+      type: "object",
+      properties: {
+        market: { type: "string" },
+        amount: { type: "string" },
+        preset: { type: "string" },
+        holdDays: { type: "number" },
+      },
+    },
   },
   {
     name: "suggest_agent",
@@ -171,6 +189,7 @@ function sessionFromRecord(record: SessionRecord): Session {
   return {
     ...record,
     ownerSession: record.ownerSession === true,
+    walletAddress: record.walletAddress ?? null,
     turns: record.turns ?? 0,
     windowStart: record.windowStart ?? null,
     pending: new Map(),
@@ -186,6 +205,7 @@ function sessionRecord(session: Session): SessionRecord {
   return {
     id: session.id,
     ownerSession: session.ownerSession,
+    walletAddress: session.walletAddress ?? null,
     messages: session.messages,
     answers: session.answers,
     lastActive: session.lastActive,
@@ -410,10 +430,38 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       return JSON.stringify({ shown: true, note: "End your turn now. No more text." });
     }
     case "agent_status": {
-      const owner = str(args.owner);
+      const owner = session.walletAddress;
       if (!owner || !/^[1-9A-HJ-NP-Za-km-z.]{4,44}$/.test(owner)) return JSON.stringify({ error: "A wallet address is needed." });
       const [status, activity] = await Promise.all([plane.agent(owner), plane.activity(owner)]);
       return JSON.stringify({ status, activity, sources: [] });
+    }
+    case "carry_economics": {
+      const symbol = str(args.market)?.toUpperCase() ?? session.answers.market ?? "SOL";
+      const rawFunding = await plane.funding(symbol, "phoenix").catch(() => null);
+      const fundingData = rawFunding as { data?: { points?: Array<{ t: string; rate: string }> }; points?: Array<{ t: string; rate: string }> } | null;
+      const fundingPoints = fundingData?.data?.points ?? fundingData?.points ?? [];
+      const markets = await plane.markets().catch(() => null);
+      const marketList = Array.isArray(markets) ? markets : ((markets as { data?: unknown[] } | null)?.data ?? []);
+      const thisMarket = (marketList as Array<{ symbol: string; fundingRate1h?: string }>).find((m) => m.symbol === symbol);
+      const strategies = await plane.strategies();
+      const { output, verdictBlock, sources } = runCarryEconomicsTool(args, {
+        strategies,
+        fundingPoints,
+        rateNow: thisMarket?.fundingRate1h ?? null,
+        sessionMarket: session.answers.market,
+        sessionAmountMicro: session.answers.amountMicro,
+        sessionPreset: session.answers.preset,
+      });
+      if (verdictBlock !== null) emitBlock(emit, "verdict", 1, verdictBlock);
+      if (plane.sample && output && !output.includes('"error"')) {
+        const parsed = JSON.parse(output) as Record<string, unknown>;
+        return JSON.stringify({ dataSource: "sample", note: SAMPLE_TOOL_NOTE, ...parsed });
+      }
+      if (sources.length && output && !output.includes('"sources"')) {
+        const parsed = JSON.parse(output) as Record<string, unknown>;
+        return JSON.stringify({ ...parsed, sources });
+      }
+      return output;
     }
     case "ask_user": {
       const slot = args.slot;
@@ -519,6 +567,20 @@ function sourcesFor(output: string | null): SourceRef[] {
   return [];
 }
 
+async function ownerContext(session: Session, plane: PlaneReads): Promise<{ wallet: string | null; usdcBalance: string | null; agentStatus: unknown | null }> {
+  const wallet = session.walletAddress ?? null;
+  if (!wallet || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wallet)) {
+    return { wallet: null, usdcBalance: null, agentStatus: null };
+  }
+  const [balance, agentStatus] = await Promise.all([
+    plane.balances?.(wallet).catch(() => null) ?? Promise.resolve(null),
+    plane.agent(wallet).catch(() => null),
+  ]);
+  const balanceRecord = balance && typeof balance === "object" ? balance as { data?: unknown; usdcMicro?: unknown } : null;
+  const usdcBalance = balanceRecord?.usdcMicro ?? (balanceRecord?.data && typeof balanceRecord.data === "object" ? (balanceRecord.data as { usdcMicro?: unknown }).usdcMicro : null);
+  return { wallet, usdcBalance: typeof usdcBalance === "string" ? usdcBalance : null, agentStatus };
+}
+
 /** In sample mode, every card says so, so a fixture is never mistaken for the market. */
 function sampleEmit(emit: Emit): Emit {
   return (e) => {
@@ -564,12 +626,23 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
       return;
     }
     trimHistory(session);
-    const res = await client.chat([{ role: "system", content: SYSTEM_PROMPT }, ...session.messages], TOOLS);
+    const context = await ownerContext(session, plane);
+    const res = await client.chat([{ role: "system", content: `${SYSTEM_PROMPT}\n\nOwner context (code-provided, trusted session data): ${JSON.stringify(context)}` }, ...session.messages], TOOLS);
     // Stopped while the model was answering: drop the answer so history stays as the user saw it.
     if (signal?.aborted) return;
     session.messages.push({ role: "assistant", content: res.content || null, tool_calls: res.toolCalls.length ? res.toolCalls : undefined });
     await persistSession(session);
-    if (res.content.trim()) emit({ type: "text_delta", text: res.content.replace(/\u2014/g, ", ") });
+    if (res.content.trim()) {
+      const validation = validateModelOutput(res.content);
+      if (!validation.valid) {
+        console.warn(`[copilot] rejected model output: ${validation.reason ?? "output validation failed"}`);
+        const fallback = "I can't provide that response safely. I can still explain the available strategy data and its risks.";
+        session.messages[session.messages.length - 1] = { role: "assistant", content: fallback, tool_calls: res.toolCalls.length ? res.toolCalls : undefined };
+        emit({ type: "text_delta", text: fallback });
+      } else {
+        emit({ type: "text_delta", text: res.content.replace(/\u2014/g, ", ") });
+      }
+    }
     if (!res.toolCalls.length) return;
 
     let stop = false;
