@@ -22,7 +22,7 @@ export function MarketplaceHeader() {
       >
         <a
           className={"fl-navlink"}
-          href={"/chat"}
+          href={"/copilot"}
           style={{
             display: "flex",
             alignItems: "center",

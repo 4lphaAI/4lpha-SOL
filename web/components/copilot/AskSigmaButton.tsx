@@ -23,17 +23,11 @@ export function AskSigmaButton({ context, className, label = "Ask Sigma", style 
         className={className ?? "fl-btn fl-btn--secondary"}
         style={style}
         onClick={() => setOpen((v) => !v)}
-        aria-label={open ? "Close Sigma panel" : label}
+        aria-label={label}
         data-testid="ask-sigma-btn"
       >
-        {open ? (
-          <Icon name="close" size={14} />
-        ) : (
-          <>
-            <Icon name="spark" size={14} />
-            {label}
-          </>
-        )}
+        <Icon name="spark" size={14} />
+        {label}
       </button>
       <CopilotPanel
         open={open}
