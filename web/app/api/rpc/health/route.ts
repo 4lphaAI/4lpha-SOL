@@ -2,11 +2,12 @@
 // apart from the plane's). Answers only booleans: the URL and its key never leave the server.
 import { NextResponse } from "next/server";
 import { cached } from "../../../../lib/market/cache";
+import { webEnv } from "../../../../lib/serverEnv";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const url = process.env.WEB_SOLANA_RPC_URL;
+  const url = webEnv("WEB_SOLANA_RPC_URL");
   if (!url) return NextResponse.json({ data: { configured: false, ok: false } });
   try {
     const ok = await cached("rpc:health", 20000, 0, async () => {
