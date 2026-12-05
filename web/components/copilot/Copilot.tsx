@@ -19,6 +19,7 @@ import { MultiQuestionPanel, type PanelAnswerPayload, type PanelQuestion } from 
 import { VerdictCard } from "./VerdictCard";
 import type { VerdictBlockData } from "@/lib/copilot/verdict";
 import { DeployCard, type DeployBlockData } from "./DeployCard";
+import { ACCESS_KEY, DEFAULT_ACCESS, MAX_AUTO_STEPS, parseAccessMode, pickAutoStep, type AccessMode, type AutoSource, type AutoStep } from "@/lib/copilot/access";
 
 type StepItem = { label: string; done: boolean; startedAt: number };
 
@@ -83,6 +84,16 @@ export function restoreItems(items: Item[]): Item[] {
   });
 }
 
+/** Saved access mode for this browser session; manual on the server, when unset or when storage is blocked. */
+function readAccess(): AccessMode {
+  if (typeof window === "undefined") return DEFAULT_ACCESS;
+  try {
+    return parseAccessMode(sessionStorage.getItem(ACCESS_KEY));
+  } catch {
+    return DEFAULT_ACCESS;
+  }
+}
+
 /** Format milliseconds as "X.X s". */
 function fmtDuration(ms: number): string {
   return `${(ms / 1000).toFixed(1)} s`;
@@ -108,6 +119,11 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const onItemsRef = useRef(onItems);
+  // Access mode: manual by default; full access takes code-built setup steps without a click.
+  const [access, setAccess] = useState<AccessMode>(() => readAccess());
+  const [confirmFull, setConfirmFull] = useState(false);
+  const autoStepsRef = useRef(0);
+  const autoHandledRef = useRef<Set<string>>(new Set());
 
   // Tracking active step group and sources for the current turn.
   const activeGroupIdRef = useRef<string | null>(null);
@@ -123,6 +139,17 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
     onItemsRef.current?.(items);
   }, [items]);
+
+  const changeAccess = (next: AccessMode) => {
+    setAccess(next);
+    setConfirmFull(false);
+    autoStepsRef.current = 0;
+    try {
+      sessionStorage.setItem(ACCESS_KEY, next);
+    } catch {
+      // Storage blocked: the mode lasts until the page closes.
+    }
+  };
 
   // Leaving the session (switch, new chat, unmount) stops a running turn.
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -274,6 +301,8 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
     const ac = abortRef.current;
     if (!ac) return;
     ac.abort();
+    // Stop also ends the automatic chain until the user sends again.
+    autoStepsRef.current = MAX_AUTO_STEPS;
     flushTurn(true);
     setItems((xs) => [
       ...xs.map((x) => (x.kind === "status" && !x.done ? { ...x, done: true } : x)),
@@ -362,19 +391,56 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
     router.push(`/deploy/${encodeURIComponent(card.normalized.strategyId)}`);
   };
 
+  // A message the user types starts a fresh budget of automatic steps.
+  const sendFromUser = (text: string) => {
+    autoStepsRef.current = 0;
+    send(text);
+  };
+
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    send(input);
+    sendFromUser(input);
   };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      send(input);
+      sendFromUser(input);
     }
   };
 
+  const runAutoStep = (step: AutoStep) => {
+    const label =
+      step.kind === "send" ? `Full access: continued with "${step.text}"` : step.kind === "open_deploy" ? "Full access: opening your validated plan to sign" : "Full access: opening the next page";
+    setItems((xs) => [...xs, { id: nextId(), kind: "status", label, done: true }]);
+    if (step.kind === "send") send(step.text, step.select);
+    else if (step.kind === "navigate") router.push(step.href);
+    else deploy(step.card);
+  };
+  // Full access: after a turn ends, take the first code-built setup step among the new items.
+  useEffect(() => {
+    if (busy || access !== "full-access") return;
+    const lastUser = items.findLastIndex((x) => x.kind === "user");
+    for (const it of items.slice(lastUser + 1)) {
+      if (autoHandledRef.current.has(it.id)) continue;
+      autoHandledRef.current.add(it.id);
+      const source: AutoSource | null =
+        it.kind === "agent" || it.kind === "next" || it.kind === "card"
+          ? it
+          : it.kind === "block"
+            ? { kind: "block", blockType: it.blockType, version: it.version, data: it.data }
+            : null;
+      if (!source) continue;
+      const step = pickAutoStep(source, access, autoStepsRef.current);
+      if (!step) continue;
+      autoStepsRef.current += 1;
+      runAutoStep(step);
+      return;
+    }
+  });
+
+
+
   const empty = items.length === 0;
-  const openMode = MODES.find((m) => m.id === mode);
 
   return (
     <section className="cp" aria-label="Sigma copilot">
@@ -397,39 +463,43 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
             <p className="sw-home__lede">Ask Sigma about the agents, the numbers behind them and your own account. You review and sign every step.</p>
 
             <div className="sw-modes">
-              {MODES.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  className={`sw-mode sw-mode--${m.id}${mode === m.id ? " sw-mode--on" : ""}`}
-                  aria-expanded={mode === m.id}
-                  onClick={() => setMode(mode === m.id ? null : m.id)}
-                >
-                  <span className="sw-mode__icon">
-                    <Icon name={m.icon} size={20} />
-                  </span>
-                  <span className="sw-mode__title">{m.title}</span>
-                  <span className="sw-mode__text">{m.text}</span>
-                </button>
-              ))}
+              {MODES.map((m) =>
+                mode === m.id ? (
+                  <div
+                    key={m.id}
+                    className={`sw-prompts sw-mode--${m.id}`}
+                    role="region"
+                    aria-label={`${m.title} questions`}
+                  >
+                    <div className="sw-prompts__head">
+                      <span>Tap a question to start</span>
+                      <button type="button" className="sw-iconbtn" aria-label="Close" onClick={() => setMode(null)}>
+                        <Icon name="close" size={14} />
+                      </button>
+                    </div>
+                    {m.prompts.map((p) => (
+                      <button key={p} type="button" className="sw-prompt" onClick={() => sendFromUser(p)}>
+                        {p}
+                        <Icon name="arrow-right" size={14} />
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className={`sw-mode sw-mode--${m.id}`}
+                    onClick={() => setMode(m.id)}
+                  >
+                    <span className="sw-mode__icon">
+                      <Icon name={m.icon} size={20} />
+                    </span>
+                    <span className="sw-mode__title">{m.title}</span>
+                    <span className="sw-mode__text">{m.text}</span>
+                  </button>
+                )
+              )}
             </div>
-
-            {openMode && (
-              <div className="sw-prompts" role="region" aria-label={`${openMode.title} questions`}>
-                <div className="sw-prompts__head">
-                  <span>Tap a question to start</span>
-                  <button type="button" className="sw-iconbtn" aria-label="Close" onClick={() => setMode(null)}>
-                    <Icon name="close" size={14} />
-                  </button>
-                </div>
-                {openMode.prompts.map((p) => (
-                  <button key={p} type="button" className="sw-prompt" onClick={() => send(p)}>
-                    {p}
-                    <Icon name="arrow-right" size={14} />
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
         ) : (
           items.map((it) => {
@@ -634,6 +704,23 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
         )}
       </div>
 
+      {confirmFull && (
+        <div className="sw-access-confirm" role="alertdialog" aria-label="Turn on full access">
+          <p>
+            Full access: Sigma takes the next setup step for you without asking (picks the suggested agent, continues your choices, opens the
+            validated plan). It never answers a question for you, never opens outside links and never signs. Your wallet still signs every
+            transaction; after that the agent places its orders by itself.
+          </p>
+          <div className="sw-access-confirm__actions">
+            <button type="button" className="fl-btn fl-btn--primary fl-btn--sm" onClick={() => changeAccess("full-access")}>
+              Turn on
+            </button>
+            <button type="button" className="fl-btn fl-btn--secondary fl-btn--sm" onClick={() => setConfirmFull(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
       <form className="sw-composer" onSubmit={onSubmit}>
         <textarea
           ref={inputRef}
@@ -647,10 +734,30 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
           aria-label="Message"
         />
         <div className="sw-composer__bar">
-          <span className="sw-composer__chip" title="Sigma reads data and prepares plans. Only your wallet signs.">
-            <Icon name="key" size={13} />
-            Read only, you sign
-          </span>
+          <div className="fl-seg sw-access" role="radiogroup" aria-label="Access mode">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={access === "manual"}
+              className={`fl-seg__opt${access === "manual" ? " fl-seg__opt--active" : ""}`}
+              title="Sigma asks you before every step. Only your wallet signs."
+              onClick={() => changeAccess("manual")}
+            >
+              <Icon name="key" size={13} />
+              Manual
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={access === "full-access"}
+              className={`fl-seg__opt${access === "full-access" ? " fl-seg__opt--active sw-access__full" : ""}`}
+              title="Sigma takes the next setup step without asking. Your wallet still signs every transaction."
+              onClick={() => (access === "full-access" ? undefined : setConfirmFull(true))}
+            >
+              <Icon name="activate" size={13} />
+              Full access
+            </button>
+          </div>
           <span className="sw-composer__spacer" />
           {busy ? (
             <button type="button" className="sw-send sw-send--stop" onClick={stop} aria-label="Stop generating">

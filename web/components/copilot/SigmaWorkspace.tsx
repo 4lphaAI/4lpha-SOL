@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
@@ -64,19 +63,6 @@ export function SigmaWorkspace({ initialQuestion = "", sample = false }: { initi
     <div className={`sw${navOpen ? " sw--nav" : ""}`}>
       <aside className="sw-side" aria-label="Sigma navigation">
         <div className="sw-side__top">
-          <div className="sw-side__logogroup">
-            <Link href="/" className="sw-side__logo" aria-label="4lpha home">
-              <Image src="/4lpha-logo-official.png" alt="4lpha" width={104} height={104} priority />
-            </Link>
-            <Link
-              href="/copilot"
-              className={`sw-side__chat${pathname === "/copilot" ? " sw-side__chat--on" : ""}`}
-              aria-label="Chat with Sigma"
-            >
-              <Icon name="spark" size={16} />
-              <span className="sw-side__chat-label">Chat</span>
-            </Link>
-          </div>
           <button type="button" className="sw-iconbtn sw-side__close" aria-label="Close menu" onClick={() => setNavOpen(false)}>
             <Icon name="close" size={15} />
           </button>
