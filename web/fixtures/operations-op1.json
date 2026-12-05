@@ -1,0 +1,13 @@
+{
+  "data": {
+    "id": "op1",
+    "type": "deploy",
+    "status": "confirming",
+    "strategyId": "neutral-carry",
+    "market": "SOL",
+    "createdAt": "2026-12-05T10:00:00Z",
+    "updatedAt": "2026-12-05T10:00:05Z",
+    "txSignature": null,
+    "note": "sample"
+  }
+}

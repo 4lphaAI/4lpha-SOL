@@ -7,10 +7,7 @@ export function makeBlockRef(namespace: string, blockType: string, version: numb
   return `${namespace}.${blockType}@${version}`;
 }
 
-/**
- * Keys this app knows how to render. Format: `"blockType@version"`.
- * After WP-A2 merges, add "verdict@1" and wire VerdictCard in Copilot.tsx.
- */
+/** Keys this app knows how to render. Format: `"blockType@version"`. */
 export const KNOWN_BLOCK_KEYS = new Set<string>([
   "history@1",
   "signal@1",
@@ -18,6 +15,8 @@ export const KNOWN_BLOCK_KEYS = new Set<string>([
   "strategy@1",
   "next_steps@1",
   "question_panel@1",
+  "verdict@1",
+  "deploy@1",
 ]);
 
 /** True when this app knows how to render the block. */

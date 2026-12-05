@@ -1,6 +1,7 @@
 import { DashboardHeader } from "../../components/DashboardHeader";
 import { PriceTicker } from "../../components/PriceTicker";
 import { ScreenButton } from "../../components/ScreenButton";
+import { AskSigmaButton } from "../../components/copilot/AskSigmaButton";
 export const metadata = { title: "4lpha SOL: Dashboard: my agent" };
 export default function Page() {
   return (
@@ -860,36 +861,20 @@ export default function Page() {
             </aside>
           </div>
         </main>
-        <a
-          className={"fl-btn fl-btn--secondary fl-btn--lg"}
-          href={"/copilot"}
+        <AskSigmaButton
+          context={{ page: "dashboard" }}
+          className="fl-btn fl-btn--secondary fl-btn--lg"
+          label="Ask Sigma"
           style={{
             position: "fixed",
             right: "24px",
             bottom: "56px",
-            zIndex: "50",
+            zIndex: 50,
             gap: "8px",
             borderRadius: "999px",
             boxShadow: "var(--shadow-pop)",
-            textDecoration: "none",
           }}
-        >
-          <svg
-            aria-hidden={"true"}
-            height={"16"}
-            style={{ color: "var(--brand)" }}
-            viewBox={"0 0 24 24"}
-            width={"16"}
-          >
-            <path
-              d={
-                "M12 3c.4 3.2 1.4 5.6 3 7.2 1.6 1.6 4 2.6 7.2 3-3.2.4-5.6 1.4-7.2 3-1.6 1.6-2.6 4-3 7.2-.4-3.2-1.4-5.6-3-7.2-1.6-1.6-4-2.6-7.2-3 3.2-.4 5.6-1.4 7.2-3 1.6-1.6 2.6-4 3-7.2z"
-              }
-              fill={"currentColor"}
-            />
-          </svg>
-          {"\nAsk Copilot"}
-        </a>
+        />
         <PriceTicker />
       </div>
     </>

@@ -4,6 +4,7 @@ import { MarketplaceHeader } from "../components/MarketplaceHeader";
 import { PriceTicker } from "../components/PriceTicker";
 import { ScreenButton } from "../components/ScreenButton";
 import { SolFuturesDcaCard } from "../components/SolFuturesDcaCard";
+import { AskSigmaButton } from "../components/copilot/AskSigmaButton";
 export const metadata = { title: "4lpha SOL: Marketplace" };
 export default function Page() {
   return (
@@ -2214,6 +2215,20 @@ export default function Page() {
             </div>
           </main>
         </div>
+        <AskSigmaButton
+          context={{ page: "home" }}
+          className="fl-btn fl-btn--secondary fl-btn--lg"
+          label="Ask Sigma"
+          style={{
+            position: "fixed",
+            right: "24px",
+            bottom: "56px",
+            zIndex: "50",
+            gap: "8px",
+            borderRadius: "999px",
+            boxShadow: "var(--shadow-pop)",
+          }}
+        />
         <PriceTicker />
       </div>
     </>

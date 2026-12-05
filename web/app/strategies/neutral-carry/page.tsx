@@ -1,4 +1,5 @@
 import { PriceTicker } from "../../../components/PriceTicker";
+import { AskSigmaButton } from "../../../components/copilot/AskSigmaButton";
 export const metadata = {
   title: "4lpha SOL: Neutral Carry (Arbitrage) detail",
 };
@@ -1394,6 +1395,20 @@ export default function Page() {
             </aside>
           </div>
         </main>
+        <AskSigmaButton
+          context={{ page: "strategy", strategyId: "neutral-carry", market: "SOL" }}
+          className="fl-btn fl-btn--secondary fl-btn--lg"
+          label="Ask Sigma"
+          style={{
+            position: "fixed",
+            right: "24px",
+            bottom: "56px",
+            zIndex: 50,
+            gap: "8px",
+            borderRadius: "999px",
+            boxShadow: "var(--shadow-pop)",
+          }}
+        />
         <PriceTicker />
       </div>
     </>
