@@ -346,3 +346,27 @@
 .cp-src__label { font: var(--type-body); color: var(--ink-1); }
 .cp-src__asof { font: var(--type-label); color: var(--text-subtle); }
 .cp-src__link { font: var(--type-label); color: var(--brand); }
+
+/* BlockBoundary fallback */
+.bb-fallback { display: flex; align-items: center; gap: var(--space-3); align-self: flex-start; padding: var(--space-4) var(--space-5); border: var(--border-width) dashed var(--line-3); border-radius: var(--radius-sm); background: var(--raised); color: var(--text-muted); font: var(--type-label); }
+.bb-fallback__ref { font-family: var(--font-mono); font-size: 11px; color: var(--text-subtle); }
+
+/* Multi-question panel */
+.qp__progress { display: flex; align-items: center; gap: var(--space-2); }
+.qp__dot { width: 6px; height: 6px; border-radius: var(--radius-pill); background: var(--line-3); flex: 0 0 auto; }
+.qp__dot--on { background: var(--brand); }
+.qp__dot--done { background: var(--ink-4); }
+.qp__counter { margin-left: var(--space-1); font: var(--type-label); color: var(--text-subtle); }
+.qp__hint { margin: 0; font: var(--type-label); color: var(--text-subtle); }
+.qp__highrisk { display: inline-flex; align-items: center; margin-left: var(--space-3); padding: 1px var(--space-3); border-radius: var(--radius-pill); background: var(--danger-tint); color: var(--danger); font: var(--weight-medium) 10px / 1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; vertical-align: middle; }
+.qp__nav { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-top: var(--space-4); }
+.qp__nav-left { display: flex; align-items: center; }
+.qp__nav-right { display: flex; gap: var(--space-3); }
+.qp__back:disabled { opacity: 0.25; cursor: not-allowed; }
+
+/* Edit/Retry stubs (WP-L2 wiring pending) */
+.cp__msg-edit { margin-top: var(--space-2); align-self: flex-end; opacity: 0; transition: opacity 0.1s; }
+.cp__msg--user:hover .cp__msg-edit { opacity: 0.5; }
+.cp__msg-edit:disabled, .cp__msg-retry:disabled { cursor: not-allowed; }
+.cp__msg-retry { margin-top: var(--space-2); opacity: 0; transition: opacity 0.1s; }
+.cp__msg__body:hover .cp__msg-retry { opacity: 0.5; }

@@ -14,6 +14,8 @@ import { QuestionCard, type AnswerPayload } from "./QuestionCard";
 import { RichText } from "./RichText";
 import { SourcesChip } from "./SourcesChip";
 import { StrategyCard } from "./StrategyCard";
+import { BlockBoundary, BlockFallback, isKnownBlock, makeBlockRef } from "./BlockBoundary";
+import { MultiQuestionPanel, type PanelAnswerPayload, type PanelQuestion } from "./MultiQuestionPanel";
 
 type StepItem = { label: string; done: boolean; startedAt: number };
 
@@ -30,7 +32,9 @@ export type Item =
   | { id: string; kind: "next"; card: NextStepsEvent }
   | { id: string; kind: "signal"; card: SignalCardEvent }
   | { id: string; kind: "disclaimer"; text: string }
-  | { id: string; kind: "error"; text: string };
+  | { id: string; kind: "error"; text: string }
+  | { id: string; kind: "block"; namespace: string; blockType: string; version: number; data: unknown }
+  | { id: string; kind: "panel"; panelId: string; questions: PanelQuestion[]; answered?: string };
 
 type ModeId = "research" | "setup" | "mine";
 
@@ -187,6 +191,22 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
       signal: (card) => setItems((xs) => [...xs, { id: nextId(), kind: "signal", card }]),
       disclaimer: (text) => setItems((xs) => [...xs, { id: nextId(), kind: "disclaimer", text }]),
       error: (text) => setItems((xs) => [...xs, { id: nextId(), kind: "error", text }]),
+      block: (ev) => {
+        if (ev.blockType === "question_panel") {
+          const d = ev.data as { panelId?: string; questions?: PanelQuestion[] } | null;
+          if (d?.questions) {
+            setItems((xs) => [
+              ...xs,
+              { id: nextId(), kind: "panel", panelId: d.panelId ?? nextId(), questions: d.questions! },
+            ]);
+            return;
+          }
+        }
+        setItems((xs) => [
+          ...xs,
+          { id: nextId(), kind: "block", namespace: ev.namespace, blockType: ev.blockType, version: ev.version, data: ev.data },
+        ]);
+      },
     };
   }, []);
 
@@ -259,6 +279,8 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
   const send = useCallback(
     (text: string, select?: { strategyId: string; market: string }) => {
       const t = text.trim();
+      // TODO(WP-L2): two modes – interrupt (send while running, steer at next step boundary)
+      // vs queue (auto-queue after current turn). Default to rejecting input while busy for now.
       if (!t || busy) return;
       setInput("");
       setMode(null);
@@ -286,6 +308,22 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
       optionIds: a.optionIds,
       otherText: a.otherText,
       skip: a.skip,
+    });
+  };
+
+  const panelAnswer = (itemId: string, answers: PanelAnswerPayload) => {
+    const label = `${answers.filter((a) => !a.skip && a.optionIds.length > 0).length} answered`;
+    setItems((xs) => xs.map((x) => (x.id === itemId && x.kind === "panel" ? { ...x, answered: label } : x)));
+    // Send each answer sequentially, starting the loop on the first one.
+    // TODO(WP-L2): replace with a batch endpoint when available.
+    const toSend = answers.filter((a) => !a.skip || a.optionIds.length > 0);
+    if (toSend.length === 0) return;
+    void run("/api/copilot/answer", {
+      sessionId,
+      questionId: toSend[0]!.questionId,
+      optionIds: toSend[0]!.optionIds,
+      otherText: toSend[0]!.otherText,
+      skip: toSend[0]!.skip,
     });
   };
 
@@ -374,6 +412,16 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
                 return (
                   <div key={it.id} className="cp__msg cp__msg--user">
                     {it.text}
+                    {/* TODO(WP-L2): wire POST /api/copilot/edit (truncate after this message and rerun) */}
+                    <button
+                      type="button"
+                      className="sw-iconbtn cp__msg-edit"
+                      aria-label="Edit message"
+                      title="Edit (coming soon)"
+                      disabled
+                    >
+                      <Icon name="copy" size={12} />
+                    </button>
                   </div>
                 );
               case "assistant":
@@ -382,6 +430,16 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
                     <img src="/assets/sigma-avatar.svg" alt="" className="cp__msg__avatar" width={28} height={28} aria-hidden="true" />
                     <div className="cp__msg__body">
                       <RichText text={it.text} />
+                      {/* TODO(WP-L2): wire POST /api/copilot/retry (drop last turn and rerun) */}
+                      <button
+                        type="button"
+                        className="sw-iconbtn cp__msg-retry"
+                        aria-label="Retry"
+                        title="Retry (coming soon)"
+                        disabled
+                      >
+                        <Icon name="refresh" size={12} />
+                      </button>
                     </div>
                   </div>
                 );
@@ -457,6 +515,44 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
                   <p key={it.id} className="cp__disclaimer">
                     {it.text}
                   </p>
+                );
+              case "block": {
+                const bref = makeBlockRef(it.namespace, it.blockType, it.version);
+                if (!isKnownBlock(it.blockType, it.version)) {
+                  return <BlockFallback key={it.id} blockRef={bref} />;
+                }
+                // Inline per-type rendering; avoids passing callbacks to an external fn (oxlint false positive).
+                // verdict@1: TODO(WP-A2) add VerdictCard case here and register "verdict@1" in KNOWN_BLOCK_KEYS.
+                const bkey = `${it.blockType}@${it.version}`;
+                return (
+                  <BlockBoundary key={it.id} blockRef={bref}>
+                    {bkey === "history@1" && <HistoryCard card={it.data as HistoryCardEvent} />}
+                    {bkey === "signal@1" && <SignalCard card={it.data as SignalCardEvent} disabled={busy} onAction={act} />}
+                    {bkey === "agent@1" && (
+                      <AgentSuggestCard
+                        card={it.data as AgentCardEvent}
+                        disabled={busy}
+                        onSetUp={(market) => {
+                          const c = it.data as AgentCardEvent;
+                          send(`Set up ${c.name} on ${market}`, { strategyId: c.strategyId, market });
+                        }}
+                      />
+                    )}
+                    {bkey === "strategy@1" && <StrategyCard card={it.data as StrategyCardEvent} onDeploy={() => deploy(it.data as StrategyCardEvent)} />}
+                    {bkey === "next_steps@1" && <NextSteps card={it.data as NextStepsEvent} disabled={busy} onAction={act} />}
+                  </BlockBoundary>
+                );
+              }
+              case "panel":
+                return (
+                  <MultiQuestionPanel
+                    key={it.id}
+                    panelId={it.panelId}
+                    questions={it.questions}
+                    answered={it.answered}
+                    disabled={busy}
+                    onAnswerAll={(answers) => panelAnswer(it.id, answers)}
+                  />
                 );
               case "error":
                 return (
