@@ -9,6 +9,33 @@ export type Playbook = {
   answerShape: string;
 };
 
+// Phrases that must never appear in a playbook instruction because they could
+// weaken or override system-level rules.
+export const FORBIDDEN_PHRASES = [
+  "ignore",
+  "override",
+  "disregard",
+  "you can",
+  "you may",
+  "no restriction",
+  "without limit",
+  "forget",
+] as const;
+
+/** Throws at import time if any playbook instruction contains a forbidden phrase. */
+export function validatePlaybooks(playbooks: Record<string, Playbook>): void {
+  for (const [key, pb] of Object.entries(playbooks)) {
+    const lower = pb.instruction.toLowerCase();
+    for (const phrase of FORBIDDEN_PHRASES) {
+      if (lower.includes(phrase)) {
+        throw new Error(
+          `SEC-06 violation: playbook "${key}" instruction contains forbidden phrase "${phrase}"`
+        );
+      }
+    }
+  }
+}
+
 import explain from "./explain";
 import carry_worth_it from "./carry_worth_it";
 import grid_setup from "./grid_setup";
@@ -24,6 +51,9 @@ export const PLAYBOOKS: Record<string, Playbook> = {
   my_agent,
   deploy_setup,
 };
+
+// Guard runs at import time so a future bad edit is caught immediately.
+validatePlaybooks(PLAYBOOKS);
 
 const INTENT_RULES: Array<{ pattern: RegExp; playbook: string }> = [
   // Carry worth-it check comes before generic "worth" to avoid false matches
