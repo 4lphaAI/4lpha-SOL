@@ -1,10 +1,15 @@
 // Browser side of the copilot transport: POST, then read server-sent events from the response body.
-import type { AgentCardEvent, HistoryCardEvent, NextStepsEvent, QuestionEvent, SignalCardEvent, StrategyCardEvent } from "../types";
+import type { AgentCardEvent, HistoryCardEvent, NextStepsEvent, QuestionEvent, SignalCardEvent, SourceRef, StrategyCardEvent, ToolActivity } from "../types";
+
+const pendingToolLabels = new WeakMap<Handlers, Map<string, string>>();
 
 export type Handlers = {
   text: (t: string) => void;
   toolStart: (label: string) => void;
   toolResult: (label: string) => void;
+  toolStartEvent?: (event: { toolId: string; tool: string; activity: ToolActivity; startedAt: string }) => void;
+  toolResultEvent?: (event: { toolId: string; tool: string; ok: boolean; durationMs: number; sources: SourceRef[] }) => void;
+  block?: (event: { namespace: "sigma"; blockType: string; version: number; data: unknown }) => void;
   question: (q: QuestionEvent) => void;
   card: (c: StrategyCardEvent) => void;
   history: (c: HistoryCardEvent) => void;
@@ -62,10 +67,37 @@ export function dispatch(chunk: string, h: Handlers) {
       h.text(String(payload.text ?? ""));
       break;
     case "tool_start":
-      h.toolStart(String(payload.label ?? ""));
+      if (typeof payload.toolId === "string" && typeof payload.activity === "object" && payload.activity !== null) {
+        const activity = payload.activity as ToolActivity;
+        if (h.toolStartEvent) h.toolStartEvent({ toolId: payload.toolId, tool: String(payload.tool ?? ""), activity, startedAt: String(payload.startedAt ?? "") });
+        else {
+          const label = activity.label?.running ?? "";
+          const labels = pendingToolLabels.get(h) ?? new Map<string, string>();
+          labels.set(payload.toolId, label);
+          pendingToolLabels.set(h, labels);
+          h.toolStart(label);
+        }
+      }
+      if (typeof payload.toolId !== "string") h.toolStart(String(payload.label ?? ""));
       break;
     case "tool_result":
-      h.toolResult(String(payload.label ?? ""));
+      if (typeof payload.toolId === "string") {
+        if (h.toolResultEvent) h.toolResultEvent({ toolId: payload.toolId, tool: String(payload.tool ?? ""), ok: payload.ok === true, durationMs: Number(payload.durationMs ?? 0), sources: Array.isArray(payload.sources) ? payload.sources as SourceRef[] : [] });
+        else {
+          const labels = pendingToolLabels.get(h);
+          const label = labels?.get(payload.toolId);
+          if (label !== undefined) {
+            h.toolResult(label);
+            labels?.delete(payload.toolId);
+          }
+        }
+      }
+      if (typeof payload.toolId !== "string") h.toolResult(String(payload.label ?? ""));
+      break;
+    case "block":
+      if (payload.namespace === "sigma" && typeof payload.blockType === "string" && typeof payload.version === "number") {
+        h.block?.({ namespace: "sigma", blockType: payload.blockType, version: payload.version, data: payload.data });
+      }
       break;
     case "question":
       h.question(payload as unknown as QuestionEvent);

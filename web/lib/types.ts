@@ -128,9 +128,26 @@ export type CopilotEvent =
   | { type: "agent_card"; card: AgentCardEvent }
   | { type: "text_delta"; text: string }
   | { type: "disclaimer"; text: string }
-  | { type: "tool_start"; tool: string; label: string }
-  | { type: "tool_result"; tool: string; label: string }
+  | { type: "tool_start"; toolId: string; tool: string; activity: ToolActivity; startedAt: string }
+  | { type: "tool_result"; toolId: string; tool: string; ok: boolean; durationMs: number; sources: SourceRef[] }
+  | { type: "block"; namespace: "sigma"; blockType: string; version: number; data: unknown }
   | { type: "question"; question: QuestionEvent }
   | { type: "strategy_card"; card: StrategyCardEvent }
   | { type: "error"; message: string }
   | { type: "done" };
+
+export type LegacyCopilotEvent = { type: "tool_start" | "tool_result"; tool: string; label: string };
+
+export type ToolActivity = {
+  action: "read" | "search" | "analyze" | "backtest" | "preview" | "collect";
+  domains: Array<"market" | "derivatives" | "strategy" | "portfolio" | "docs" | "risk">;
+  visibility: "primary" | "secondary" | "hidden";
+  label: { running: string; done: string };
+};
+
+export type SourceRef = {
+  provider: "phoenix" | "hyperliquid" | "4lpha-backtest" | "phoenix-docs";
+  label: string;
+  url?: string;
+  asOf?: string;
+};

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerTurn, getSession, userTurn, type PlaneReads } from "@/lib/copilot/engine";
+import { answerTurn, emitBlock, getSession, toolActivity, userTurn, type PlaneReads } from "@/lib/copilot/engine";
 import { amountOptions } from "@/lib/copilot/questions";
 import { fixtureGet, fixtureValidate } from "@/lib/fixturePlane";
 import { mockClient, type LlmClient } from "@/lib/llm";
@@ -22,6 +22,74 @@ function collect() {
 const questions = (ev: CopilotEvent[]) => ev.flatMap((e) => (e.type === "question" ? [e.question] : []));
 
 describe("copilot loop", () => {
+  it("hides internal tools and emits metadata for visible tools", async () => {
+    expect(toolActivity("ask_user")?.visibility).toBe("hidden");
+    expect(toolActivity("offer_next_steps")?.visibility).toBe("hidden");
+    const s = getSession("test-metadata-1");
+    const client: LlmClient = { async chat() { return { content: "", toolCalls: [
+      { id: "visible-call", name: "product_facts", arguments: "{}" },
+      { id: "hidden-call", name: "ask_user", arguments: '{"slot":"strategy"}' },
+    ] }; } };
+    const out = collect();
+    await userTurn(s, "Facts please", client, plane, out.emit);
+    const starts = out.events.filter((event) => event.type === "tool_start");
+    const results = out.events.filter((event) => event.type === "tool_result");
+    expect(starts).toHaveLength(1);
+    expect(starts[0]).toMatchObject({ toolId: "visible-call", tool: "product_facts", activity: { action: "read", visibility: "primary" } });
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({ toolId: "visible-call", ok: true, sources: [] });
+  });
+
+  it("emits one versioned Sigma block event without changing existing card events", () => {
+    const out = collect();
+    emitBlock(out.emit, "example", 1, { value: "fixture" });
+    expect(out.events).toEqual([{ type: "block", namespace: "sigma", blockType: "example", version: 1, data: { value: "fixture" } }]);
+  });
+
+  it("runs eligible reads concurrently and records tool messages in call order", async () => {
+    let active = 0;
+    let peak = 0;
+    const concurrentPlane: PlaneReads = { ...plane, markets: async () => {
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      active--;
+      return [{ symbol: "SOL", asOf: "2026-12-05T00:00:00Z" }];
+    } };
+    const client: LlmClient = { async chat(messages) {
+      if (messages.at(-1)?.role === "user") return { content: "", toolCalls: [
+        { id: "first", name: "market_snapshot", arguments: "{}" },
+        { id: "second", name: "market_snapshot", arguments: "{}" },
+      ] };
+      return { content: "Finished.", toolCalls: [] };
+    } };
+    const s = getSession("test-parallel-1");
+    const out = collect();
+    await userTurn(s, "Check markets", client, concurrentPlane, out.emit);
+    expect(peak).toBe(2);
+    expect(s.messages.filter((message) => message.role === "tool").map((message) => message.tool_call_id)).toEqual(["first", "second"]);
+    const sourceEvent = out.events.find((event) => event.type === "tool_result" && event.toolId === "first");
+    expect(sourceEvent).toMatchObject({ sources: [{ provider: "phoenix", asOf: "2026-12-05T00:00:00Z" }] });
+  });
+
+  it("pairs every tool call when the step budget is reached, then emits one error without a disclaimer", async () => {
+    const s = getSession("test-budget-1");
+    let callCount = 0;
+    const client: LlmClient = { async chat() {
+      callCount++;
+      return { content: "", toolCalls: [{ id: `budget-call-${callCount}`, name: "product_facts", arguments: "{}" }] };
+    } };
+    const out = collect();
+    await userTurn(s, "Keep going", client, plane, out.emit);
+    const errors = out.events.filter((event) => event.type === "error");
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.type === "error" && errors[0].message).toContain("step limit");
+    expect(out.events.some((event) => event.type === "disclaimer")).toBe(false);
+    const tool = s.messages.filter((message) => message.role === "tool");
+    expect(tool).toHaveLength(12);
+    expect(tool.every((message) => message.role === "tool" && message.tool_call_id.startsWith("budget-call-"))).toBe(true);
+  });
+
   it("asks with code-built options, then emits a validated strategy card", async () => {
     const s = getSession("test-session-1");
     const client = mockClient();
