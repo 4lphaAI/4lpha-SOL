@@ -1,43 +1,61 @@
-.scrim {
-  position: fixed;
-  inset: 0;
-  background: rgb(0 0 0 / 0.5);
-  z-index: 199;
-}
-
 .panel {
   position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: min(480px, 100vw);
+  bottom: 72px;
+  right: 16px;
+  width: min(420px, calc(100vw - 32px));
+  height: min(560px, calc(100vh - 100px));
   display: flex;
   flex-direction: column;
   background: var(--void);
-  border-left: 1px solid var(--line-1);
+  border: 1px solid var(--line-1);
+  border-radius: 16px;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5);
   z-index: 200;
-  animation: slideIn 220ms ease-out;
+  animation: panelOpen 220ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
   outline: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .panel {
-    animation: none;
+.panelClosing {
+  animation: panelClose 160ms ease-in both;
+}
+
+@keyframes panelOpen {
+  from {
+    transform: scale(0.92) translateY(8px);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1) translateY(0);
+    opacity: 1;
   }
 }
 
-@keyframes slideIn {
-  from { transform: translateX(100%); }
-  to   { transform: translateX(0); }
+@keyframes panelClose {
+  from {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+  to {
+    transform: scale(0.92) translateY(8px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel,
+  .panelClosing {
+    animation: none;
+  }
 }
 
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--line-1);
   flex-shrink: 0;
+  border-radius: 16px 16px 0 0;
 }
 
 .title {

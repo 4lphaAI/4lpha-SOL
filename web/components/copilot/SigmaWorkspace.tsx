@@ -3,12 +3,12 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useState, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
 import { Icon } from "@/components/ds/Icon";
 import { loadSessions, removeSession, saveSessions, titleFrom, upsertSession, type StoredSession } from "@/lib/copilot/sessions";
 import { Copilot, type Item } from "./Copilot";
 
 const NAV: Array<{ href: string; label: string; icon: string }> = [
-  { href: "/copilot", label: "Sigma", icon: "spark" },
   { href: "/", label: "Agents", icon: "grid-trading" },
   { href: "/agent", label: "Dashboard", icon: "activity" },
 ];
@@ -18,6 +18,7 @@ const noSubscribe = () => () => {};
 
 /** Minara-style workspace in 4lpha colours: sidebar with navigation and sessions, chat in the main pane. */
 export function SigmaWorkspace({ initialQuestion = "", sample = false }: { initialQuestion?: string; sample?: boolean }) {
+  const pathname = usePathname();
   // False on the server and during hydration, true after: stored chats render only in the browser,
   // so the server render and the hydrating render match.
   const ready = useSyncExternalStore(noSubscribe, () => true, () => false);
@@ -63,9 +64,19 @@ export function SigmaWorkspace({ initialQuestion = "", sample = false }: { initi
     <div className={`sw${navOpen ? " sw--nav" : ""}`}>
       <aside className="sw-side" aria-label="Sigma navigation">
         <div className="sw-side__top">
-          <Link href="/" className="sw-side__logo" aria-label="4lpha home">
-            <Image src="/4lpha-logo-official.png" alt="4lpha" width={104} height={104} priority />
-          </Link>
+          <div className="sw-side__logogroup">
+            <Link href="/" className="sw-side__logo" aria-label="4lpha home">
+              <Image src="/4lpha-logo-official.png" alt="4lpha" width={104} height={104} priority />
+            </Link>
+            <Link
+              href="/copilot"
+              className={`sw-side__chat${pathname === "/copilot" ? " sw-side__chat--on" : ""}`}
+              aria-label="Chat with Sigma"
+            >
+              <Icon name="spark" size={16} />
+              <span className="sw-side__chat-label">Chat</span>
+            </Link>
+          </div>
           <button type="button" className="sw-iconbtn sw-side__close" aria-label="Close menu" onClick={() => setNavOpen(false)}>
             <Icon name="close" size={15} />
           </button>
@@ -73,7 +84,7 @@ export function SigmaWorkspace({ initialQuestion = "", sample = false }: { initi
 
         <nav className="sw-nav">
           {NAV.map((n) => (
-            <Link key={n.href} href={n.href} className={`sw-nav__item${n.href === "/copilot" ? " sw-nav__item--on" : ""}`}>
+            <Link key={n.href} href={n.href} className={`sw-nav__item${pathname === n.href ? " sw-nav__item--on" : ""}`}>
               <Icon name={n.icon} size={16} />
               {n.label}
             </Link>
