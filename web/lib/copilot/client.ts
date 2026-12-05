@@ -49,6 +49,18 @@ export async function streamCopilot(path: string, body: unknown, h: Handlers, si
   }
 }
 
+export async function sendInterjection(sessionId: string, text: string, signal?: AbortSignal): Promise<"injected" | "queued"> {
+  const response = await fetch("/api/copilot/interject", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ sessionId, text }),
+    signal,
+  });
+  const payload = (await response.json()) as { status?: unknown; error?: { message?: string } };
+  if (!response.ok || (payload.status !== "injected" && payload.status !== "queued")) throw new Error(payload.error?.message ?? "Could not send the interjection.");
+  return payload.status;
+}
+
 export function dispatch(chunk: string, h: Handlers) {
   let event = "message";
   let data = "";
