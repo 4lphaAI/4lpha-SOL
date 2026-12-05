@@ -14,15 +14,18 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@wallet-standard/react": "1.0.3",
+    "lightweight-charts": "5.2.1",
     "next": "16.4.6",
     "react": "19.2.9",
     "react-dom": "19.2.9"
   },
   "devDependencies": {
-    "typescript": "7.0.2",
-    "@types/react": "19.2.14",
     "@types/node": "22.15.30",
-    "vitest": "4.1.12",
-    "oxlint": "1.96.0"
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "oxlint": "1.96.0",
+    "typescript": "7.0.2",
+    "vitest": "4.1.12"
   }
 }

@@ -1,11 +1,11 @@
-/* 4lpha design system, copied from design-system/ in 4lpha-SOL on 2026-12-03 (tokens + components.css, fonts loaded separately). Do not edit here. */
+/* 4lpha design system, from the Claude Design export of 2026-12-05 (tokens + components.css + v3/v4 overrides). Do not edit here. */
 /* tokens/colors.css */
 /* ── 4lpha color system ───────────────────────────────────────────────
    Dark-first. Cool neutral surfaces, one green accent, muted category hues.
    Never fill large areas with the brand green or a category hue.
    ─────────────────────────────────────────────────────────────────── */
 :root {
-  /* Base neutrals - page → raised surface */
+  /* Base neutrals — page → raised surface */
   --void: #15191d;
   --base: #1a1f24;
   --raised: #1f252b;
@@ -20,19 +20,19 @@
   --ink-4: #4b545c;
   --ink-inverse: #15191d;
 
-  /* Hairlines - 1px only, never 2px */
+  /* Hairlines — 1px only, never 2px */
   --line-1: rgb(255 255 255 / 0.07);
   --line-2: rgb(255 255 255 / 0.12);
   --line-3: rgb(255 255 255 / 0.20);
 
-  /* Brand green - from the 4lpha wordmark. CTAs, active state, focus. Sparingly. */
+  /* Brand green — from the 4lpha wordmark. CTAs, active state, focus. Sparingly. */
   --brand: #86dc57;
   --brand-hover: #9ce676;
   --brand-press: #66bb3c;
   --brand-tint: rgb(134 220 87 / 0.10);
   --brand-line: rgb(134 220 87 / 0.32);
 
-  /* Legacy aliases - earlier files referenced the gold accent. */
+  /* Legacy aliases — earlier files referenced the gold accent. */
   --gold: var(--brand);
   --gold-hover: var(--brand-hover);
   --gold-press: var(--brand-press);
@@ -54,7 +54,7 @@
   --loss: #e5484d;
   --flat: #a1a1a1;
 
-  /* Agent category hues - evenly spaced, low chroma, equal lightness.
+  /* Agent category hues — evenly spaced, low chroma, equal lightness.
      Used as 6px dots, 1px tinted borders and chip accents only. */
   --cat-grid: oklch(0.72 0.09 205);
   --cat-lp: oklch(0.70 0.10 258);
@@ -71,7 +71,7 @@
   --tier-registry: var(--ink-3);
   --tier-registry-line: var(--line-2);
 
-  /* Agentic Wallet integration badge - near-black chip, literal gold.
+  /* Agentic Wallet integration badge — near-black chip, literal gold.
      Independent of --brand; this is the one place gold isn't the green alias. */
   --integration-bg: #050505;
   --integration-gold: #F0B90B;
@@ -141,7 +141,7 @@
   --leading-normal: 1.5;
   --leading-relaxed: 1.65;
 
-  /* Weights - 700 is reserved for numeric emphasis and page titles */
+  /* Weights — 700 is reserved for numeric emphasis and page titles */
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
@@ -207,7 +207,7 @@
 /* tokens/borders.css */
 /* ── 4lpha borders, radii, elevation ─────────────────────────────────
    Flat surfaces. Depth comes from 1px hairlines and a step up in
-   surface value - never from glow or coloured shadow.
+   surface value — never from glow or coloured shadow.
    ─────────────────────────────────────────────────────────────────── */
 :root {
   --radius-xs: 4px;
@@ -603,3 +603,12 @@ button { font: inherit; color: inherit; }
 .sol-side--short{border-color:rgb(229 72 77 / .5);background:var(--danger-tint);color:var(--loss)}
 @media (max-width:1200px){.sol-term{grid-template-columns:minmax(0,1fr) 340px}.sol-term__book{display:none}}
 @media (max-width:960px){.sol-app{flex-direction:column}.sol-chatrail{position:static;width:100%;flex:none;height:160px;min-height:0;border-right:none;border-bottom:1px solid var(--line-1)}.sol-term{grid-template-columns:1fr}.sol-term__side{border-left:none;border-top:1px solid var(--line-1)}}
+/* ── v3: one readable sans for text and numbers (closest free match to OKX Sans and the system UI font Minara uses) ── */
+:root{--font-sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;--font-mono:var(--font-sans)}
+body{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1,"cv11" 1}
+.sol-glyph{display:flex;align-items:center;justify-content:center;flex:0 0 auto;border:1px solid var(--line-2);border-radius:var(--radius-sm);background:var(--raised-3);color:var(--ink-1)}
+/* ── v4: whole app about 10% larger; OKX-style filter tabs ── */
+html{zoom:1.1}
+.sol-pill{display:inline-flex;align-items:center;height:32px;padding:0 14px;border:none;border-radius:8px;background:transparent;color:var(--ink-2);font:500 14px/1 var(--font-sans);cursor:pointer;transition:var(--transition-control)}
+.sol-pill:hover{color:var(--ink-1)}
+.sol-pill--on{background:var(--raised-3);color:var(--ink-1)}
