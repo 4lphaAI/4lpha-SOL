@@ -1,6 +1,16 @@
 import { Fragment, type ReactNode } from "react";
 
-/** Minimal formatting for model text: paragraphs, "- " bullets, simple tables and **bold**. No HTML is ever injected. */
+/** Allow only https:// links; drop javascript: and data: schemes. Returns null if href is unsafe or not https. */
+export function sanitizeHref(href: string): string | null {
+  const trimmed = href.trim();
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith("javascript:")) return null;
+  if (lower.startsWith("data:")) return null;
+  if (!lower.startsWith("https://")) return null;
+  return trimmed;
+}
+
+/** Minimal formatting for model text: paragraphs, "- " bullets, simple tables, **bold**, *italic*, [label](https://…) links. No HTML is ever injected. */
 export function RichText({ text }: { text: string }) {
   const blocks = text.replace(/\r/g, "").split(/\n{2,}/);
   return (
@@ -49,14 +59,32 @@ export function RichText({ text }: { text: string }) {
   );
 }
 
+// Matches [label](url), **bold**, *italic* — in that precedence order.
+const INLINE_RE = /(\[[^\]]*\]\([^)]*\)|\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g;
+
 function inline(s: string): ReactNode[] {
-  return s.split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g).map((part, i) =>
-    part.startsWith("**") && part.endsWith("**") && part.length > 4 ? (
-      <strong key={i}>{part.slice(2, -2)}</strong>
-    ) : part.startsWith("*") && part.endsWith("*") && part.length > 2 ? (
-      <em key={i}>{part.slice(1, -1)}</em>
-    ) : (
-      <Fragment key={i}>{part}</Fragment>
-    ),
-  );
+  return s.split(INLINE_RE).map((part, i) => {
+    if (part.startsWith("[") && part.includes("](")) {
+      const labelEnd = part.indexOf("](");
+      const label = part.slice(1, labelEnd);
+      const url = part.slice(labelEnd + 2, -1);
+      const safe = sanitizeHref(url);
+      if (safe) {
+        return (
+          <a key={i} href={safe} target="_blank" rel="noopener noreferrer">
+            {label}
+          </a>
+        );
+      }
+      // Unsafe href: render label as plain text only
+      return <Fragment key={i}>{label}</Fragment>;
+    }
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return <strong key={i}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
+      return <em key={i}>{part.slice(1, -1)}</em>;
+    }
+    return <Fragment key={i}>{part}</Fragment>;
+  });
 }
