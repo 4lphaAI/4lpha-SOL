@@ -5,18 +5,24 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type Keyboard
 import { Icon } from "@/components/ds/Icon";
 import { DRAFT_KEY, streamCopilot, type Handlers } from "@/lib/copilot/client";
 import type { AgentCardEvent, CopilotAction, HistoryCardEvent, NextStepsEvent, QuestionEvent, SignalCardEvent, StrategyCardEvent } from "@/lib/types";
+import { buildGroupLabel, mergeSources, type SourceRef } from "@/lib/copilot/sources";
 import { NextSteps } from "./NextSteps";
 import { SignalCard } from "./SignalCard";
 import { AgentSuggestCard } from "./AgentSuggestCard";
 import { HistoryCard } from "./HistoryCard";
 import { QuestionCard, type AnswerPayload } from "./QuestionCard";
 import { RichText } from "./RichText";
+import { SourcesChip } from "./SourcesChip";
 import { StrategyCard } from "./StrategyCard";
+
+type StepItem = { label: string; done: boolean; startedAt: number };
 
 export type Item =
   | { id: string; kind: "user"; text: string }
   | { id: string; kind: "assistant"; text: string }
   | { id: string; kind: "status"; label: string; done: boolean }
+  | { id: string; kind: "step_group"; steps: StepItem[]; done: boolean; durationMs?: number; open: boolean }
+  | { id: string; kind: "sources_chip"; sources: SourceRef[] }
   | { id: string; kind: "question"; q: QuestionEvent; answered?: string }
   | { id: string; kind: "card"; card: StrategyCardEvent }
   | { id: string; kind: "history"; card: HistoryCardEvent }
@@ -63,7 +69,16 @@ const nextId = () => `i_${crypto.randomUUID()}`;
 
 /** Items restored from storage: a step that was running when the page closed is no longer running. */
 export function restoreItems(items: Item[]): Item[] {
-  return items.map((x) => (x.kind === "status" && !x.done ? { ...x, done: true } : x));
+  return items.map((x) => {
+    if (x.kind === "status" && !x.done) return { ...x, done: true };
+    if (x.kind === "step_group" && !x.done) return { ...x, done: true, open: false };
+    return x;
+  });
+}
+
+/** Format milliseconds as "X.X s". */
+function fmtDuration(ms: number): string {
+  return `${(ms / 1000).toFixed(1)} s`;
 }
 
 type Props = {
@@ -84,6 +99,12 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const onItemsRef = useRef(onItems);
+
+  // Tracking active step group and sources for the current turn.
+  const activeGroupIdRef = useRef<string | null>(null);
+  const turnStartRef = useRef<number>(0);
+  const turnSourcesRef = useRef<SourceRef[][]>([]);
+
   useEffect(() => {
     onItemsRef.current = onItems;
   }, [onItems]);
@@ -97,18 +118,67 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
   // Leaving the session (switch, new chat, unmount) stops a running turn.
   useEffect(() => () => abortRef.current?.abort(), []);
 
+  const toggleGroup = (id: string) =>
+    setItems((xs) =>
+      xs.map((x) => (x.id === id && x.kind === "step_group" ? { ...x, open: !x.open } : x)),
+    );
+
   const handlers = useCallback((): Handlers => {
     return {
       text: (t) => setItems((xs) => [...xs, { id: nextId(), kind: "assistant", text: t }]),
-      toolStart: (label) => setItems((xs) => [...xs, { id: nextId(), kind: "status", label, done: false }]),
-      toolResult: (label) =>
-        setItems((xs) => {
-          const i = xs.findLastIndex((x) => x.kind === "status" && x.label === label && !x.done);
-          if (i < 0) return xs;
-          const copy = xs.slice();
-          copy[i] = { ...(copy[i] as Extract<Item, { kind: "status" }>), done: true };
-          return copy;
-        }),
+
+      toolStart: (label) => {
+        const startedAt = Date.now();
+        const step: StepItem = { label, done: false, startedAt };
+        const gid = activeGroupIdRef.current;
+        if (gid) {
+          // Add step to existing group.
+          setItems((xs) =>
+            xs.map((x) =>
+              x.id === gid && x.kind === "step_group" ? { ...x, steps: [...x.steps, step] } : x,
+            ),
+          );
+        } else {
+          // Open a new group for this turn.
+          const id = nextId();
+          activeGroupIdRef.current = id;
+          setItems((xs) => [
+            ...xs,
+            { id, kind: "step_group", steps: [step], done: false, open: true },
+          ]);
+        }
+      },
+
+      toolResult: (label) => {
+        const gid = activeGroupIdRef.current;
+        if (!gid) {
+          // Fallback: legacy single-status items (no active group).
+          setItems((xs) => {
+            const i = xs.findLastIndex((x) => x.kind === "status" && x.label === label && !x.done);
+            if (i < 0) return xs;
+            const copy = xs.slice();
+            copy[i] = { ...(copy[i] as Extract<Item, { kind: "status" }>), done: true };
+            return copy;
+          });
+          return;
+        }
+        setItems((xs) =>
+          xs.map((x) => {
+            if (x.id !== gid || x.kind !== "step_group") return x;
+            // Mark the first undone step matching label as done.
+            let marked = false;
+            const steps = x.steps.map((s) => {
+              if (!marked && !s.done && s.label === label) {
+                marked = true;
+                return { ...s, done: true };
+              }
+              return s;
+            });
+            return { ...x, steps };
+          }),
+        );
+      },
+
       question: (q) => setItems((xs) => [...xs, { id: nextId(), kind: "question", q }]),
       card: (card) => setItems((xs) => [...xs, { id: nextId(), kind: "card", card }]),
       history: (card) => setItems((xs) => [...xs, { id: nextId(), kind: "history", card }]),
@@ -120,28 +190,66 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
     };
   }, []);
 
+  const flushTurn = useCallback((aborted: boolean) => {
+    const gid = activeGroupIdRef.current;
+    const elapsed = Date.now() - turnStartRef.current;
+
+    if (gid && !aborted) {
+      setItems((xs) =>
+        xs.map((x) =>
+          x.id === gid && x.kind === "step_group"
+            ? { ...x, done: true, open: false, durationMs: elapsed, steps: x.steps.map((s) => ({ ...s, done: true })) }
+            : x,
+        ),
+      );
+    } else if (gid && aborted) {
+      setItems((xs) =>
+        xs.map((x) =>
+          x.id === gid && x.kind === "step_group"
+            ? { ...x, done: true, open: false, steps: x.steps.map((s) => ({ ...s, done: true })) }
+            : x,
+        ),
+      );
+    }
+
+    // Attach sources chip when there are any sources for this turn.
+    const allSources = mergeSources(turnSourcesRef.current);
+    if (allSources.length > 0 && !aborted) {
+      setItems((xs) => [...xs, { id: nextId(), kind: "sources_chip", sources: allSources }]);
+    }
+
+    activeGroupIdRef.current = null;
+    turnSourcesRef.current = [];
+  }, []);
+
   const run = useCallback(
     async (path: string, body: unknown) => {
       const ac = new AbortController();
       abortRef.current = ac;
+      activeGroupIdRef.current = null;
+      turnStartRef.current = Date.now();
+      turnSourcesRef.current = [];
       setBusy(true);
       try {
         await streamCopilot(path, body, handlers(), ac.signal);
+        flushTurn(false);
       } catch {
         if (!ac.signal.aborted) handlers().error("The connection dropped. Try again.");
+        flushTurn(true);
       } finally {
         if (abortRef.current === ac) abortRef.current = null;
         setBusy(false);
         inputRef.current?.focus();
       }
     },
-    [handlers],
+    [handlers, flushTurn],
   );
 
   const stop = () => {
     const ac = abortRef.current;
     if (!ac) return;
     ac.abort();
+    flushTurn(true);
     setItems((xs) => [
       ...xs.map((x) => (x.kind === "status" && !x.done ? { ...x, done: true } : x)),
       { id: nextId(), kind: "error", text: "Stopped. Nothing after this point was sent to you." },
@@ -282,6 +390,47 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
                   <div key={it.id} className={`cp__status${it.done ? " cp__status--done" : ""}`}>
                     <Icon name={it.done ? "success" : "refresh"} size={13} className={it.done ? undefined : "cp__spin"} />
                     {it.label}
+                  </div>
+                );
+              case "step_group": {
+                const allDone = it.done;
+                const groupLabel = buildGroupLabel(it.steps.map((s) => s.label));
+                return (
+                  <div key={it.id} className={`cp__group${allDone ? " cp__group--done" : ""}`}>
+                    <button
+                      type="button"
+                      className="cp__group__head"
+                      aria-expanded={it.open}
+                      onClick={() => toggleGroup(it.id)}
+                    >
+                      <span className="cp__group__icon" aria-hidden="true">
+                        <Icon name={allDone ? "success" : "refresh"} size={13} className={!allDone ? "cp__spin" : undefined} />
+                      </span>
+                      <span className="cp__group__label">{groupLabel}</span>
+                      {allDone && it.durationMs !== undefined && (
+                        <span className="cp__group__dur">Work complete in {fmtDuration(it.durationMs)}</span>
+                      )}
+                      <span className="cp__group__chevron" aria-hidden="true">
+                        <Icon name={it.open ? "chevron-up" : "chevron-down"} size={12} />
+                      </span>
+                    </button>
+                    {it.open && (
+                      <div className="cp__group__body">
+                        {it.steps.map((s, i) => (
+                          <div key={i} className={`cp__status${s.done ? " cp__status--done" : ""}`}>
+                            <Icon name={s.done ? "success" : "refresh"} size={12} className={!s.done ? "cp__spin" : undefined} />
+                            {s.label}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+              case "sources_chip":
+                return (
+                  <div key={it.id} className="cp__sources-row">
+                    <SourcesChip sources={it.sources} />
                   </div>
                 );
               case "question":
