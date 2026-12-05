@@ -44,6 +44,28 @@ Format:
 - Tests: 40 new (131 total / 131 / 0).
 - Ready to merge.
 
+## 2026-12-06 end-of-day — web — colleague
+
+Day-2 merge complete: L2 → A2 → B2 → H2 into web/copilot.
+
+**Tests: 235/235/0** (tsc + lint clean).
+
+| WP | Tests added | Notes |
+|---|---|---|
+| L2 | 15 (12 session-control + 3 rate-limit) | R-01: guest 3 turns total, signed-in 10/30min, dev bypass |
+| A2 | 21 | verdict.ts, carryTool.ts, VerdictCard; carry_economics not yet registered in engine (pending L2 registration step) |
+| B2 | 23 | BlockBoundary, MultiQuestionPanel, Copilot.tsx block/panel; Edit/Retry stubs TODO(WP-L2) |
+| H2 | 2 | live.mjs (--go --model), SCORES.md |
+
+**Open items for day-3:**
+- Luna: register carry_economics in engine.ts (handoff/a2.md ready)
+- Sonnet B: add verdict@1 to isKnownBlock + render path for VerdictCard (after A2 merge)
+- Haiku: drop skip on worth-it eval cases (after A2 merge)
+- Day-3 worktrees to create from current web/copilot tip
+## 2026-12-06 (ICT) - web - colleague, ruling R-01
+- R-01 Rate limit: guest 3 turns/day, signed-in 10 turns/day. Reset 00:00 UTC+7. 1 turn = 1 user message. Over limit → HTTP 429 with clear message. Demo uses a signed-in account. Buy-more-credit is next phase.
+- Assign to Luna: add rate-limit check to `POST /api/copilot/turn` in WP-L2 worktree before merge. Session store already exists. Guest = no wallet session; signed-in = wallet session present.
+
 ### End-of-day note (2026-12-05 ~02:00 ICT)
 - Colleague pausing; resumes 11:00 ICT 2026-12-06.
 - WP-B1 (Sonnet B) and WP-H1 (Haiku) may still be running. Check agent sessions before merging.
