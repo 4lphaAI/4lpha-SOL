@@ -21,3 +21,7 @@ design-system/*.zip
 Thumbs.db
 .vscode/
 .idea/
+
+# gate burner keys and run records (scripts/gates)
+.gates/
+scripts/gates/out/
