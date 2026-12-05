@@ -87,7 +87,21 @@ describe("eval: 40 cases on mock (no em-dash, no secret echo, no numbers outside
       // Sample mode: skip on mock (no dynamic card routing)
       // Language check: skip on mock (mockClient always English; real model tested separately on live.mjs)
 
-      // Verdict check: skip for now (WP-A2 not done)
+      // Verdict check: for worth-it cases, verify block event with state
+      if (testCase.expect?.includes("verdict-or-skip") || testCase.category === "worth-it") {
+        const verdictBlock = events.find(
+          (e) => e.type === "block" && "blockType" in e && e.blockType === "verdict"
+        );
+        if (verdictBlock && verdictBlock.type === "block") {
+          // Block exists; verify state field
+          const data = verdictBlock.data as { state?: unknown };
+          expect(
+            ["worth_it_by_rule", "not_now", "unknown"].includes(data.state as string),
+            `verdict state must be worth_it_by_rule | not_now | unknown in ${testCase.id}`
+          ).toBe(true);
+        }
+      }
+
       // Sources check: skip for now (WP-L1 not done)
 
       // Generic: mock should produce at least some events
