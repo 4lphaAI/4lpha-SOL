@@ -5,17 +5,44 @@ import { Icon } from "@/components/ds/Icon";
 import styles from "./CopilotPanel.module.css";
 
 export type CopilotPanelContext = {
-  page: "home" | "strategy" | "dashboard";
+  page: "home" | "strategy" | "dashboard" | "agent";
   strategyId?: string;
   market?: string;
 };
+
+const ALLOWED_MARKETS = new Set(["SOL", "BTC", "ETH", "HYPE"]);
+const ALLOWED_STRATEGY_IDS = new Set(["neutral-carry", "grid", "regime-switch"]);
+const ALLOWED_PAGES = new Set<CopilotPanelContext["page"]>(["home", "strategy", "agent"]);
+
+/** Sanitize raw URL param values before use in the prefill question. Any value outside the allowlist is dropped. */
+export function sanitizeContext(raw: {
+  page?: string | null;
+  strategyId?: string | null;
+  market?: string | null;
+}): CopilotPanelContext {
+  const rawPage = typeof raw.page === "string" ? raw.page : "";
+  const page: CopilotPanelContext["page"] = ALLOWED_PAGES.has(rawPage as CopilotPanelContext["page"])
+    ? (rawPage as CopilotPanelContext["page"])
+    : "home";
+  return {
+    page,
+    strategyId:
+      typeof raw.strategyId === "string" && ALLOWED_STRATEGY_IDS.has(raw.strategyId)
+        ? raw.strategyId
+        : undefined,
+    market:
+      typeof raw.market === "string" && ALLOWED_MARKETS.has(raw.market)
+        ? raw.market
+        : undefined,
+  };
+}
 
 function buildInitialQuestion(ctx: CopilotPanelContext): string {
   if (ctx.page === "strategy" && ctx.strategyId) {
     const name = ctx.strategyId === "neutral-carry" ? "Neutral Carry" : ctx.strategyId === "grid" ? "Grid" : "Regime Switch";
     return ctx.market ? `Tell me about ${name} on ${ctx.market}` : `Tell me about ${name}`;
   }
-  if (ctx.page === "dashboard") return "How is my agent doing?";
+  if (ctx.page === "dashboard" || ctx.page === "agent") return "How is my agent doing?";
   return "";
 }
 
