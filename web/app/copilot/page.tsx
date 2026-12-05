@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { MarketplaceHeader } from "@/components/MarketplaceHeader";
 import { SigmaWorkspace } from "@/components/copilot/SigmaWorkspace";
 import { usingFixtures } from "@/lib/plane";
-import "./copilot.css";
 
 export const metadata: Metadata = { title: "Sigma | 4lpha SOL" };
 

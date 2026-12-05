@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import "./fonts.css";
 import "./design.css";
 import "./globals.css";
+// Copilot panel styles load on every page because the panel can open from any screen.
+import "./copilot/copilot.css";
 
 export const metadata: Metadata = {
   title: "4lpha SOL",
