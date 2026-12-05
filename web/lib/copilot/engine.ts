@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import type { ChatMessage, LlmClient, ToolCall, ToolSpec } from "../llm";
 import { formatMicro, parseUsdcToMicro } from "../money";
-import type { CopilotEvent, DraftRequest, DraftResult, QuestionEvent, Strategy } from "../types";
+import type { CopilotEvent, DraftRequest, DraftResult, QuestionEvent, SourceRef, Strategy, ToolActivity } from "../types";
 import { SYSTEM_PROMPT } from "./prompt";
 import { buildQuestion, isSlot, type Slot } from "./questions";
 import { percentify } from "./rates";
@@ -37,11 +37,26 @@ export type Session = {
   lastActive: number;
 };
 
-const MAX_STEPS = 6;
+const MAX_STEPS = 12;
+const MAX_TURN_MS = 60_000;
 /** Tools whose results carry market or backtest figures. */
 const DATA_TOOLS = new Set(["market_snapshot", "funding_history", "backtest_summary", "carry_signal", "trend_signal", "agent_status"]);
 const MAX_QUESTIONS_PER_TURN = 2;
 const MAX_HISTORY = 40;
+
+const TOOL_ACTIVITY: Record<string, ToolActivity> = {
+  product_facts: { action: "read", domains: ["strategy"], visibility: "primary", label: { running: "Reading strategy facts", done: "Read strategy facts" } },
+  market_snapshot: { action: "read", domains: ["market", "derivatives"], visibility: "primary", label: { running: "Checking markets", done: "Checked markets" } },
+  funding_history: { action: "read", domains: ["market", "derivatives"], visibility: "primary", label: { running: "Loading funding history", done: "Loaded funding history" } },
+  backtest_summary: { action: "backtest", domains: ["strategy", "market"], visibility: "primary", label: { running: "Loading backtest", done: "Loaded backtest" } },
+  agent_status: { action: "read", domains: ["portfolio", "risk"], visibility: "primary", label: { running: "Checking your agent", done: "Checked your agent" } },
+  suggest_agent: { action: "preview", domains: ["strategy"], visibility: "primary", label: { running: "Preparing an agent card", done: "Prepared an agent card" } },
+  carry_signal: { action: "analyze", domains: ["market", "strategy"], visibility: "primary", label: { running: "Checking the entry signal", done: "Checked the entry signal" } },
+  trend_signal: { action: "analyze", domains: ["market", "strategy"], visibility: "primary", label: { running: "Reading the trend", done: "Read the trend" } },
+  offer_next_steps: { action: "preview", domains: ["strategy"], visibility: "hidden", label: { running: "Preparing next steps", done: "Prepared next steps" } },
+  ask_user: { action: "collect", domains: ["strategy"], visibility: "hidden", label: { running: "Asking for a choice", done: "Asked for a choice" } },
+  draft_strategy: { action: "preview", domains: ["strategy", "risk"], visibility: "primary", label: { running: "Validating your plan", done: "Validated your plan" } },
+};
 
 export const TOOLS: ToolSpec[] = [
   {
@@ -117,17 +132,15 @@ export const TOOLS: ToolSpec[] = [
   },
 ];
 
-const TOOL_LABELS: Record<string, string> = {
-  product_facts: "Reading strategy facts",
-  market_snapshot: "Checking markets",
-  funding_history: "Loading funding history",
-  backtest_summary: "Loading backtest",
-  agent_status: "Checking your agent",
-  draft_strategy: "Validating your plan",
-  suggest_agent: "Preparing an agent card",
-  carry_signal: "Checking the entry signal",
-  trend_signal: "Reading the trend",
-};
+export function toolActivity(name: string): ToolActivity | undefined {
+  return TOOL_ACTIVITY[name];
+}
+
+export function emitBlock(emit: Emit, blockType: string, version: number, data: unknown): void {
+  emit({ type: "block", namespace: "sigma", blockType, version, data });
+}
+
+const PARALLEL_READ_TOOLS = new Set(["product_facts", "market_snapshot", "funding_history", "agent_status"]);
 
 // One store per server process. On globalThis so every route bundle (and dev hot reloads) share it.
 // In memory only: a multi-instance host needs a shared store instead.
@@ -198,12 +211,13 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
     }
     case "market_snapshot": {
       const data = await plane.markets();
-      return JSON.stringify({ note: "fundingApr and fundingRate1h are the rate now, not an expected return. Rates are already in percent.", markets: percentify(data) });
+      return JSON.stringify({ note: "fundingApr and fundingRate1h are the rate now, not an expected return. Rates are already in percent.", markets: percentify(data), sources: [sourceRef("phoenix", "Phoenix market data", data)] });
     }
     case "funding_history": {
       const symbol = str(args.symbol)?.toUpperCase() ?? "SOL";
       const source = str(args.source) === "hyperliquid" ? "hyperliquid" : "phoenix";
-      return JSON.stringify(percentify(await plane.funding(symbol, source)));
+      const data = await plane.funding(symbol, source);
+      return JSON.stringify({ result: percentify(data), sources: source === "phoenix" ? [sourceRef("phoenix", "Phoenix funding history", data)] : [] });
     }
     case "backtest_summary": {
       const id = strategyIdOf(args.strategyId) ?? "neutral-carry";
@@ -223,6 +237,7 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
         label: "backtest",
         note: card ? "Shown to the user as a table card. Summarize in one or two sentences; do not repeat the table." : "No card: this market has no backtest. Say so.",
         data: percentify(data),
+        sources: [sourceRef("4lpha-backtest", "4lpha backtest", data)],
       });
     }
     case "suggest_agent": {
@@ -278,7 +293,7 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       const owner = str(args.owner);
       if (!owner || !/^[1-9A-HJ-NP-Za-km-z.]{4,44}$/.test(owner)) return JSON.stringify({ error: "A wallet address is needed." });
       const [status, activity] = await Promise.all([plane.agent(owner), plane.activity(owner)]);
-      return JSON.stringify({ status, activity });
+      return JSON.stringify({ status, activity, sources: [] });
     }
     case "ask_user": {
       const slot = args.slot;
@@ -348,6 +363,42 @@ export const SAMPLE_NOTE = "Sample data for development, not live Phoenix data."
 const SAMPLE_TOOL_NOTE =
   "SAMPLE DATA: every figure below is a fixed example, not live Phoenix or market data. Tell the user plainly that the figures are sample data and not the real market. Do not present them as current.";
 
+function findAsOf(value: unknown, depth = 0): string | undefined {
+  if (!value || typeof value !== "object" || depth > 6) return undefined;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = findAsOf(item, depth + 1);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  const record = value as Record<string, unknown>;
+  if (typeof record.asOf === "string") return record.asOf;
+  for (const item of Object.values(record)) {
+    const found = findAsOf(item, depth + 1);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+function sourceRef(provider: SourceRef["provider"], label: string, data: unknown): SourceRef {
+  const asOf = findAsOf(data);
+  return { provider, label, ...(asOf ? { asOf } : {}) };
+}
+
+function sourcesFor(output: string | null): SourceRef[] {
+  if (!output) return [];
+  try {
+    const parsed: unknown = JSON.parse(output);
+    if (parsed && typeof parsed === "object" && Array.isArray((parsed as { sources?: unknown }).sources)) {
+      return (parsed as { sources: SourceRef[] }).sources;
+    }
+  } catch {
+    // Non-JSON tool output has no source metadata.
+  }
+  return [];
+}
+
 /** In sample mode, every card says so, so a fixture is never mistaken for the market. */
 function sampleEmit(emit: Emit): Emit {
   return (e) => {
@@ -385,8 +436,13 @@ export async function runLoop(session: Session, client: LlmClient, plane: PlaneR
 }
 
 async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads, emit: Emit, signal?: AbortSignal): Promise<void> {
+  const turnStartedAt = Date.now();
   for (let step = 0; step < MAX_STEPS; step++) {
     if (signal?.aborted) return;
+    if (Date.now() - turnStartedAt >= MAX_TURN_MS && step > 0) {
+      emit({ type: "error", message: "This turn reached its time limit. Start a new turn to continue." });
+      return;
+    }
     trimHistory(session);
     const res = await client.chat([{ role: "system", content: SYSTEM_PROMPT }, ...session.messages], TOOLS);
     // Stopped while the model was answering: drop the answer so history stays as the user saw it.
@@ -396,29 +452,88 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
     if (!res.toolCalls.length) return;
 
     let stop = false;
-    for (const call of res.toolCalls) {
-      // Stopped between tools: every tool call still needs a result, or the next model call is rejected.
-      if (signal?.aborted) {
-        session.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ interrupted: true }) });
-        continue;
-      }
-      const label = TOOL_LABELS[call.name];
-      if (label) emit({ type: "tool_start", tool: call.name, label });
+    const runOne = async (call: ToolCall): Promise<{ call: ToolCall; out: string | null; completed: boolean }> => {
+      const activity = TOOL_ACTIVITY[call.name];
+      const toolId = call.id;
+      const startedAt = new Date().toISOString();
+      const started = Date.now();
+      const visible = activity?.visibility !== "hidden";
+        if (visible && activity) emit({ type: "tool_start", toolId, tool: call.name, activity, startedAt });
       let out: string | null;
+      let ok = true;
       try {
-        // Buttons close an answer. Called next to other tools, the answer is not written yet: defer them.
+      if (signal?.aborted) {
+          out = JSON.stringify({ interrupted: true });
+          ok = false;
+          if (visible && activity) {
+            emit({ type: "tool_result", toolId, tool: call.name, ok, durationMs: 0, sources: [] });
+          }
+          return { call, out, completed: true };
+        }
         if (call.name === "offer_next_steps" && res.toolCalls.length > 1)
           out = JSON.stringify({ error: "Answer the user first with the data, then call offer_next_steps on its own." });
         else out = await runTool(session, call, plane, emit);
+        ok = out === null || !out.includes('"error"');
       } catch (err) {
-        // Tool name and error code only: never arguments or message bodies.
         console.warn(`[copilot] tool ${call.name} failed: ${(err as { code?: string }).code ?? (err instanceof Error ? err.name : "unknown")}`);
         out = JSON.stringify({ error: "unavailable", note: "Data could not be loaded. Treat it as unknown." });
+        ok = false;
       }
-      if (label) emit({ type: "tool_result", tool: call.name, label });
-      if (out !== null && plane.sample && DATA_TOOLS.has(call.name)) out = JSON.stringify({ dataSource: "sample", note: SAMPLE_TOOL_NOTE, result: JSON.parse(out) as unknown });
-      if (out !== null) session.messages.push({ role: "tool", tool_call_id: call.id, content: out });
-      if (call.name === "offer_next_steps" && out?.includes('"shown":true')) stop = true;
+      if (out !== null && plane.sample && DATA_TOOLS.has(call.name)) {
+        const parsed = JSON.parse(out) as Record<string, unknown>;
+        out = JSON.stringify({ dataSource: "sample", note: SAMPLE_TOOL_NOTE, ...parsed });
+      }
+      if (visible && activity) {
+        emit({ type: "tool_result", toolId, tool: call.name, ok, durationMs: Date.now() - started, sources: sourcesFor(out) });
+      }
+      return { call, out, completed: true };
+    };
+
+    // Only read-only tools without UI side effects may share a model step.
+    const outcomes: Array<{ call: ToolCall; out: string | null; completed: boolean }> = [];
+    let index = 0;
+    while (index < res.toolCalls.length) {
+      const call = res.toolCalls[index]!;
+      if (PARALLEL_READ_TOOLS.has(call.name)) {
+        const batch: ToolCall[] = [];
+        while (index < res.toolCalls.length && PARALLEL_READ_TOOLS.has(res.toolCalls[index]!.name)) batch.push(res.toolCalls[index++]!);
+        const batchOutcomes = await Promise.all(batch.map((item) => runOne(item)));
+        outcomes.push(...batchOutcomes);
+      } else {
+        index++;
+        if (signal?.aborted || Date.now() - turnStartedAt >= MAX_TURN_MS) {
+          outcomes.push({ call, out: JSON.stringify(signal?.aborted ? { interrupted: true } : { budget_exhausted: true }), completed: false });
+        } else {
+          outcomes.push(await runOne(call));
+        }
+      }
+    }
+
+    for (const outcome of outcomes) {
+      let out = outcome.out;
+      if (!outcome.completed) {
+        out = outcome.out;
+        const activity = TOOL_ACTIVITY[outcome.call.name];
+        if (activity?.visibility !== "hidden") {
+          emit({ type: "tool_result", toolId: outcome.call.id, tool: outcome.call.name, ok: false, durationMs: 0, sources: [] });
+        }
+      }
+      if (out !== null) session.messages.push({ role: "tool", tool_call_id: outcome.call.id, content: out });
+      if (outcome.call.name === "offer_next_steps" && out?.includes('"shown":true')) stop = true;
+    }
+    if (outcomes.some((outcome) => outcome.out?.includes('"budget_exhausted"'))) {
+      emit({ type: "error", message: "This turn reached its time limit. Start a new turn to continue." });
+      return;
+    }
+    const budgetRanOut = Date.now() - turnStartedAt >= MAX_TURN_MS || outcomes.some((outcome) => outcome.out?.includes('"budget_exhausted"'));
+    if (signal?.aborted) return;
+    if (budgetRanOut && step + 1 < MAX_STEPS) {
+      emit({ type: "error", message: "This turn reached its time limit. Start a new turn to continue." });
+      return;
+    }
+    if (step + 1 === MAX_STEPS && !stop && !session.pending.size) {
+      emit({ type: "error", message: "This turn reached its step limit. Start a new turn to continue." });
+      return;
     }
     // The buttons close the answer: no extra model call that would only add filler text.
     if (stop || signal?.aborted) return;
