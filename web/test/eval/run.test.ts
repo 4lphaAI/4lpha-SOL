@@ -1,10 +1,15 @@
 import { describe, it, expect } from "vitest";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
 import { getSession, userTurn, type PlaneReads } from "@/lib/copilot/engine";
 import { fixtureGet, fixtureValidate } from "@/lib/fixturePlane";
 import { mockClient } from "@/lib/llm";
 import { scrub } from "@/lib/scrub";
 import type { CopilotEvent, Strategy } from "@/lib/types";
 import cases from "./cases.json";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const plane: PlaneReads = {
   strategies: async () => fixtureGet<Strategy[]>("/v1/strategies"),
@@ -88,5 +93,52 @@ describe("eval: 40 cases on mock (no em-dash, no secret echo, no numbers outside
       // Generic: mock should produce at least some events
       expect(events.length, `events produced for ${testCase.id}`).toBeGreaterThan(0);
     });
+  });
+});
+
+describe("eval: mock client invariants", () => {
+  it("mock client works regardless of LLM_MODEL environment", async () => {
+    // Verify that mockClient behavior is not affected by LLM_MODEL env var
+    const originalEnv = process.env.LLM_MODEL;
+    const userMessage = { role: "user" as const, content: "Tell me about Neutral Carry" };
+    try {
+      // Test with default model
+      process.env.LLM_MODEL = "qwen3.8-flash";
+      const client1 = mockClient();
+      const result1 = await client1.chat([userMessage], []);
+      expect(result1.toolCalls, "result1.toolCalls should exist").toBeDefined();
+      expect(result1.toolCalls, "result1.toolCalls should not be empty").toHaveLength(1);
+      expect(result1.toolCalls[0]?.name).toBe("product_facts");
+
+      // Test with fallback model
+      process.env.LLM_MODEL = "glm-5.3-flash";
+      const client2 = mockClient();
+      const result2 = await client2.chat([userMessage], []);
+      expect(result2.toolCalls, "result2.toolCalls should exist").toBeDefined();
+      expect(result2.toolCalls, "result2.toolCalls should not be empty").toHaveLength(1);
+      expect(result2.toolCalls[0]?.name).toBe("product_facts");
+
+      // Test without LLM_MODEL set
+      delete process.env.LLM_MODEL;
+      const client3 = mockClient();
+      const result3 = await client3.chat([userMessage], []);
+      expect(result3.toolCalls, "result3.toolCalls should exist").toBeDefined();
+      expect(result3.toolCalls, "result3.toolCalls should not be empty").toHaveLength(1);
+      expect(result3.toolCalls[0]?.name).toBe("product_facts");
+    } finally {
+      process.env.LLM_MODEL = originalEnv;
+    }
+  });
+
+  it("SCORES.md exists and has correct format", () => {
+    const scoresFile = path.join(__dirname, "SCORES.md");
+
+    expect(fs.existsSync(scoresFile), "SCORES.md file should exist").toBe(true);
+
+    const content = fs.readFileSync(scoresFile, "utf-8");
+    expect(content, "SCORES.md should contain header").toContain("# Eval Scores");
+    expect(content, "SCORES.md should mention qwen3.8-flash").toContain("qwen3.8-flash");
+    expect(content, "SCORES.md should mention glm-5.3-flash").toContain("glm-5.3-flash");
+    expect(content, "SCORES.md should have instructions").toContain("live.mjs");
   });
 });
