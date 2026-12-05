@@ -232,7 +232,7 @@ export function trendCard(candles: unknown, symbol: string, carry: Strategy | un
 
   return {
     cardId: `s_trend_${symbol}`,
-    eyebrow: "Trend signal, not advice",
+    eyebrow: "Trend signal, not financial advice",
     strategyName: "Trend",
     market: symbol,
     state: r.trend,
