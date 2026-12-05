@@ -14,6 +14,21 @@ Format:
 
 ---
 
+## 2026-12-05 (ICT) - web - Sonnet A (UI compact + header + CSS fix)
+
+- Did:
+  - `web/app/layout.tsx`: moved `copilot.css` import here (was page-only; popup on homepage had unstyled cards).
+  - `web/app/copilot/page.tsx`: added `MarketplaceHeader` above `SigmaWorkspace` (locked header on /copilot); removed duplicate copilot.css import.
+  - `web/app/copilot/copilot.css`: `sw-page` becomes flex-column; `sw` uses `flex:1 1 0` instead of `height:100%`; added `.sw--compact` scope for the floating panel: title 36px -> 22px, avatar 56px -> 36px, mode cards without description text, smaller padding throughout.
+  - `web/components/copilot/CopilotPanel.tsx`: body div now carries `sw--compact` class.
+  - `web/components/copilot/SigmaWorkspace.tsx`: removed logogroup (logo + Chat link) from sidebar top; header now owns navigation. Removed unused `Image` import.
+  - `web/components/copilot/Copilot.tsx`: prompts panel now renders in-place inside the modes grid replacing the clicked button; `openMode` variable removed.
+  - `web/components/MarketplaceHeader.tsx`: Chat nav link corrected from `/chat` to `/copilot`.
+  - `web/components/copilot/AskSigmaButton.tsx`: button always shows spark + label (removed icon-only toggle that broke layout).
+- Contract: none.
+- Tests: 428 / 428 / 0.
+- Open: Sigma launcher redesign (see `docs/specs/sigma-launcher-redesign.md`). Operator's notes: remove border, proximity glow, icon-only avatar larger, draggable. Full spec below.
+
 ## 2026-12-04 (ICT, ~11:40) - plane - operator's session (swap path ruling)
 
 - Operator rulings (2026-12-04): the agent's collateral swaps use **path B**, a Phoenix session of the owner kept by the plane. The owner signs Phoenix's login message **as a separate step at deploy**, before the start transaction. The 4lpha sign-in stays Sign In With Solana (Phoenix's message has no domain).
