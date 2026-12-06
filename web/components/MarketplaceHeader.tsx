@@ -85,7 +85,7 @@ export function MarketplaceHeader({ active = "marketplace" }: { active?: "chat" 
             textDecoration: "none",
           }}
         >
-          {"My agent"}
+          {"Account"}
         </a>
         <a
           className={"fl-navlink"}

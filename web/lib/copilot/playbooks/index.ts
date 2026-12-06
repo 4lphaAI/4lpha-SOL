@@ -43,6 +43,7 @@ import regime_status from "./regime_status";
 import my_agent from "./my_agent";
 import deploy_setup from "./deploy_setup";
 import market_view from "./market_view";
+import pick_for_me from "./pick_for_me";
 
 export const PLAYBOOKS: Record<string, Playbook> = {
   explain,
@@ -52,12 +53,15 @@ export const PLAYBOOKS: Record<string, Playbook> = {
   my_agent,
   deploy_setup,
   market_view,
+  pick_for_me,
 };
 
 // Guard runs at import time so a future bad edit is caught immediately.
 validatePlaybooks(PLAYBOOKS);
 
 const INTENT_RULES: Array<{ pattern: RegExp; playbook: string }> = [
+  // Broad picks: which token or strategy, where to start. Survey first, then one compact answer.
+  { pattern: /\b(which|what)\s+(token|coin|asset|market|strategy|strategies|agent)s?\b[\s\S]*\b(buy|sell|trade|run|use|pick|choose|start)\b|\bwhat\s+should\s+i\s+(buy|sell|trade|do)\b|\bwhere\s+(do|should)\s+i\s+start\b|token\s+nào|coin\s+nào|chiến\s+lược\s+nào|nên\s+mua\s+gì|nên\s+bán\s+gì/i, playbook: "pick_for_me" },
   // Market reading (long, short, analysis) unless the question is about one of the agents.
   { pattern: /^(?![\s\S]*\b(carry|grid|regime|agent|deploy|deposit)\b)[\s\S]*(\b(long|short|buy|sell|analy[sz]e|analysis|outlook|trend|chart|bullish|bearish)\b|phân tích|thị trường|xu hướng|\bmua\b|\bbán\b)/i, playbook: "market_view" },
   // Carry worth-it check comes before generic "worth" to avoid false matches

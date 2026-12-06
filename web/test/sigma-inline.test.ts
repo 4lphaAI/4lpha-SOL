@@ -81,3 +81,35 @@ describe("Tab follow-ups", () => {
     expect(followUpPrompts([{ id: "u", kind: "user", text: "x" }, brief])).toEqual(["Show the Neutral Carry history on SOL"]);
   });
 });
+
+describe("survey before a broad pick", async () => {
+  const { surveyAnswerText, surveyDone, surveyQuestions } = await import("@/lib/copilot/survey");
+  const { resolvePlaybook } = await import("@/lib/copilot/playbooks/index");
+  it("routes broad pick questions to the survey playbook", () => {
+    expect(resolvePlaybook("which token should I buy/sell and which strategy").name).toBe("pick_for_me");
+    expect(resolvePlaybook("Nên mua token nào?").name).toBe("pick_for_me");
+    expect(resolvePlaybook("Should I long ETH?").name).toBe("market_view");
+  });
+  it("turns the answers into one plain message without order words", () => {
+    const q = surveyQuestions();
+    const text = surveyAnswerText(q, [
+      { questionId: "horizon", optionIds: ["months"] },
+      { questionId: "risk", optionIds: ["neutral"] },
+      { questionId: "amount", optionIds: ["other"], otherText: "300 USDC" },
+    ]);
+    expect(text).toBe("My answers: horizon 1 to 6 months; risk Low: no bet on price; amount 300 USDC.");
+    expect(/\b(long|short)\b/i.test(q.flatMap((x) => x.options.map((o) => o.label)).join(" "))).toBe(false);
+    expect(surveyAnswerText(q, [{ questionId: "horizon", optionIds: [], skip: true }])).toMatch(/skipped/);
+  });
+  it("is asked once per conversation", async () => {
+    expect(surveyDone(["hi", "My answers: horizon 1 to 6 months."])).toBe(true);
+    const session = await getSession(`survey-${crypto.randomUUID()}`);
+    let calls = 0;
+    const client: LlmClient = { async chat() { calls++; return { content: "", toolCalls: [{ id: `s${calls}`, name: "survey_user", arguments: "{}" }] }; } };
+    const events: CopilotEvent[] = [];
+    await userTurn(session, "which token should I buy", client, plane, (e) => events.push(e));
+    expect(calls).toBe(1);
+    expect(events.some((e) => e.type === "block" && e.blockType === "question_panel")).toBe(true);
+    expect(events.some((e) => e.type === "disclaimer")).toBe(false);
+  });
+});

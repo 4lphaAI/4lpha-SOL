@@ -18,6 +18,8 @@ import { BlockBoundary, BlockFallback, isKnownBlock, makeBlockRef } from "./Bloc
 import { MultiQuestionPanel, type PanelAnswerPayload, type PanelQuestion } from "./MultiQuestionPanel";
 import { VerdictCard } from "./VerdictCard";
 import { MarketBriefCard } from "./MarketBriefCard";
+import { ScanCard } from "./ScanCard";
+import { surveyAnswerText, type ScanBlockData } from "@/lib/copilot/survey";
 import type { BriefBlockData } from "@/lib/copilot/brief";
 import { useWallet } from "@/lib/wallet/WalletProvider";
 import type { PageContext } from "@/lib/copilot/page";
@@ -522,7 +524,13 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
 
   const panelAnswer = (itemId: string, answers: PanelAnswerPayload) => {
     const label = `${answers.filter((a) => !a.skip && a.optionIds.length > 0).length} answered`;
+    const panel = items.find((x) => x.id === itemId);
     setItems((xs) => xs.map((x) => (x.id === itemId && x.kind === "panel" ? { ...x, answered: label } : x)));
+    // Sigma's survey: the answers go back as one plain message in the user's words, then Sigma answers.
+    if (panel && panel.kind === "panel" && panel.panelId.startsWith("survey_")) {
+      void send(surveyAnswerText(panel.questions, answers));
+      return;
+    }
     // Send each answer sequentially, starting the loop on the first one.
     // TODO(WP-L2): replace with a batch endpoint when available.
     const toSend = answers.filter((a) => !a.skip || a.optionIds.length > 0);
@@ -744,21 +752,22 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
               </div>
             </div>
 
-            <div className="sw-modes">
-              {MODES.map((m) =>
-                mode === m.id ? (
-                  <div
-                    key={m.id}
-                    className={`sw-prompts sw-mode--${m.id}`}
-                    role="region"
-                    aria-label={`${m.title} questions`}
-                  >
+            {/* A chosen mode's starter questions take the whole area; the three cards come back with Back. */}
+            {mode ? (
+              (() => {
+                const m = MODES.find((x) => x.id === mode)!;
+                return (
+                  <div className={`sw-prompts sw-prompts--full sw-mode--${m.id}`} role="region" aria-label={`${m.title} questions`}>
                     <div className="sw-prompts__head">
-                      <span>Tap a question to start</span>
+                      <span className="sw-prompts__title">
+                        <SigmaPet state={m.pet} size={28} animate={false} />
+                        {m.title}
+                      </span>
                       <button type="button" className="sw-iconbtn" aria-label="Back" onClick={() => setMode(null)}>
                         <Icon name="close" size={14} />
                       </button>
                     </div>
+                    <span className="sw-prompts__hint">Tap a question to start</span>
                     {m.prompts.map((p) => (
                       <button key={p} type="button" className="sw-prompt" onClick={() => sendFromUser(p)}>
                         {p}
@@ -766,7 +775,11 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
                       </button>
                     ))}
                   </div>
-                ) : (
+                );
+              })()
+            ) : (
+            <div className="sw-modes">
+              {MODES.map((m) => (
                   <button
                     key={m.id}
                     type="button"
@@ -790,9 +803,9 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
                       <span className="sw-mode__text">{m.text}</span>
                     </span>
                   </button>
-                )
-              )}
+              ))}
             </div>
+            )}
           </div>
         ) : (
           items.map((it) => {
@@ -960,6 +973,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
                     {bkey === "strategy@1" && <StrategyCard card={it.data as StrategyCardEvent} onDeploy={() => deploy(it.data as StrategyCardEvent)} />}
                     {bkey === "next_steps@1" && <NextSteps card={it.data as NextStepsEvent} disabled={busy} onAction={act} />}
                     {bkey === "verdict@1" && <VerdictCard data={it.data as VerdictBlockData} />}
+                    {bkey === "scan@1" && <ScanCard data={it.data as ScanBlockData} />}
                     {bkey === "brief@1" && <MarketBriefCard data={it.data as BriefBlockData} disabled={busy} onAction={act} />}
                     {bkey === "deploy@1" && <DeployCard data={it.data as DeployBlockData} />}
                     {bkey === "order@1" && (
@@ -1073,7 +1087,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
           aria-label="Message"
         />
         <div className="sw-composer__bar">
-          {!inline && (
+          {(
           <div className="fl-seg sw-access" role="radiogroup" aria-label="Access mode">
             <button
               type="button"
@@ -1101,7 +1115,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
           )}
           {tabHint && (
             <span className="sw-tabhint" aria-hidden="true">
-              <kbd>Tab</kbd> {tabHint}
+              <kbd>Tab</kbd> <span className="sw-tabhint__text">{tabHint}</span>
             </span>
           )}
           <span className="sw-composer__spacer" />

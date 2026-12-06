@@ -2,6 +2,16 @@
 
 Every agent appends an entry before it stops, at the top, under this header. Both roles read the top entries before starting. Keep entries short and factual.
 
+## 2026-12-07 01:50 (ICT) - web - Opus (survey before broad picks, market scan, access switch inline, header and prompts; branch web/copilot-merge, local only)
+
+- Did:
+  - Broad picks ("which token should I buy/sell and which strategy"): new playbook `pick_for_me`; tool `survey_user` shows a code-built 3-question panel (horizon, risk, amount; `lib/copilot/survey.ts`) and ends the turn; the browser sends the answers as one plain message ("My answers: ..."). Then tool `market_scan` shows one table of SOL, BTC, ETH, HYPE (`ScanCard`, built from the same brief code) and Sigma gives one pick in a short note with one agent card. An agent card after the written answer ends the turn (no trailing text). Survey labels avoid order words so they never parse as an order.
+  - Agent card history now reads the operator's marketplace backtests (`operatorBacktest` in `engine.ts`: Neutral Carry default preset at 1x, Regime research preset), with Phoenix's shorter figure in the note; before, only SOL had a figure.
+  - Manual / Full access switch shown in the inline Sigma (trade AI Copilot tab, strategy Ask AI). Trade layout: Sigma fills the operator's bounded column above Analyze (`:has()` rule), checked at 800, 900, 1080 px.
+  - `MarketplaceHeader` (the `/chat` header): "My agent" became "Account", as on the operator's screens.
+  - Home: a chosen mode's starter questions take the whole area (`sw-prompts--full`), in `/chat` and the panel.
+- Tests: 748 / 744 / 0 skipped, 4 failures in `test/backgrounds.test.ts` (parallel session). tsc clean. Browser (live LLM): survey, answers, scan, BTC Neutral Carry pick with one card.
+
 ## 2026-12-07 01:10 (ICT) - web - Opus (/chat is the copilot, panel layout; branch web/copilot-merge, local only)
 
 - Did: the full copilot moved to `/chat` (`app/chat/page.tsx`, replaces main's Chat placeholder); `/copilot` redirects to `/chat` and keeps `?q=`. Copilot-owned links updated (`MarketplaceHeader`, `AppHeader`, `GlobalLauncher` skip list, deploy stub). The operator's pages that link `/copilot` still work through the redirect.

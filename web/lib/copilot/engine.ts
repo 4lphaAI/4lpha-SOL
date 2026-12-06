@@ -19,7 +19,8 @@ import { walkToolResult } from "./sources";
 import { resolvePlaybook } from "./playbooks";
 import { briefForModel, buildBrief } from "./brief";
 import { describePage, type PageContext } from "./page";
-import { copilotContext, names as setupNames, presetOptions, type Setup, type Strategy as SetupStrategy } from "../backtests";
+import { scanFromBriefs, surveyDone, surveyQuestions } from "./survey";
+import { backtestFor, copilotContext, names as setupNames, presetOptions, researchPreset, type Setup, type Strategy as SetupStrategy } from "../backtests";
 import { historyCard as setupHistoryCard } from "../backtestHistory";
 import { liveCapErrors, liveOrdersEnabled, placeLiveOrder } from "./order/live";
 import { computeOrder } from "./order/compute";
@@ -75,14 +76,16 @@ export type Session = {
 const MAX_STEPS = 12;
 const MAX_TURN_MS = 60_000;
 /** Tools whose figures come only from markets, funding and candles (live when plane.liveMarkets). */
-const MARKET_TOOLS = new Set(["market_brief", "market_snapshot", "funding_history", "carry_signal", "trend_signal", "carry_economics"]);
+const MARKET_TOOLS = new Set(["market_scan", "market_brief", "market_snapshot", "funding_history", "carry_signal", "trend_signal", "carry_economics"]);
 /** Tools whose results carry market or backtest figures. */
-const DATA_TOOLS = new Set(["setup_report", "market_brief", "market_snapshot", "funding_history", "backtest_summary", "carry_signal", "trend_signal", "agent_status", "carry_economics", "buffer_check"]);
+const DATA_TOOLS = new Set(["market_scan", "setup_report", "market_brief", "market_snapshot", "funding_history", "backtest_summary", "carry_signal", "trend_signal", "agent_status", "carry_economics", "buffer_check"]);
 const MAX_QUESTIONS_PER_TURN = 2;
 const MAX_HISTORY = 40;
 
 const TOOL_ACTIVITY: Record<string, ToolActivity> = {
   product_facts: { action: "read", domains: ["strategy"], visibility: "primary", label: { running: "Reading strategy facts", done: "Read strategy facts" } },
+  survey_user: { action: "collect", domains: ["strategy"], visibility: "hidden", label: { running: "Asking a few questions", done: "Asked a few questions" } },
+  market_scan: { action: "analyze", domains: ["market", "derivatives"], visibility: "primary", label: { running: "Scanning the four markets", done: "Scanned the four markets" } },
   setup_report: { action: "backtest", domains: ["strategy", "market"], visibility: "primary", label: { running: "Reading the setup's backtest", done: "Read the setup's backtest" } },
   market_brief: { action: "analyze", domains: ["market", "derivatives"], visibility: "primary", label: { running: "Reading the market", done: "Read the market" } },
   market_snapshot: { action: "read", domains: ["market", "derivatives"], visibility: "primary", label: { running: "Checking markets", done: "Checked markets" } },
@@ -107,6 +110,18 @@ export const TOOLS: ToolSpec[] = [
     name: "product_facts",
     description: "What each enabled strategy does: markets, limits, presets, fees, rules, risks, permissions. Call before explaining or configuring a strategy.",
     parameters: { type: "object", properties: { strategyId: { type: "string" } } },
+  },
+  {
+    name: "survey_user",
+    description:
+      "Show a short survey (holding horizon, risk, amount) before answering a broad question such as which token to buy or sell, which strategy to use, or where to start, when the user has not said these yet. Code builds the questions. After calling it, end your turn with no text; the answers arrive as the user's next message.",
+    parameters: { type: "object", properties: {} },
+  },
+  {
+    name: "market_scan",
+    description:
+      "One compact table of the four agent markets (SOL, BTC, ETH, HYPE): price, 7-day change, 4h trend, funding now and its 7-day average, and the Neutral Carry entry rule. Use it to compare markets in one card instead of one card per market.",
+    parameters: { type: "object", properties: {} },
   },
   {
     name: "setup_report",
@@ -484,6 +499,41 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       const pick = id ? list.filter((s) => s.id === id) : list;
       return JSON.stringify({ strategies: cleanFacts(pick.length ? pick : list) });
     }
+    case "survey_user": {
+      const texts = session.messages.filter((m) => m.role === "user" && typeof m.content === "string").map((m) => m.content as string);
+      if (surveyDone(texts)) return JSON.stringify({ alreadyAnswered: true, note: "The user already answered the survey in this conversation. Use their answers." });
+      if (session.shownCards.has("survey")) return JSON.stringify({ shown: true, note: "End your turn now with no text." });
+      session.shownCards.add("survey");
+      emitBlock(emit, "question_panel", 1, { panelId: `survey_${randomUUID().slice(0, 8)}`, survey: true, questions: surveyQuestions() });
+      return JSON.stringify({ shown: true, note: "End your turn now with no text. The answers arrive as the next user message." });
+    }
+    case "market_scan": {
+      const symbols = ["SOL", "BTC", "ETH", "HYPE"];
+      const [markets, strategies] = await Promise.all([plane.markets().catch(() => null), plane.strategies().catch(() => [] as Strategy[])]);
+      const carry = strategies.find((x) => x.id === "neutral-carry");
+      const live = !plane.sample || !!plane.liveMarkets;
+      const briefs = await Promise.all(
+        symbols.map(async (symbol) => {
+          const [candles, funding] = await Promise.all([
+            plane.candles ? plane.candles(symbol).catch(() => null) : Promise.resolve(null),
+            plane.funding(symbol, "phoenix").catch(() => null),
+          ]);
+          return buildBrief({ symbol, markets, candles, funding, carry, live });
+        }),
+      );
+      const scan = scanFromBriefs(briefs, live);
+      if (!session.shownCards.has("scan")) {
+        session.shownCards.add("scan");
+        emitBlock(emit, "scan", 1, scan);
+      }
+      return JSON.stringify({
+        dataSource: live ? "live Phoenix market data" : "sample",
+        asOf: scan.asOf,
+        markets: scan.rows.map((r) => ({ symbol: r.symbol, price: r.price, change7d: r.change7d?.value ?? "unknown", trend: r.trend.label, fundingNowAYear: r.fundingNow, funding7dAYear: r.funding7d, carryEntryRule: r.carry.label })),
+        note: "The user sees these four rows as one table card. Do not copy it. Pick at most one market and one strategy (or say wait), and say why in a few sentences. Rates are now or past averages, never expected returns. No price targets.",
+        sources: [sourceRef("phoenix", "Phoenix market data", markets)],
+      });
+    }
     case "setup_report": {
       const page = session.page;
       const strategy = (str(args.strategy) ?? page?.strategy) as SetupStrategy | undefined;
@@ -563,13 +613,14 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       const list = await plane.strategies();
       const s = list.find((x) => x.id === strategyIdOf(args.strategyId));
       if (!s) return JSON.stringify({ error: "Unknown strategy. Use product_facts." });
-      const history = agentHistory(await plane.backtest(s.id).catch(() => null), s.id);
+      // The marketplace backtests (same figures as the cards), else the plane's.
+      const history = agentHistory(operatorBacktest(s) ?? (await plane.backtest(s.id).catch(() => null)), s.id);
       const card = agentCard(s, str(args.market)?.toUpperCase(), history);
       if (!session.shownCards.has(card.cardId)) {
         session.shownCards.add(card.cardId);
         emit({ type: "agent_card", card });
       }
-      return JSON.stringify({ shown: true, note: "The user sees the agent card with a market picker, history chart and a Set up button. Add two or three sentences on why it fits and the main risk; do not call ask_user." });
+      return JSON.stringify({ shown: true, note: "The user sees the agent card with a market picker, history chart and a Set up button. The card closes the answer: if you already wrote why it fits, write nothing more; otherwise two sentences on why it fits and the main risk. Do not call ask_user." });
     }
     case "carry_signal": {
       const symbol = str(args.symbol)?.toUpperCase() ?? session.answers.market ?? "SOL";
@@ -745,6 +796,30 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
     default:
       return JSON.stringify({ error: `Unknown tool ${call.name}.` });
   }
+}
+
+/**
+ * The operator's marketplace backtest for an agent card, per market, in the shape agentHistory reads.
+ * Neutral Carry: the default preset at 1x on Hyperliquid funding (Phoenix's shorter figure in the note).
+ * Regime Switch: the research preset. Grid: none (its figures are per range preset, shown on its page).
+ */
+function operatorBacktest(s: Strategy): unknown {
+  const rows = s.markets.flatMap((market) => {
+    if (s.id === "neutral-carry") {
+      const r = backtestFor({ strategy: "neutral-carry", market, preset: s.defaultPreset, leverage: 1 });
+      if (!r || r.kind !== "neutral-carry") return [];
+      const hl = r.row.hyperliquid, ph = r.row.phoenix;
+      return [{ symbol: market, fundingSource: "hyperliquid", from: hl.from, to: hl.to, byYear: hl.byYear, apr: hl.apr, maxDrawdown: hl.maxDrawdown, phoenix: ph ? { from: ph.from, apr: ph.apr } : null }];
+    }
+    if (s.id === "regime") {
+      const r = backtestFor({ strategy: "regime", market, preset: researchPreset, leverage: 1 });
+      if (!r || r.kind !== "regime") return [];
+      const row = r.row as { period: { from: string; to: string }; returnByYear: Record<string, number>; apr: number; maxDrawdown: number };
+      return [{ symbol: market, fundingSource: "hyperliquid", from: row.period.from, to: row.period.to, byYear: Object.fromEntries(Object.entries(row.returnByYear).map(([y, v]) => [y, String(v)])), apr: String(row.apr), maxDrawdown: String(row.maxDrawdown) }];
+    }
+    return [];
+  });
+  return rows.length ? { markets: rows } : null;
 }
 
 function trimHistory(session: Session) {
@@ -985,6 +1060,7 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
     if (!res.toolCalls.length) return;
 
     let stop = false;
+    let surveyShown = false;
     const runOne = async (call: ToolCall): Promise<{ call: ToolCall; out: string | null; completed: boolean }> => {
       const activity = TOOL_ACTIVITY[call.name];
       const toolId = call.id;
@@ -1054,6 +1130,9 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
       }
       if (out !== null) session.messages.push({ role: "tool", tool_call_id: outcome.call.id, content: toolMessageContent(out) });
       if (outcome.call.name === "offer_next_steps" && (out?.includes('"shown":true') || out?.includes('"skipped"'))) stop = true;
+      if (outcome.call.name === "survey_user" && out?.includes('"shown":true')) surveyShown = true;
+      // An agent card after the written answer closes it, like the follow-up buttons.
+      if (outcome.call.name === "suggest_agent" && out?.includes('"shown":true')) stop = true;
     }
     await persistSession(session);
     if (outcomes.some((outcome) => outcome.out?.includes('"budget_exhausted"'))) {
@@ -1072,6 +1151,8 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
     }
     // The buttons close the answer once it is written; a turn with data but no answer yet gets one more step.
     if (signal?.aborted) return;
+    // The survey waits for the user's answers: no more model text this turn.
+    if (surveyShown) return;
     if (stop && answered) return;
     if (session.pending.size) return; // wait for the user's answers
   }

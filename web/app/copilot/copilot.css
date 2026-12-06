@@ -611,7 +611,10 @@ a.fl-btn[href="/copilot"][style*="position: fixed"], a.fl-btn[href="/chat"][styl
 .sigma-inline .mb__table td { padding: 6px 12px; }
 .sigma-inline .rt__table th, .sigma-inline .rt__table td { padding: 7px 10px; font-size: 12px; }
 /* Trade screen: the thread fills the tab and scrolls; strategy Ask AI: the thread is capped so the setup card stays close. */
-.sigma-inline--trade { --sw-zoom: 1.1; flex: none; height: clamp(380px, calc(100dvh / var(--sw-zoom) - 330px), 680px); min-height: 0; overflow: hidden; }
+/* Trade: the operator's panel is a bounded column; Sigma takes the space left above the Analyze button
+   and its own list scrolls. Below 260 px the panel itself scrolls. */
+.ticket-copilot-content:has(.sigma-inline--trade) { min-height: 0; }
+.sigma-inline--trade { flex: 1 1 0; min-height: 260px; overflow: hidden; }
 .sigma-inline--trade .cp { height: 100%; overflow: hidden; }
 .sigma-inline--ask .cp__list { max-height: 460px; }
 .sigma-inline--ask .cp__list:empty { display: none; }
@@ -634,3 +637,27 @@ a.fl-btn[href="/copilot"][style*="position: fixed"], a.fl-btn[href="/chat"][styl
 
 /* A page with Sigma in its own panel hides the floating launcher (it would cover the box). */
 body[data-sigma-inline] [data-sigma-launcher] { display: none; }
+
+/* A chosen mode's starter questions fill the whole home area (not one card's box). */
+.sw-prompts--full { width: 100%; margin-top: var(--space-4); min-height: 228px; gap: 6px; }
+.sw-prompts--full .sw-prompts__head { margin-bottom: 2px; }
+.sw-prompts__title { display: inline-flex; align-items: center; gap: 10px; font: 600 15px/1.2 var(--font-sans); color: var(--ink-1); }
+.sw-prompts__hint { font: 400 12px/1.3 var(--font-sans); color: var(--text-subtle); margin-bottom: 4px; }
+.sw-prompts--full .sw-prompt { padding: 12px 14px; font-size: 14px; }
+.sw--compact .sw-prompts--full { min-height: 0; margin-top: var(--space-2); }
+.sw--compact .sw-prompts--full .sw-prompt { padding: 10px 12px; font-size: 13px; }
+/* Inline composers are narrow: keep the access switch and the Tab key, drop the hint words. */
+.sigma-inline .sw-tabhint__text { display: none; }
+.sigma-inline .sw-access .fl-seg__opt { height: 26px; padding: 0 8px; font-size: 12px; }
+
+/* Market scan card (sigma.scan@1) */
+.scan__wrap { overflow-x: auto; }
+.scan__table { width: 100%; border-collapse: collapse; font: var(--type-body); }
+.scan__table th { padding: 8px 12px; text-align: left; font: 500 11px/1.2 var(--font-sans); color: var(--text-subtle); border-bottom: var(--border-width) solid var(--line-1); white-space: nowrap; }
+.scan__table td { padding: 8px 12px; border-bottom: var(--border-width) solid var(--line-1); color: var(--ink-1); white-space: nowrap; }
+.scan__table tr:last-child td { border-bottom: none; }
+.scan__table td.fl-num--profit { color: var(--profit); }
+.scan__table td.fl-num--loss { color: var(--loss); }
+.scan__sym { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.sw--compact .scan__table th, .sw--compact .scan__table td { padding: 7px 6px; font-size: 12px; white-space: normal; }
+.sw--compact .scan__table .mb-pill { height: 20px; padding: 0 6px; font-size: 10px; }

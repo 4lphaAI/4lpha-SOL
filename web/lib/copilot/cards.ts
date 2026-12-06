@@ -134,7 +134,7 @@ export function regimeHistoryCard(data: unknown): HistoryCardEvent | null {
  */
 export function agentHistory(data: unknown, strategyId: string): Record<string, AgentHistory> | undefined {
   if (strategyId !== "neutral-carry" && strategyId !== "regime") return undefined;
-  const bt = data as { markets?: Array<{ symbol: string; from: string; to: string; byYear: Record<string, string>; apr: string | null; maxDrawdown: string | null; fundingSource?: string }> } | null;
+  const bt = data as { markets?: Array<{ symbol: string; from: string; to: string; byYear: Record<string, string>; apr: string | null; maxDrawdown: string | null; fundingSource?: string; phoenix?: { from: string; apr: string | null } | null }> } | null;
   if (!bt || !Array.isArray(bt.markets)) return undefined;
   const out: Record<string, AgentHistory> = {};
   for (const m of bt.markets) {
@@ -150,7 +150,7 @@ export function agentHistory(data: unknown, strategyId: string): Record<string, 
         { label: `${last} so far`, value: signedPct(m.byYear[last]), ...(lastV > 0 ? { tone: "profit" as const } : lastV < 0 ? { tone: "loss" as const } : {}) },
       ],
       byYear: years.map((y) => ({ label: y === last ? `${y}*` : y, value: Number(m.byYear[y]), text: signedPct(m.byYear[y]) })).filter((x) => Number.isFinite(x.value)),
-      note: `${strategyId === "regime" ? "Stayed below Neutral Carry alone in the same test. " : ""}${m.fundingSource === "phoenix" ? "Phoenix funding" : "Hyperliquid funding as proxy"}, ${m.from} to ${m.to}. * year to date. Past figures do not predict future ones.`,
+      note: `${strategyId === "regime" ? "Stayed below Neutral Carry alone in the same test. " : ""}${m.fundingSource === "phoenix" ? "Phoenix funding" : "Hyperliquid funding as proxy"}, ${m.from} to ${m.to}. * year to date.${m.phoenix ? ` Phoenix's own history is shorter: ${signedPct(m.phoenix.apr)} a year since ${m.phoenix.from}.` : ""} Past figures do not predict future ones.`,
     };
   }
   return Object.keys(out).length ? out : undefined;
