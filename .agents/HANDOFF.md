@@ -2,6 +2,24 @@
 
 Every agent appends an entry before it stops, at the top, under this header. Both roles read the top entries before starting. Keep entries short and factual.
 
+## 2026-12-07 (ICT) - web - Sonnet (Grid + Regime + live market wiring)
+
+- Did:
+  - `web/lib/livePlane.ts` (new): maps live Phoenix tickers/funding/candles to plane API shapes. Copilot's market_snapshot, funding_history, carry_signal and trend_signal now show real prices and Phoenix funding rates when PLANE_URL is unset.
+  - `web/lib/plane.ts`: routes market/funding/candles to livePlane when PLANE_URL is unset; strategy/backtest/agent fall back to fixtures.
+  - `web/fixtures/strategies.json`: added Grid (Medium + Wide range presets) and Regime Switch (Auto preset) with honest rules, risks, and permissions.
+  - `web/fixtures/strategies-regime-backtest.json` (new): by-year returns 2023-2026, honest vs-carry note (8.2% vs 11.3% for Neutral Carry alone).
+  - `web/lib/fixturePlane.ts`: added regime backtest route.
+  - `web/lib/copilot/engine.ts`: grid_outcomes now loads distribution from plane.backtest('grid') and maps to GridDistribution (bps). backtest_summary routes 'regime' to regimeHistoryCard. Tool description updated (no "P-12" mention, honesty note).
+  - `web/lib/copilot/cards.ts`: added regimeHistoryCard() with vsCarryNote, same style as carryHistoryCard.
+  - `web/components/design/` (8 files): all /chat nav links → /copilot.
+  - `web/app/chat/page.tsx`: redirect /chat → /copilot.
+  - `web/components/copilot/GlobalLauncher.tsx` (new): floating sigma launcher on every page.
+  - `web/app/layout.tsx`: GlobalLauncher added.
+- Contract: none.
+- Tests: 483 / 483 / 0.
+- Open: SEC-07 (live eval with qwen3.8-flash) and SEC-08 (manual red-team) before video. Dec 8 items: mainnet demo, pitch video. Plane API: set PLANE_URL in .env.local when plane deploys.
+
 ## 2026-12-06 (ICT) - web - Sonnet (global launcher + merge + nav fix)
 
 - Did:

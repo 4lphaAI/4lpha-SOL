@@ -137,7 +137,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: "grid_outcomes",
-    description: "Show the Grid strategy's outcome distribution (win rate, median, worst 10%, worst) for the user's amount. Returns unknown until the P-12 backtest is available. Call when the user asks about Grid results or risk.",
+    description: "Show the Grid strategy's outcome distribution (win rate, median, worst 10%, worst) for the user's amount. Never present median as an expected return. Call when the user asks about Grid results or risk.",
     parameters: {
       type: "object",
       properties: { rangePreset: { type: "string" }, amountMicro: { type: "string" } },
