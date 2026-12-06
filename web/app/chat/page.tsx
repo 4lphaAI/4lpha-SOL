@@ -1,7 +1,7 @@
-import { redirect } from "next/navigation";
+import DesignScreen from "../../components/design/DesignScreen";
 
-export const metadata = { title: "4lpha SOL: Copilot" };
+export const metadata = { title: "Chat" };
 
 export default function Page() {
-  redirect("/copilot");
+  return <DesignScreen name="Chat" />;
 }

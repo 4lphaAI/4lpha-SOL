@@ -1,5 +1,5 @@
 import { ScreenButton } from "../../../components/ScreenButton";
-export const metadata = { title: "4lpha SOL: Withdraw to your wallet" };
+export const metadata = { title: "Withdraw to your wallet" };
 export default function Page() {
   return (
     <>

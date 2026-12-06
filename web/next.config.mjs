@@ -1,23 +1,14 @@
 export default {
-  reactStrictMode: true,
-  poweredByHeader: false,
+  transpilePackages: ["@4lpha/phoenix-manual"],
+  serverExternalPackages: ["@ellipsis-labs/rise"],
   devIndicators: false,
+  // A detached Windows dev server otherwise opens a console for each short-lived Next worker.
+  experimental: process.platform === "win32" && process.env.NODE_ENV === "development" ? { workerThreads: true } : {},
   // next dev would otherwise write an AGENTS.md into web/ on every start.
   agentRules: false,
   turbopack: { root: import.meta.dirname },
   async redirects() {
     return [
-      // Futures DCA is not a v1 strategy (CLAUDE.md ruling 4): its old routes go to the marketplace.
-      {
-        source: "/strategies/futures-dca",
-        destination: "/",
-        permanent: false,
-      },
-      {
-        source: "/marketplace/futures-dca",
-        destination: "/",
-        permanent: false,
-      },
       // 2026-12-05 Claude Design export (*.dc.html artboards).
       {
         source: "/Main.dc.html",
@@ -51,7 +42,7 @@ export default {
       },
       {
         source: "/DcaDetail.dc.html",
-        destination: "/",
+        destination: "/strategies/futures-dca",
         permanent: false,
       },
       {
@@ -96,13 +87,8 @@ export default {
         permanent: false,
       },
       {
-        source: "/copilot.html",
-        destination: "/copilot",
-        permanent: false,
-      },
-      {
         source: "/copilot-panel.html",
-        destination: "/copilot/preview",
+        destination: "/copilot",
         permanent: false,
       },
       {
@@ -157,7 +143,7 @@ export default {
       },
       {
         source: "/marketplace-futures-dca.html",
-        destination: "/",
+        destination: "/marketplace/futures-dca",
         permanent: false,
       },
       {

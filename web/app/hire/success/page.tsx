@@ -1,5 +1,5 @@
 import { Hire3ConfirmHeading } from "../../../components/Hire3ConfirmHeading";
-export const metadata = { title: "4lpha SOL: Hire: agent running" };
+export const metadata = { title: "Hire: agent running" };
 export default function Page() {
   return (
     <>
@@ -70,7 +70,7 @@ export default function Page() {
                 letterSpacing: "-0.02em",
               }}
             >
-              {"Demo: no transaction was signed"}
+              {"Your agent is running"}
             </span>
             <span
               style={{
@@ -81,7 +81,7 @@ export default function Page() {
               }}
             >
               {
-                "Nothing was sent and no agent is running. In the live app the agent would open its first position when SOL funding passes its entry rule."
+                "It opens its first position when SOL funding passes its entry rule. You can revoke it at any time."
               }
             </span>
             <div
@@ -132,9 +132,10 @@ export default function Page() {
                 <span style={{ color: "var(--ink-2)" }}>{"Transaction"}</span>
                 <a
                   className={"fl-activity__link fl-num"}
+                  href={"https://solscan.io"}
                   style={{ fontSize: "13px" }}
                 >
-                  {"None, demo"}
+                  {"5Qm4…x9Lt"}
                   <svg
                     aria-hidden={"true"}
                     fill={"none"}

@@ -5,11 +5,14 @@
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { useWallet } from "../../lib/wallet/WalletProvider";
+import { useAvailableUsdc } from "../../lib/wallet/useAvailableUsdc";
 
 const SCREENS = {
   Main: dynamic(() => import("./Main"), { ssr: false }),
   CarryDetail: dynamic(() => import("./CarryDetail"), { ssr: false }),
   GridConfigure: dynamic(() => import("./GridConfigure"), { ssr: false }),
+  DcaDetail: dynamic(() => import("./DcaDetail"), { ssr: false }),
   RegimeDetail: dynamic(() => import("./RegimeDetail"), { ssr: false }),
   HireFund: dynamic(() => import("./HireFund"), { ssr: false }),
   HirePermissions: dynamic(() => import("./HirePermissions"), { ssr: false }),
@@ -24,7 +27,10 @@ const SCREENS = {
 /** @param {{ name: keyof typeof SCREENS, market?: string }} props */
 export default function DesignScreen({ name, market }) {
   const Screen = SCREENS[name];
-  return <Screen market={market} />;
+  const { address } = useWallet();
+  const agentPanel = ["CarryDetail", "GridConfigure", "DcaDetail", "RegimeDetail"].includes(name);
+  const availableUsdc = useAvailableUsdc(agentPanel ? address : null);
+  return <Screen market={market} availableUsdc={availableUsdc} />;
 }
 
 /**

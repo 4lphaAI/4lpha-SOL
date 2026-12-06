@@ -1,4 +1,6 @@
+import { cardFacts } from "../lib/backtestCards";
 export function SolFuturesDcaCard() {
+  const report = cardFacts({strategy:"futures-dca",market:"SOL",preset:"long",leverage:2});
   return (
     <article className={"sol-mcard"}>
       <div
@@ -352,7 +354,7 @@ export function SolFuturesDcaCard() {
               whiteSpace: "nowrap",
             }}
           >
-            <span>{"Backtest"}</span>
+            <span>{report.metric}</span>
           </span>
           <span
             style={{
@@ -361,7 +363,7 @@ export function SolFuturesDcaCard() {
               whiteSpace: "nowrap",
             }}
           >
-            <span>{"Not run yet"}</span>
+            <span title={report.note}>{report.value}</span>
           </span>
         </div>
       </div>

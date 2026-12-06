@@ -22,6 +22,8 @@ export function isSymbolLike(value: string): boolean {
 
 /** One market in the Trade picker: Phoenix metadata plus its latest stats. */
 export interface TradeMarket {
+  readonly takerFeeBps?: number | null;
+  readonly maxOrderFeeBps?: number | null;
   readonly symbol: string;
   readonly name: string;
   readonly logo: string | null;

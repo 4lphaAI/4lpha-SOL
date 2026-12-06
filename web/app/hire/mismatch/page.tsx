@@ -1,6 +1,6 @@
 import { Hire3ConfirmHeading } from "../../../components/Hire3ConfirmHeading";
 export const metadata = {
-  title: "4lpha SOL: Hire step 3: Transaction mismatch",
+  title: "Hire step 3: Transaction mismatch",
 };
 export default function Page() {
   return (

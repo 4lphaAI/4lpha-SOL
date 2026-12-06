@@ -1,4 +1,5 @@
-export const metadata = { title: "4lpha SOL: Copilot panel: validated draft" };
+import { CarryHistoryValue, FundingNow } from "../../../components/CarryHistoryValue";
+export const metadata = { title: "Copilot panel: validated draft" };
 export default function Page() {
   return (
     <>
@@ -154,7 +155,7 @@ export default function Page() {
             }}
           >
             <p style={{ margin: "0px" }}>
-              {"It pays something, but less than the current rate suggests."}
+              {"The historical return depends on the buffer and the funding source."}
             </p>
             <p style={{ margin: "0px", color: "var(--ink-2)" }}>
               {
@@ -181,7 +182,7 @@ export default function Page() {
               }}
             >
               <span className={"fl-eyebrow"}>
-                {"Backtest on Hyperliquid funding, SOL"}
+                {"SOL Standard 1x · Hyperliquid funding proxy"}
               </span>
               <span
                 className={"fl-tier fl-tier--registry"}
@@ -209,7 +210,7 @@ export default function Page() {
                   className={"fl-num fl-num--profit"}
                   style={{ fontSize: "13px" }}
                 >
-                  {"+9.6%"}
+                  <CarryHistoryValue field="2023" />
                 </span>
               </div>
               <div
@@ -225,7 +226,7 @@ export default function Page() {
                   className={"fl-num fl-num--profit"}
                   style={{ fontSize: "13px" }}
                 >
-                  {"+27.6%"}
+                  <CarryHistoryValue field="2024" />
                 </span>
               </div>
               <div
@@ -241,7 +242,7 @@ export default function Page() {
                   className={"fl-num fl-num--profit"}
                   style={{ fontSize: "13px" }}
                 >
-                  {"+3.4%"}
+                  <CarryHistoryValue field="2025" />
                 </span>
               </div>
               <div
@@ -257,7 +258,7 @@ export default function Page() {
                   className={"fl-num fl-num--profit"}
                   style={{ fontSize: "13px" }}
                 >
-                  {"+1.3%"}
+                  <CarryHistoryValue field="2026" />
                 </span>
               </div>
             </div>
@@ -272,8 +273,8 @@ export default function Page() {
                 color: "var(--ink-2)",
               }}
             >
-              <span>{"Phoenix, Nov 2025 to Nov 2026"}</span>
-              <span className={"fl-num fl-num--profit"}>{"+1.3% a year"}</span>
+              <span><CarryHistoryValue field="period" /></span>
+              <span className={"fl-num fl-num--profit"}><CarryHistoryValue field="phoenix" /></span>
             </div>
             <div
               style={{
@@ -288,7 +289,7 @@ export default function Page() {
             >
               <span>{"Funding now, can change"}</span>
               <span className={"fl-num"} style={{ color: "var(--ink-1)" }}>
-                {"10.9% a year"}
+                <FundingNow />
               </span>
             </div>
           </div>
@@ -301,7 +302,7 @@ export default function Page() {
             }}
           >
             {
-              "2026 has been a low year. If you want to try it, I can draft one for you."
+              "The 2026 figure covers the available history through 3 December."
             }
           </p>
           <div

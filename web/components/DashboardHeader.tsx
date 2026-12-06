@@ -22,7 +22,7 @@ export function DashboardHeader() {
       >
         <a
           className={"fl-navlink"}
-          href={"/copilot"}
+          href={"/chat"}
           style={{
             display: "flex",
             alignItems: "center",

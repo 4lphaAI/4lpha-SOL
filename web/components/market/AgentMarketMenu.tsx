@@ -20,7 +20,9 @@ export interface AgentMarketMenuProps {
 }
 
 export default function AgentMarketMenu({ current, onPick, collateral }: AgentMarketMenuProps) {
-  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<"hover" | "click" | null>(null);
+  const open = mode !== null;
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [tickers, setTickers] = useState<readonly Ticker[]>([]);
   const [meta, setMeta] = useState<readonly TradeMarket[]>([]);
   const boxRef = useRef<HTMLSpanElement>(null);
@@ -31,10 +33,13 @@ export default function AgentMarketMenu({ current, onPick, collateral }: AgentMa
     const unM = subscribeTradeMarkets(setMeta);
     const onDown = (e: PointerEvent) => {
       const panel = boxRef.current?.parentElement;
-      if (panel && e.target instanceof Node && !panel.contains(e.target)) setOpen(false);
+      if (panel && e.target instanceof Node && !panel.contains(e.target)) setMode(null);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        if (boxRef.current?.contains(document.activeElement)) triggerRef.current?.focus();
+        setMode(null);
+      }
     };
     window.addEventListener("pointerdown", onDown);
     window.addEventListener("keydown", onKey);
@@ -47,17 +52,23 @@ export default function AgentMarketMenu({ current, onPick, collateral }: AgentMa
   }, [open]);
 
   return (
-    <span ref={boxRef} style={{ position: "absolute", inset: 0 }}>
+    <span ref={boxRef} style={{ position: "absolute", inset: 0 }}
+      onPointerEnter={(e) => { if (e.pointerType === "mouse") setMode((previous) => previous ?? "hover"); }}
+      onPointerLeave={(e) => { if (e.pointerType === "mouse" && mode === "hover") setMode(null); }}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMode(null); }}
+    >
       <button
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={"Market: " + current + ". Change market"}
-        onClick={() => setOpen((o) => !o)}
+        ref={triggerRef}
+        onClick={() => setMode(mode === "click" ? null : "click")}
         style={{ position: "absolute", inset: 0, width: "100%", height: "100%", padding: 0, border: "none", background: "transparent", cursor: "pointer" }}
       />
       {open ? (
-        <div role="listbox" aria-label="Agent markets" style={{ position: "absolute", top: "calc(100% + 8px)", left: "-8px", zIndex: 80, width: "420px", padding: "6px", border: "1px solid var(--line-2)", borderRadius: "12px", background: "var(--raised)", boxShadow: "var(--shadow-modal)" }}>
+        <div style={{ position: "absolute", top: "100%", left: "-8px", paddingTop: "8px", zIndex: 80 }}>
+        <div role="listbox" aria-label="Agent markets" style={{ width: "420px", padding: "6px", border: "1px solid var(--line-2)", borderRadius: "12px", background: "var(--raised)", boxShadow: "var(--shadow-modal)" }}>
           <div style={{ display: "grid", gridTemplateColumns: "1.4fr 0.9fr 0.9fr 0.9fr", gap: "6px", padding: "6px 10px 8px", font: "500 11px/1 var(--font-sans)", color: "var(--ink-3)" }}>
             <span>{"Market"}</span>
             <span style={{ textAlign: "right" }}>{"Price"}</span>
@@ -78,7 +89,8 @@ export default function AgentMarketMenu({ current, onPick, collateral }: AgentMa
                 className="sol-mkrow"
                 {...(on ? { "aria-current": "true" as const } : {})}
                 onClick={() => {
-                  setOpen(false);
+                  setMode(null);
+                  triggerRef.current?.focus();
                   if (!on) onPick(k);
                 }}
                 style={{ display: "grid", gridTemplateColumns: "1.4fr 0.9fr 0.9fr 0.9fr", gap: "6px", alignItems: "center", width: "100%", minHeight: "44px", padding: "6px 10px", border: on ? "1px solid rgb(134 220 87 / 0.24)" : "1px solid transparent", borderRadius: "8px", background: on ? "var(--brand-tint)" : "transparent", color: "var(--ink-1)", font: "500 12px/1.2 var(--font-sans)", textAlign: "right", cursor: "pointer" }}
@@ -100,6 +112,7 @@ export default function AgentMarketMenu({ current, onPick, collateral }: AgentMa
             );
           })}
           <div style={{ padding: "8px 10px 4px", font: "400 11px/1.4 var(--font-sans)", color: "var(--ink-3)" }}>{"Agents trade these four Phoenix markets. Any other market: Trade."}</div>
+        </div>
         </div>
       ) : null}
     </span>

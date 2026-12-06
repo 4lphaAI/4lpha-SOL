@@ -5,12 +5,17 @@
 /* eslint-disable */
 import React from "react";
 import { DCLogic, css } from "./runtime";
+import { backtestFor, readSetup } from "../../lib/backtests";
 import { WalletAddress } from "../wallet/WalletButton";
 
 export default class HireFundScreen extends DCLogic {
   constructor(props) {
     super(props);
     this.state = { market: 'SOL', amount: '100', level: 'standard' };
+  }
+  componentDidMount() {
+    const setup = readSetup(new URLSearchParams(window.location.search));
+    if (setup?.strategy === 'neutral-carry' && backtestFor(setup)) this.setState({ market: setup.market, level: setup.preset.replace(/-hype$/, '') });
   }
   renderVals() {
     const m = this.state.market;

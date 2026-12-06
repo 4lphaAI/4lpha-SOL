@@ -5,7 +5,7 @@
    Never fill large areas with the brand green or a category hue.
    ─────────────────────────────────────────────────────────────────── */
 :root {
-  /* Base neutrals - page → raised surface */
+  /* Base neutrals — page → raised surface */
   --void: #15191d;
   --base: #1a1f24;
   --raised: #1f252b;
@@ -20,19 +20,19 @@
   --ink-4: #4b545c;
   --ink-inverse: #15191d;
 
-  /* Hairlines - 1px only, never 2px */
+  /* Hairlines — 1px only, never 2px */
   --line-1: rgb(255 255 255 / 0.07);
   --line-2: rgb(255 255 255 / 0.12);
   --line-3: rgb(255 255 255 / 0.20);
 
-  /* Brand green - from the 4lpha wordmark. CTAs, active state, focus. Sparingly. */
+  /* Brand green — from the 4lpha wordmark. CTAs, active state, focus. Sparingly. */
   --brand: #86dc57;
   --brand-hover: #9ce676;
   --brand-press: #66bb3c;
   --brand-tint: rgb(134 220 87 / 0.10);
   --brand-line: rgb(134 220 87 / 0.32);
 
-  /* Legacy aliases - earlier files referenced the gold accent. */
+  /* Legacy aliases — earlier files referenced the gold accent. */
   --gold: var(--brand);
   --gold-hover: var(--brand-hover);
   --gold-press: var(--brand-press);
@@ -54,7 +54,7 @@
   --loss: #e5484d;
   --flat: #a1a1a1;
 
-  /* Agent category hues - evenly spaced, low chroma, equal lightness.
+  /* Agent category hues — evenly spaced, low chroma, equal lightness.
      Used as 6px dots, 1px tinted borders and chip accents only. */
   --cat-grid: oklch(0.72 0.09 205);
   --cat-lp: oklch(0.70 0.10 258);
@@ -71,7 +71,7 @@
   --tier-registry: var(--ink-3);
   --tier-registry-line: var(--line-2);
 
-  /* Agentic Wallet integration badge - near-black chip, literal gold.
+  /* Agentic Wallet integration badge — near-black chip, literal gold.
      Independent of --brand; this is the one place gold isn't the green alias. */
   --integration-bg: #050505;
   --integration-gold: #F0B90B;
@@ -141,7 +141,7 @@
   --leading-normal: 1.5;
   --leading-relaxed: 1.65;
 
-  /* Weights - 700 is reserved for numeric emphasis and page titles */
+  /* Weights — 700 is reserved for numeric emphasis and page titles */
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
@@ -207,7 +207,7 @@
 /* tokens/borders.css */
 /* ── 4lpha borders, radii, elevation ─────────────────────────────────
    Flat surfaces. Depth comes from 1px hairlines and a step up in
-   surface value - never from glow or coloured shadow.
+   surface value — never from glow or coloured shadow.
    ─────────────────────────────────────────────────────────────────── */
 :root {
   --radius-xs: 4px;
@@ -596,6 +596,34 @@ button { font: inherit; color: inherit; }
 .sol-term__side{border-left:1px solid var(--line-1)}
 .sol-mcard{display:flex;flex-direction:column;gap:16px;padding:20px;border:1px solid var(--border-card);border-radius:var(--radius-md);background:var(--surface-card);transition:border-color var(--dur-base) var(--ease-out),background-color var(--dur-base) var(--ease-out)}
 .sol-mcard:hover{border-color:var(--border-card-hover);background:var(--surface-card-hover)}
+
+@media (hover: hover) and (pointer: fine) {
+  .sol-mcard[data-marketplace-card]:hover {
+    border-color: color-mix(in srgb, var(--brand) 32%, var(--border-card));
+    box-shadow: 0 0 10px color-mix(in srgb, var(--brand) 9%, transparent);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .sol-mcard[data-marketplace-card]::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    padding: 1px;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(circle 52px at var(--edge-spot, 50% 0%), color-mix(in srgb, var(--brand-hover) 80%, white), var(--brand) 48%, transparent);
+    mask: linear-gradient(white, white) content-box, linear-gradient(white, white);
+    mask-composite: exclude;
+    opacity: 0;
+    transition: opacity 320ms ease-out;
+  }
+  .sol-mcard[data-marketplace-card]:hover::after {
+    opacity: 1;
+    transition-duration: 220ms;
+  }
+}
+
 .sol-tag{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:var(--radius-xs);background:var(--raised-3);font:var(--weight-medium) var(--text-xs)/1 var(--font-sans);color:var(--ink-2);white-space:nowrap}
 .sol-dotted{text-decoration:underline dotted var(--ink-4);text-underline-offset:3px}
 .sol-side{display:flex;align-items:center;justify-content:center;height:36px;border:1px solid var(--line-2);border-radius:var(--radius-sm);background:var(--surface-sunken);color:var(--text-muted);font:var(--weight-semibold) var(--text-base)/1 var(--font-sans);cursor:pointer;transition:var(--transition-control)}
@@ -612,20 +640,3 @@ html{zoom:1.1}
 .sol-pill{display:inline-flex;align-items:center;height:32px;padding:0 14px;border:none;border-radius:8px;background:transparent;color:var(--ink-2);font:500 14px/1 var(--font-sans);cursor:pointer;transition:var(--transition-control)}
 .sol-pill:hover{color:var(--ink-1)}
 .sol-pill--on{background:var(--raised-3);color:var(--ink-1)}
-/* Phone width fixes: header, steps and large buttons stay inside the viewport */
-@media (max-width:520px){
-.fl-header{min-width:0}
-.fl-header .fl-netbtn span{display:none}
-.fl-header .fl-netbtn{padding:0 var(--space-4)}
-.fl-header .fl-btn{padding:0 var(--space-4)}
-.fl-btn{max-width:100%}
-.fl-btn--lg{white-space:normal;text-align:center;height:auto;min-height:var(--control-h-lg);padding-top:var(--space-3);padding-bottom:var(--space-3)}
-.fl-steps{flex-wrap:wrap;row-gap:var(--space-3)}
-}
-/* Tablet width fixes: header drops the search box and compacts */
-@media (max-width:980px){
-.fl-header .fl-input-wrap{display:none}
-.fl-header .fl-netbtn span{display:none}
-.fl-header .fl-netbtn{padding:0 var(--space-4)}
-.fl-header .fl-navlink{padding-left:6px!important;padding-right:6px!important}
-}

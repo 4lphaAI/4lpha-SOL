@@ -1,7 +1,7 @@
 import { DashboardHeader } from "../../../components/DashboardHeader";
 import { PriceTicker } from "../../../components/PriceTicker";
 import { ScreenButton } from "../../../components/ScreenButton";
-export const metadata = { title: "4lpha SOL: Dashboard: paused" };
+export const metadata = { title: "Dashboard: paused" };
 export default function Page() {
   return (
     <>

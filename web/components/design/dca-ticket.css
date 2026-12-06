@@ -1,0 +1,19 @@
+/* Futures DCA Manual form: the side toggle, leverage and shape chips, in the Trade ticket's tokens. */
+.dca-side { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border-radius: 8px; background: var(--raised-3); }
+.dca-side-btn { height: 30px; border: none; border-radius: 6px; cursor: pointer; font: 600 13px/1 var(--font-sans); background: transparent; color: var(--ink-3); }
+.dca-side-btn.long.on { background: var(--profit); color: var(--ink-inverse); }
+.dca-side-btn.short.on { background: var(--loss); color: #ffffff; }
+.dca-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dca-label { font: 600 13px/1 var(--font-sans); color: var(--ink-1); }
+.dca-lev { display: flex; gap: 2px; padding: 2px; border-radius: 6px; background: var(--raised-3); }
+.dca-lev button { height: 22px; padding: 0 9px; border: none; border-radius: 5px; cursor: pointer; font: 600 11px/1 var(--font-sans); background: transparent; color: var(--ink-3); }
+.dca-lev button.on { background: var(--ink-1); color: var(--ink-inverse); }
+.dca-chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 6px; }
+.dca-chip { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--line-2); background: transparent; color: var(--ink-2); font: 600 12px/1 var(--font-sans); }
+.dca-chip small { font: 500 10px/1.2 var(--font-sans); color: var(--ink-3); }
+.dca-chip.on { border-color: var(--ink-1); background: var(--ink-1); color: var(--ink-inverse); }
+.dca-chip.on small { color: var(--ink-inverse); opacity: 0.75; }
+.dca-adv { display: flex; align-items: center; justify-content: space-between; padding: 0; border: none; background: none; cursor: pointer;
+  color: var(--ink-1); font: 600 13px/1 var(--font-sans); }
+.dca-adds-note { gap: 8px; }

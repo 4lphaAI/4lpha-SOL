@@ -4,20 +4,20 @@ import type { ApiEnvelope, Bar, CandlesResponse, FundingResponse, Market, OrderB
 
 type Listener<T> = (value: T) => void;
 
-function poller<T>(url: string, intervalMs: number, pick: (body: unknown) => T | null) {
+function poller<T>(url: string, intervalMs: number, pick: (body: unknown) => T | null, unavailable?: T) {
   const listeners = new Set<Listener<T>>();
   let last: T | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const tick = async () => {
     try {
       const res = await fetch(url, { cache: "no-store" });
-      const value = res.ok ? pick(await res.json()) : null;
+      const value = (res.ok ? pick(await res.json()) : null) ?? unavailable ?? null;
       if (value !== null) {
         last = value;
         for (const l of listeners) l(value);
       }
     } catch {
-      // Keep the last good value; try again next interval.
+      if (unavailable !== undefined) { last = unavailable; for (const listener of listeners) listener(unavailable); }
     }
     if (listeners.size) timer = setTimeout(tick, intervalMs);
   };
@@ -112,11 +112,11 @@ export function subscribeTicker(symbol: string, listener: Listener<Ticker>) {
   });
 }
 
-/** The Trade picker list (top 20 crypto markets by volume), refreshed every 10 seconds. */
+/** The Trade picker list (top crypto markets by volume), refreshed every 10 seconds. */
 export const subscribeTradeMarkets = poller<readonly TradeMarket[]>("/api/market/markets", 10000, (body) => {
   const data = (body as ApiEnvelope<{ markets: readonly TradeMarket[] }>).data;
   return data && Array.isArray(data.markets) ? data.markets : null;
-});
+}, []);
 
 /** Live Phoenix L2 book for one market (top 20 levels per side). */
 export function subscribeOrderBook(symbol: string, listener: Listener<OrderBook>) {
@@ -139,7 +139,7 @@ const fundings = new Map<Market, ReturnType<typeof poller<FundingResponse>>>();
 export function subscribeFunding(symbol: Market, listener: Listener<FundingResponse>) {
   let sub = fundings.get(symbol);
   if (!sub) {
-    sub = poller<FundingResponse>("/api/market/funding/" + symbol, 60000, (body) => (body as ApiEnvelope<FundingResponse>).data ?? null);
+    sub = poller<FundingResponse>("/api/market/funding/" + symbol, 60000, (body) => (body as ApiEnvelope<FundingResponse>).data ?? null, { symbol, source: "phoenix", points: [], apr3d: null, apr7d: null, apr30d: null });
     fundings.set(symbol, sub);
   }
   return sub(listener);
@@ -152,7 +152,7 @@ export function subscribeCandles(symbol: Market, timeframe: Timeframe, listener:
   const key = symbol + ":" + timeframe;
   let sub = candleSubs.get(key);
   if (!sub) {
-    sub = poller<readonly Bar[]>("/api/market/candles/" + symbol + "?tf=" + timeframe, 60000, (body) => (body as ApiEnvelope<CandlesResponse>).data?.bars ?? null);
+    sub = poller<readonly Bar[]>("/api/market/candles/" + symbol + "?tf=" + timeframe, 60000, (body) => (body as ApiEnvelope<CandlesResponse>).data?.bars ?? null, []);
     candleSubs.set(key, sub);
   }
   // History comes from REST; the open candle is kept current from the live stream.
@@ -182,7 +182,7 @@ export function mergeBar(bars: readonly Bar[], bar: Bar): readonly Bar[] {
 
 /** The design screens' timeframe labels mapped to API timeframes. */
 export function designTf(label: string): Timeframe {
-  const map: Record<string, Timeframe> = { "15m": "15m", "1H": "1h", "4H": "4h", "1D": "1d", "1W": "1w" };
+  const map: Record<string, Timeframe> = { "5m": "5m", "15m": "15m", "1H": "1h", "4H": "4h", "1D": "1d", "1W": "1w" };
   return map[label] ?? "1d";
 }
 
@@ -248,4 +248,14 @@ export function untilNextHour(nowMs: number): string {
   const s = Math.floor(left / 1000);
   const pad = (n: number) => String(n).padStart(2, "0");
   return pad(Math.floor(s / 3600)) + ":" + pad(Math.floor((s % 3600) / 60)) + ":" + pad(s % 60);
+}
+
+export function freshTicker(tickers: readonly Ticker[] | undefined, symbol: string) {
+  const ticker = tickers?.find(item => item.symbol === symbol);
+  return ticker && ticker.markPrice > 0 && Date.now() - ticker.timestampMs <= 30000 ? ticker : null;
+}
+
+export function currentFunding(funding?: FundingResponse) {
+  const latest = funding?.points.at(-1);
+  return latest && Date.now() / 1000 - latest.time < 2 * 3600 ? funding : null;
 }

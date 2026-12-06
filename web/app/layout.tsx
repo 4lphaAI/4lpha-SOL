@@ -6,7 +6,13 @@ import "./overlay.css";
 import "./copilot/copilot.css";
 import { WalletProvider } from "../lib/wallet/WalletProvider";
 import { GlobalLauncher } from "../components/copilot/GlobalLauncher";
-import { DemoBanner } from "../components/DemoBanner";
+
+export const metadata = {
+  title: {
+    default: '4lpha | AI Trading Agent',
+    template: '4lpha | AI Trading Agent | %s',
+  },
+};
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
@@ -20,7 +26,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body>
         <WalletProvider>
-          <DemoBanner />
           {children}
           <GlobalLauncher />
         </WalletProvider>

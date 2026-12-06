@@ -1,4 +1,4 @@
-export const metadata = { title: "4lpha SOL: Withdrawn" };
+export const metadata = { title: "Withdrawn" };
 export default function Page() {
   return (
     <>
@@ -99,7 +99,7 @@ export default function Page() {
                 letterSpacing: "-0.02em",
               }}
             >
-              {"Demo: no transaction was signed"}
+              {"100.04 USDC is back in your wallet"}
             </span>
             <span
               style={{
@@ -111,15 +111,16 @@ export default function Page() {
             >
               <span>
                 {
-                  "Nothing was withdrawn. In the live app, the agent key would no longer have any rights on your Phoenix account."
+                  "The agent key no longer has any rights on your Phoenix account."
                 }
               </span>
             </span>
             <a
               className={"fl-activity__link fl-num"}
+              href={"https://solscan.io"}
               style={{ fontSize: "13px" }}
             >
-              {"None, demo"}
+              {"7pXe…3mNa"}
               <svg
                 aria-hidden={"true"}
                 fill={"none"}

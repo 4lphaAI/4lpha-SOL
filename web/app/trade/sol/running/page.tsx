@@ -4,7 +4,7 @@ import { PriceTicker } from "../../../../components/PriceTicker";
 import { ScreenButton } from "../../../../components/ScreenButton";
 import { TradeHeader } from "../../../../components/TradeHeader";
 export const metadata = {
-  title: "4lpha SOL: Trade: Manual while an agent runs (blocked)",
+  title: "Trade: Manual while an agent runs (blocked)",
 };
 export default function Page() {
   return (
@@ -523,7 +523,7 @@ export default function Page() {
                     <span>{"Phoenix fee"}</span>
                   </span>
                   <span className={"fl-num"}>
-                    <span>{"0.0350 USDC (3.5 bps)"}</span>
+                    <span>{"0.0350 USDC (0.035%)"}</span>
                   </span>
                 </div>
               </div>

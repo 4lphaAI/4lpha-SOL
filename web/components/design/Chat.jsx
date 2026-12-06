@@ -29,7 +29,7 @@ export default class ChatScreen extends DCLogic {
 {" "}
 <nav className="sol-hide-sm" style={{ display: "flex", alignItems: "center", gap: "2px" }}>
 {" "}
-<a href="/copilot" className="fl-navlink fl-navlink--active" style={{ display: "flex", alignItems: "center", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--brand)", textDecoration: "none" }}>
+<a href="/chat" className="fl-navlink fl-navlink--active" style={{ display: "flex", alignItems: "center", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--brand)", textDecoration: "none" }}>
 {"Chat"}
 </a>
 {" "}
@@ -58,7 +58,7 @@ export default class ChatScreen extends DCLogic {
 <div style={{ display: "flex", alignItems: "center", gap: "8px", marginLeft: "auto" }}>
 {" "}
 <button type="button" className="fl-netbtn" aria-label="Network: Solana">
-<span style={{ width: "8px", height: "8px", borderRadius: "999px", background: "var(--live)" }} />
+<img src="/assets/design/coin-sol.svg" alt="" width="16" height="16" />
 <span>
 {"SOLANA"}
 </span>

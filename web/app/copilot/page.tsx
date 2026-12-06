@@ -3,7 +3,7 @@ import { MarketplaceHeader } from "@/components/MarketplaceHeader";
 import { SigmaWorkspace } from "@/components/copilot/SigmaWorkspace";
 import { usingFixtures } from "@/lib/plane";
 
-export const metadata: Metadata = { title: "Sigma | 4lpha SOL" };
+export const metadata: Metadata = { title: "Copilot" };
 
 // "Ask Copilot" links open this screen with a question typed: /copilot?q=...
 export default async function CopilotPage({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {

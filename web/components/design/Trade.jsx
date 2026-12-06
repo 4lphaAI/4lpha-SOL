@@ -4,27 +4,106 @@
 // Phoenix data (and CoinGecko spot) through /api/market. Account, orders and copilot are still placeholders.
 /* eslint-disable */
 import React from "react";
-import TradeChat from "../copilot/TradeChat";
 import { DCLogic, css } from "./runtime";
 import WalletButton from "../wallet/WalletButton";
 import TickerScreen from "./Ticker";
+import { historyTabs } from "../manual/History";
+import { ManualProvider, ManualTicket, PhoenixAccountCard, ManualActivity, ManualStatus } from "../manual/ManualTrading";
 import PerpChart from "../market/PerpChart";
-import MarketPicker from "../market/MarketPicker";
+import MarketPicker, { hrefFor } from "../market/MarketPicker";
 import { subscribeTicker, subscribeTradeMarkets, subscribeOrderBook, fmtPrice, fmtUsdCompact, fmtPct, untilNextHour } from "../../lib/market/live";
+
+function simulateSetup(symbol, mark, change24h) {
+  const side = change24h < 0 ? 'short' : 'long';
+  const direction = side === 'long' ? 1 : -1;
+  const decimals = Math.max(2, Math.min(16, 4 - Math.floor(Math.log10(mark))));
+  return { symbol, side, entry: mark.toFixed(decimals), sl: (mark * (1 - direction * 0.01)).toFixed(decimals),
+    tp: (mark * (1 + direction * 0.022)).toFixed(decimals) };
+}
+
+function TradeDivider({ vertical = false }) {
+  const origin = React.useRef(null);
+  const coordinate = vertical ? 'clientX' : 'clientY';
+  const dimension = vertical ? 'width' : 'height';
+  const rootOf = (event) => event.currentTarget.closest('.sol-trade-root');
+  const size = (root) => root.querySelector(vertical ? '.ticket-panel' : '.sol-trade-activity').getBoundingClientRect()[dimension];
+  const resize = (root, value) => root.style.setProperty(vertical ? '--trade-ticket' : '--trade-activity', Math.round(value) + 'px');
+  return <button type="button" role="separator"
+    className={'trade-divider ' + (vertical ? 'trade-divider-v' : 'trade-divider-h')}
+    aria-orientation={vertical ? 'vertical' : 'horizontal'}
+    aria-label={vertical ? 'Resize Manual and AI Copilot panel' : 'Resize chart and positions panels'}
+    onPointerDown={(event) => {
+      if (event.button !== 0) return;
+      origin.current = size(rootOf(event)) + event[coordinate];
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }}
+    onPointerMove={(event) => {
+      if (origin.current !== null && event.currentTarget.hasPointerCapture(event.pointerId))
+        resize(rootOf(event), origin.current - event[coordinate]);
+    }}
+    onLostPointerCapture={() => { origin.current = null; }}
+    onKeyDown={(event) => {
+      const keys = vertical ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
+      if (!keys.includes(event.key)) return;
+      event.preventDefault();
+      const root = rootOf(event);
+      resize(root, size(root) + (event.key === keys[0] ? 24 : -24));
+    }} />;
+}
 
 export default class TradeScreen extends DCLogic {
   constructor(props) {
     super(props);
+    this.ticketRef = React.createRef();
     this.mk = props.market || 'SOL';
-    this.state = { tf: '1h', tab: 'copilot', mode: 'fast', analysis: this.mk === 'SOL' ? 'done' : 'idle', orderType: 'market', side: 'long', lev: 1, size: '100', price: '70.80', tp: '', sl: '', btab: 'positions' };
+    this.state = { tf: '1h', tab: props.initialTab || 'copilot', analysis: 'idle', btab: 'positions' };
   }
   componentDidMount() {
-    this.unTickers = subscribeTicker(this.mk, (ticker) => this.setState({ ticker }));
+    if (!window.history.state?.tradeSymbol) {
+      window.history.replaceState({ ...window.history.state, tradeSymbol: this.mk }, '');
+    }
+    this.subscribeMarket();
+    this.restoreMarket();
+    window.addEventListener('popstate', this.restoreMarket);
     this.unMarkets = subscribeTradeMarkets((markets) => this.setState({ markets }));
-    this.unBook = subscribeOrderBook(this.mk, (book) => this.setState({ book }));
     this.clock = setInterval(() => this.setState({ now: Date.now() }), 1000);
   }
-  componentWillUnmount() { clearTimeout(this.t); clearInterval(this.clock); if (this.unTickers) this.unTickers(); if (this.unMarkets) this.unMarkets(); if (this.unBook) this.unBook(); }
+  componentWillUnmount() {
+    clearTimeout(this.t);
+    clearInterval(this.clock);
+    window.removeEventListener('popstate', this.restoreMarket);
+    this.unTickers();
+    this.unBook();
+    this.unMarkets();
+  }
+  subscribeMarket() {
+    this.unTickers = subscribeTicker(this.mk, (ticker) => this.setState({ ticker }));
+    this.unBook = subscribeOrderBook(this.mk, (book) => this.setState({ book }));
+  }
+  changeMarket(symbol) {
+    if (symbol === this.mk) return;
+    this.unTickers?.();
+    this.unBook?.();
+    clearTimeout(this.t);
+    this.mk = symbol;
+    this.setState({ ticker: null, book: null, suggestedSide: null, analysis: 'idle' });
+    document.title = '4lpha | AI Trading Agent | Trade ' + symbol;
+    this.subscribeMarket();
+  }
+  restoreMarket = () => {
+    const symbol = window.history.state?.tradeSymbol || this.props.market || 'SOL';
+    const path = window.location.pathname.replace(/\/manual\/?$|\/$/g, '');
+    if (path === hrefFor(symbol)) {
+      this.changeMarket(symbol);
+      this.setState({ tab: window.history.state?.tradeTab || (/\/manual\/?$/.test(window.location.pathname) ? 'manual' : 'copilot') });
+    }
+  };
+  pickMarket = (symbol) => {
+    if (symbol === this.mk) return;
+    const suffix = this.props.initialTab === 'manual' && this.state.tab === 'manual' ? '/manual' : '';
+    window.history.pushState({ tradeSymbol: symbol, tradeTab: this.state.tab }, '', hrefFor(symbol) + suffix);
+    this.changeMarket(symbol);
+  };
   candles() {
     if (this._c) return this._c;
     let s = 7;
@@ -90,18 +169,8 @@ export default class TradeScreen extends DCLogic {
     const spread = bestAsk - bestBid, midP = (bestAsk + bestBid) / 2;
     const maxTot = Math.max(askRaw[0].tot, bidRaw[bidRaw.length - 1].tot);
     const book = (rows, col) => rows.map((x) => ({ price: x.price, size: x.size, total: x.tot.toFixed(SZ), bar: 'position: absolute; top: 1px; bottom: 1px; right: 0; background: ' + col + '; width: ' + Math.round(x.tot / maxTot * 100) + '%' }));
-    const lev = st.lev;
-    const sizeN = parseFloat(st.size) || 0;
     const tk = st.ticker;
-    const mark = tk ? tk.markPrice : NaN;
-    const px = st.orderType === 'limit' ? (parseFloat(st.price) || mark) : mark;
-    const notional = sizeN * lev;
-    const liq = st.side === 'long' ? px * (1 - 0.5 / lev) : px * (1 + 0.5 / lev);
-    const feeBps = st.orderType === 'limit' ? 0.5 : 3.5;
-    const sideName = st.side === 'long' ? 'Long' : 'Short';
-    const seg = (on) => 'fl-seg__opt' + (on ? ' fl-seg__opt--active' : '');
-    const btabs = [['positions', 'Positions'], ['orders', 'Open Orders'], ['trades', 'Account Trade History'], ['funding', 'Funding History'], ['history', 'Order History'], ['strategy', 'Strategy History']].map(([id, label]) => ({ label, cls: 'sol-tab' + (st.btab === id ? ' sol-tab--on' : ''), pick: () => this.setState({ btab: id }) }));
-    const empty = { positions: 'No open positions in your Phoenix account.', orders: 'No open orders.', trades: 'No trades yet.', funding: 'No funding payments yet.', history: 'No orders yet.', strategy: 'No agent has run in this account yet.' };
+    const btabs = [['positions', 'Positions'], ['orders', 'Open Orders'], ...historyTabs].map(([id, label]) => ({ label, cls: 'sol-tab' + (st.btab === id ? ' sol-tab--on' : ''), pick: () => this.setState({ btab: id }) }));
     return {
       agentRunning, agentResting: !agentRunning,
       stats: [
@@ -122,48 +191,37 @@ export default class TradeScreen extends DCLogic {
       lastLine: 'position: absolute; left: 10px; right: 66px; height: 0; border-top: 1px dashed ' + (up ? 'var(--profit)' : 'var(--loss)') + '; top: ' + lastTop.toFixed(1) + 'px',
       lastTag: 'position: absolute; right: 4px; padding: 3px 5px; border-radius: 3px; font: 500 10px/1 var(--font-mono); color: var(--ink-inverse); background: ' + (up ? 'var(--profit)' : 'var(--loss)') + '; top: ' + (lastTop - 8).toFixed(1) + 'px',
       asks: book(askRaw, 'rgb(229 72 77 / 0.10)'), bids: book(bidRaw, 'rgb(47 212 140 / 0.10)'),
-      equity: agentRunning ? '100.11' : '120.00', available: agentRunning ? '0.00' : '120.00',
       onCopilot: st.tab === 'copilot', onManual: st.tab === 'manual',
       tabCopilotCls: 'sol-tab' + (st.tab === 'copilot' ? ' sol-tab--on' : ''), tabManualCls: 'sol-tab' + (st.tab === 'manual' ? ' sol-tab--on' : ''),
       toCopilot: () => this.setState({ tab: 'copilot' }), toManual: () => this.setState({ tab: 'manual' }),
-      isFast: st.mode === 'fast', isChat: st.mode === 'chat',
-      fastOn: st.mode === 'fast' ? 'true' : 'false', chatOn: st.mode === 'chat' ? 'true' : 'false',
-      fastCls: seg(st.mode === 'fast'), chatCls: seg(st.mode === 'chat'),
-      toFast: () => this.setState({ mode: 'fast' }), toChat: () => this.setState({ mode: 'chat' }),
-      aIdle: st.analysis === 'idle', aBusy: st.analysis === 'busy', aDone: st.analysis === 'done',
+      setup: st.setup, aIdle: st.analysis === 'idle', aBusy: st.analysis === 'busy', aDone: st.analysis === 'done',
       analyzeLabel: st.analysis === 'busy' ? 'Reading ' + MK : 'Analyze ' + MK,
-      mk: MK, mkPerp: MK + '-PERP', markets, maxLevLabel: 'Phoenix · up to ' + MAXLEV + 'x', sizeHead: 'SIZE ' + MK,
+      ticketMark: tk?.symbol === MK && tk.markPrice > 0 && Date.now() - tk.timestampMs <= 30000 ? tk.markPrice : null,
+      ticketMarket: meta, mk: MK, mkPerp: MK + '-PERP', markets, maxLevLabel: 'Phoenix · up to ' + MAXLEV + 'x', sizeHead: 'SIZE ' + MK,
       mkOpts: ['SOL', 'BTC', 'ETH', 'HYPE'].map((k) => ({ id: k })),
-      pickMarket: (e) => { window.location.assign('/trade/' + e.target.value.toLowerCase()); },
-      analyze: () => { this.setState({ analysis: 'busy' }); this.t = setTimeout(() => this.setState({ analysis: MK === 'SOL' ? 'done' : 'idle' }), 1800); },
-      dismiss: () => this.setState({ analysis: 'idle' }),
-      useSetup: () => this.setState({ tab: 'manual', orderType: 'limit', side: 'long', price: '70.80', tp: '73.40', sl: '69.60' }),
-      isLimit: st.orderType === 'limit',
-      mktOn: st.orderType === 'market' ? 'true' : 'false', lmtOn: st.orderType === 'limit' ? 'true' : 'false',
-      mktCls: seg(st.orderType === 'market'), lmtCls: seg(st.orderType === 'limit'),
-      toMarket: () => this.setState({ orderType: 'market' }), toLimit: () => this.setState({ orderType: 'limit' }),
-      longCls: 'sol-side' + (st.side === 'long' ? ' sol-side--long' : ''), shortCls: 'sol-side' + (st.side === 'short' ? ' sol-side--short' : ''),
-      toLong: () => this.setState({ side: 'long' }), toShort: () => this.setState({ side: 'short' }),
-      price: st.price, size: st.size, tp: st.tp, sl: st.sl,
-      setPrice: (e) => this.setState({ price: e.target.value }), setSize: (e) => this.setState({ size: e.target.value }),
-      setTp: (e) => this.setState({ tp: e.target.value }), setSl: (e) => this.setState({ sl: e.target.value }),
-      levs: [1, 2, 5, 10].filter((n) => n <= MAXLEV).map((n) => ({ label: n + 'x', on: n === lev ? 'true' : 'false', cls: seg(n === lev), pick: () => this.setState({ lev: n }) })),
-      summary: [
-        { label: 'Position size', value: (px > 0 ? (notional / px) : 0).toFixed(Math.min(6, LOT + 1)) + ' ' + MK },
-        { label: 'Notional', value: notional.toFixed(2) + ' USDC' },
-        { label: 'Est. liquidation', value: liq.toFixed(2) },
-        { label: 'Phoenix fee', value: (notional * feeBps / 10000).toFixed(4) + ' USDC (' + feeBps + ' bps)' }
-      ],
-      placeCls: 'fl-btn fl-btn--lg fl-btn--block ' + (st.side === 'long' ? 'fl-btn--primary' : 'fl-btn--danger'),
-      placeLabel: agentRunning ? 'Stop your agent to trade by hand' : sideName + ' ' + MK + (st.orderType === 'limit' ? ' at ' + st.price : ''),
-      btabs, emptyText: empty[st.btab]
+      analyze: () => {
+        const ticker = tk?.symbol === MK ? tk : null;
+        const mark = ticker?.markPrice > 0 ? ticker.markPrice : meta?.price;
+        if (!(mark > 0) || !Number.isFinite(mark)) {
+          this.setState({ analysis: 'no-price', setup: null, suggestedSide: null });
+          return;
+        }
+        const setup = simulateSetup(MK, mark, ticker?.change24hPct ?? meta?.change24hPct ?? 0);
+        this.setState({ analysis: 'done', setup, suggestedSide: null });
+      },
+      dismiss: () => this.setState({ analysis: 'idle', suggestedSide: null }),
+      useSetup: () => {
+        this.ticketRef.current?.applySetup(st.setup);
+        this.setState({ tab: 'manual', suggestedSide: st.setup.side });
+      },
+      btabs
     };
   }
 
   render() {
     const v = (this.renderVals ? this.renderVals() : null) || {};
     return (
-<>
+<ManualProvider>
 <style dangerouslySetInnerHTML={{ __html: "\nbody{margin:0;background:#15191d}\na:not(.fl-btn){color:#86dc57}a:not(.fl-btn):hover{color:#9ce676}\n.fl-btn{transition:background-color 140ms,box-shadow 160ms,transform 160ms,filter 140ms,color 140ms}\na.fl-btn--primary,a.fl-btn--primary:hover,a.fl-btn--primary:visited{color:var(--action-primary-fg)}\n.fl-btn--primary:hover:not(:disabled){background:#9ce676;box-shadow:0 0 0 3px rgb(134 220 87 / 0.18),0 8px 22px -8px rgb(134 220 87 / 0.65);transform:translateY(-1px)}\n.fl-btn--lg.fl-btn--block:not(.fl-btn--primary):not(.fl-btn--secondary):hover:not(:disabled){filter:brightness(1.1);box-shadow:0 8px 22px -10px rgb(0 0 0 / 0.7);transform:translateY(-1px)}\n.fl-btn:active:not(:disabled){transform:none;box-shadow:none;filter:none}\n.fl-btn--secondary:hover:not(:disabled){border-color:var(--ink-3)}\n" }} />
 {" "}
 {" "}
@@ -177,7 +235,7 @@ export default class TradeScreen extends DCLogic {
 {" "}
 <nav className="sol-hide-sm" style={{ display: "flex", alignItems: "center", gap: "2px" }}>
 {" "}
-<a href="/copilot" className="fl-navlink" style={{ display: "flex", alignItems: "center", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--text-muted)", textDecoration: "none" }}>
+<a href="/chat" className="fl-navlink" style={{ display: "flex", alignItems: "center", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--text-muted)", textDecoration: "none" }}>
 {"Chat"}
 </a>
 {" "}
@@ -206,7 +264,7 @@ export default class TradeScreen extends DCLogic {
 <div style={{ display: "flex", alignItems: "center", gap: "8px", marginLeft: "auto" }}>
 {" "}
 <button type="button" className="fl-netbtn" aria-label="Network: Solana">
-<span style={{ width: "8px", height: "8px", borderRadius: "999px", background: "var(--live)" }} />
+<img src="/assets/design/coin-sol.svg" alt="" width="16" height="16" />
 <span>
 {"SOLANA"}
 </span>
@@ -223,7 +281,7 @@ export default class TradeScreen extends DCLogic {
 {" "}
 <div style={{ position: "relative", zIndex: "30", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "12px 28px", padding: "10px 20px", borderBottom: "1px solid var(--line-1)", whiteSpace: "nowrap" }}>
 {" "}
-<MarketPicker current={v.mk} markets={v.markets} />
+<MarketPicker current={v.mk} markets={v.markets} onPick={this.pickMarket} />
 {" "}
 {(v.stats || []).map((s, __i0) => (<React.Fragment key={__i0}>
 {" "}
@@ -243,29 +301,7 @@ export default class TradeScreen extends DCLogic {
 {" "}
 <span style={{ flex: "1" }} />
 {" "}
-{v.agentRunning ? (<>
-{" "}
-<a href="/agent" className="fl-status fl-status--live fl-status--pill" style={{ height: "30px", padding: "0 12px", textDecoration: "none" }}>
-<span className="fl-status__dot" />
-{"Agent running: SOL Neutral Carry"}
-</a>
-{" "}
-</>) : null}
-{" "}
-{v.agentResting ? (<>
-{" "}
-<span style={{ display: "inline-flex", alignItems: "center", gap: "10px", fontSize: "13px", color: "var(--ink-2)" }}>
-<span className="fl-status fl-status--paused">
-<span className="fl-status__dot" />
-</span>
-{"No agent running"}
-<a href="/" className="fl-btn fl-btn--secondary fl-btn--sm" style={{ textDecoration: "none" }}>
-{"Hire one"}
-</a>
-</span>
-{" "}
-</>) : null}
-{" "}
+<ManualStatus />
 </div>
 {" "}
 <div className="sol-term sol-trade-term">
@@ -284,13 +320,14 @@ export default class TradeScreen extends DCLogic {
 {" "}
 <span style={{ flex: "1" }} />
 {" "}
-<span style={{ font: "400 11px/1 var(--font-mono)", color: "var(--ink-3)" }}>
+<span className="trade-source" style={{ font: "400 11px/1 var(--font-mono)", color: "var(--ink-3)" }}>
+<img src="/assets/design/phoenix.png" width="12" height="12" alt="" />
 {"MARK PRICE · PHOENIX"}
 </span>
 {" "}
 </div>
 {" "}
-<PerpChart symbol={v.mk} timeframe={v.chartTf} fill />
+<PerpChart key={v.mk} symbol={v.mk} timeframe={v.chartTf} setup={v.aDone ? v.setup : undefined} fill />
 </section>
 {" "}
 <section className="sol-term__book" aria-label="Order book" style={{ display: "flex", flexDirection: "column", minWidth: "0" }}>
@@ -371,30 +408,9 @@ export default class TradeScreen extends DCLogic {
 {" "}
 </section>
 {" "}
-<aside className="sol-term__side" aria-label="Copilot and order entry" style={{ display: "flex", flexDirection: "column", minWidth: "0" }}>
-{" "}
-<div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "12px 16px", borderBottom: "1px solid var(--line-1)" }}>
-{" "}
-<div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-{" "}
-<span style={{ font: "500 13px/1 var(--font-sans)" }}>
-{"Your Phoenix account"}
-</span>
-{" "}
-<span style={{ font: "400 11px/1 var(--font-mono)", color: "var(--ink-3)" }}>
-{"EQUITY "}{v.equity}{" · AVAILABLE "}{v.available}
-</span>
-{" "}
-</div>
-{" "}
-<button type="button" className="fl-btn fl-btn--secondary fl-btn--sm">
-{"Deposit"}
-</button>
-{" "}
-</div>
-{" "}
-<div style={{ display: "flex", gap: "20px", padding: "0 16px", borderBottom: "1px solid var(--line-1)" }}>
-{" "}
+<TradeDivider vertical />
+<aside className="sol-term__side ticket-panel" aria-label="Copilot and order entry">
+<div className="ticket-panel-tabs" role="group" aria-label="Trading panel">
 <button type="button" className={v.tabCopilotCls} onClick={v.toCopilot}>
 {"AI Copilot"}
 </button>
@@ -405,24 +421,12 @@ export default class TradeScreen extends DCLogic {
 {" "}
 </div>
 {" "}
+<div className="ticket-panel-content" hidden={!v.onCopilot}>
 {v.onCopilot ? (<>
 {" "}
-<div style={{ display: "flex", flexDirection: "column", gap: "14px", padding: "16px", flex: "1" }}>
+<div className="ticket-copilot-content">
 {" "}
-<div className="fl-seg" role="radiogroup" aria-label="Copilot mode" style={{ display: "grid", gridTemplateColumns: "1fr 1fr" }}>
-{" "}
-<button type="button" role="radio" aria-checked={v.fastOn} className={v.fastCls} onClick={v.toFast} style={{ justifyContent: "center" }}>
-{"Fast mode"}
-</button>
-{" "}
-<button type="button" role="radio" aria-checked={v.chatOn} className={v.chatCls} onClick={v.toChat} style={{ justifyContent: "center" }}>
-{"Chat mode"}
-</button>
-{" "}
-</div>
-{" "}
-{v.isFast ? (<>
-{" "}
+{this.state.analysis === "no-price" && <p role="status">Price unavailable for {v.mk}. Try Analyze again when the market price loads.</p>}
 {v.aIdle ? (<>
 {" "}
 <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "10px", padding: "36px 12px", textAlign: "center" }}>
@@ -438,7 +442,7 @@ export default class TradeScreen extends DCLogic {
 </span>
 {" "}
 <span style={{ maxWidth: "32ch", fontSize: "13px", lineHeight: "1.5", color: "var(--ink-2)" }}>
-{"Trend, funding and the order book in one view, with levels you can copy into an order. It never places one."}
+{"Preview a simulated setup using the current market price."}
 </span>
 {" "}
 </div>
@@ -468,16 +472,16 @@ export default class TradeScreen extends DCLogic {
 {" "}
 <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "12px 14px", borderBottom: "1px solid var(--line-1)" }}>
 {" "}
-<span className="sol-tag" style={{ color: "var(--profit)", background: "var(--live-tint)" }}>
-{"LONG"}
+<span className="sol-tag" style={{ color: v.setup.side === "long" ? "var(--profit)" : "var(--loss)", background: "var(--raised-2)" }}>
+{v.setup.side.toUpperCase()}
 </span>
 {" "}
 <span style={{ font: "600 13px/1 var(--font-mono)" }}>
-{"SOL"}
+{v.setup.symbol}
 </span>
 {" "}
 <span style={{ marginLeft: "auto", fontSize: "12px", color: "var(--ink-3)" }}>
-{"Low confidence"}
+{"Simulation"}
 </span>
 {" "}
 </div>
@@ -489,7 +493,7 @@ export default class TradeScreen extends DCLogic {
 {"Entry"}
 </span>
 <span style={{ font: "600 15px/1 var(--font-mono)" }}>
-{"70.80"}
+{v.setup.entry}
 </span>
 </div>
 {" "}
@@ -498,7 +502,7 @@ export default class TradeScreen extends DCLogic {
 {"Take profit"}
 </span>
 <span style={{ font: "600 15px/1 var(--font-mono)", color: "var(--profit)" }}>
-{"73.40"}
+{v.setup.tp}
 </span>
 </div>
 {" "}
@@ -507,7 +511,7 @@ export default class TradeScreen extends DCLogic {
 {"Stop loss"}
 </span>
 <span style={{ font: "600 15px/1 var(--font-mono)", color: "var(--loss)" }}>
-{"69.60"}
+{v.setup.sl}
 </span>
 </div>
 {" "}
@@ -521,41 +525,17 @@ export default class TradeScreen extends DCLogic {
 {"INTRADAY"}
 </span>
 <span>
-{"LEVELS: CODE, ATR(14, 1H)"}
+{"MARK-BASED LEVELS"}
 </span>
 </div>
 {" "}
-<div style={{ display: "flex", flexDirection: "column", gap: "6px", padding: "12px 14px", borderTop: "1px solid var(--line-1)" }}>
-{" "}
-<span className="fl-eyebrow">
-{"Thesis"}
-</span>
-{" "}
-<span style={{ fontSize: "13px", lineHeight: "1.5" }}>
-{"Price is holding the 70.5 area after a 10% drop and funding is close to flat. A bounce toward 73 is possible; a close below 69.6 cancels the idea."}
-</span>
-{" "}
-</div>
-{" "}
-<div style={{ display: "flex", flexDirection: "column", gap: "6px", padding: "12px 14px", borderTop: "1px solid var(--line-1)" }}>
-{" "}
-<span className="fl-eyebrow">
-{"Risks"}
-</span>
-{" "}
-<ul style={{ margin: "0", paddingLeft: "18px", display: "flex", flexDirection: "column", gap: "4px", fontSize: "13px", lineHeight: "1.45", color: "var(--ink-2)" }}>
-<li>
-{"The 4h trend is still down."}
-</li>
-<li>
-{"Asks are heavier than bids near 71.2."}
-</li>
-<li>
-{"A fast drop can skip past the stop price."}
-</li>
-</ul>
-{" "}
-</div>
+<details className="ticket-analysis-detail">
+  <summary>
+    <span className="fl-eyebrow">Detail</span>
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="m4.5 2.5 3.5 3.5-3.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+  </summary>
+  <p>This simulation uses the market price at analysis time. A negative 24h change selects Short. The stop is 1% from entry and the target is 2.2%.</p>
+</details>
 {" "}
 <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "12px 14px", borderTop: "1px solid var(--line-1)" }}>
 {" "}
@@ -567,10 +547,6 @@ export default class TradeScreen extends DCLogic {
 {"Dismiss"}
 </button>
 {" "}
-<span style={{ marginLeft: "auto", fontSize: "11px", color: "var(--ink-3)" }}>
-{"Not financial advice"}
-</span>
-{" "}
 </div>
 {" "}
 </div>
@@ -578,234 +554,25 @@ export default class TradeScreen extends DCLogic {
 </>) : null}
 {" "}
 <div style={{ flex: "1" }} />
-{" "}
-<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px" }}>
-{" "}
-<div className="fl-field">
-<label className="fl-field__label" htmlFor="cm" style={{ fontSize: "11px" }}>
-{"Margin"}
-</label>
-<div className="fl-input-wrap">
-<input id="cm" className="fl-input fl-input--mono" defaultValue="100" style={{ height: "34px", padding: "0 10px" }} />
-</div>
-</div>
-{" "}
-<div className="fl-field">
-<label className="fl-field__label" htmlFor="cs" style={{ fontSize: "11px" }}>
-{"Style"}
-</label>
-<div className="fl-select-wrap">
-<select id="cs" className="fl-select" style={{ height: "34px", paddingLeft: "10px" }}>
-<option>
-{"Day"}
-</option>
-<option>
-{"Scalp"}
-</option>
-<option>
-{"Swing"}
-</option>
-</select>
-<svg className="fl-select__chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-<path d="M7 10l5 5 5-5" />
-</svg>
-</div>
-</div>
-{" "}
-<div className="fl-field">
-<label className="fl-field__label" htmlFor="cr" style={{ fontSize: "11px" }}>
-{"Risk"}
-</label>
-<div className="fl-select-wrap">
-<select id="cr" className="fl-select" style={{ height: "34px", paddingLeft: "10px" }}>
-<option>
-{"Careful"}
-</option>
-<option>
-{"Balanced"}
-</option>
-<option>
-{"Bold"}
-</option>
-</select>
-<svg className="fl-select__chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-<path d="M7 10l5 5 5-5" />
-</svg>
-</div>
-</div>
-{" "}
-</div>
 {" "}
 <button type="button" className="fl-btn fl-btn--secondary fl-btn--lg fl-btn--block" onClick={v.analyze}>
 {v.analyzeLabel}
 </button>
 {" "}
-<span style={{ textAlign: "center", fontSize: "11px", color: "var(--ink-3)" }}>
-{"Generates an analysis only. No order will be placed."}
-</span>
-{" "}
-</>) : null}
-{" "}
-{v.isChat ? (<>
-<TradeChat market={v.mk} />
-</>) : null}
-{" "}
 </div>
 {" "}
 </>) : null}
 {" "}
-{v.onManual ? (<>
-{" "}
-<div style={{ display: "flex", flexDirection: "column", gap: "14px", padding: "16px", flex: "1" }}>
-{" "}
-{v.agentRunning ? (<>
-{" "}
-<div style={{ display: "flex", alignItems: "flex-start", gap: "10px", padding: "12px", borderRadius: "6px", background: "var(--warn-tint)" }}>
-{" "}
-<span style={{ color: "var(--warn)", marginTop: "1px" }}>
-<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-<path d="M12 4.2 21 19.3H3z" />
-<path d="M12 9.6v4.2" />
-<circle cx="12" cy="16.7" r="1.1" fill="currentColor" stroke="none" />
-</svg>
-</span>
-{" "}
-<span style={{ fontSize: "13px", lineHeight: "1.45" }}>
-{"Your agent trades in this account. Stop it before you trade by hand, or it pauses and leaves your positions alone. "}
-<a href="/agent">
-{"Go to Account"}
-</a>
-</span>
-{" "}
 </div>
-{" "}
-</>) : null}
-{" "}
-<div className="fl-seg" role="radiogroup" aria-label="Order type" style={{ display: "grid", gridTemplateColumns: "1fr 1fr" }}>
-{" "}
-<button type="button" role="radio" aria-checked={v.mktOn} className={v.mktCls} onClick={v.toMarket} style={{ justifyContent: "center" }}>
-{"Market"}
-</button>
-{" "}
-<button type="button" role="radio" aria-checked={v.lmtOn} className={v.lmtCls} onClick={v.toLimit} style={{ justifyContent: "center" }}>
-{"Limit"}
-</button>
-{" "}
+<div className="ticket-panel-content" data-copilot-side={this.state.suggestedSide} hidden={!v.onManual}>
+<ManualTicket ref={this.ticketRef} key={v.mk} active={v.onManual} symbol={v.mk} mark={v.ticketMark} maxLeverage={v.ticketMarket?.maxLeverage ?? null} takerFeeBps={v.ticketMarket?.takerFeeBps} maxOrderFeeBps={v.ticketMarket?.maxOrderFeeBps ?? null} />
 </div>
-{" "}
-<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-{" "}
-<button type="button" className={v.longCls} onClick={v.toLong}>
-{"Long"}
-</button>
-{" "}
-<button type="button" className={v.shortCls} onClick={v.toShort}>
-{"Short"}
-</button>
-{" "}
-</div>
-{" "}
-{v.isLimit ? (<>
-{" "}
-<div className="fl-field">
-<label className="fl-field__label" htmlFor="lp">
-{"Limit price"}
-</label>
-<div className="fl-input-wrap">
-<input id="lp" className="fl-input fl-input--mono fl-input--with-suffix" value={v.price} onChange={v.setPrice} />
-<span className="fl-input__affix fl-input__affix--suffix">
-{"USDC"}
-</span>
-</div>
-</div>
-{" "}
-</>) : null}
-{" "}
-<div className="fl-field">
-<label className="fl-field__label" htmlFor="sz">
-{"Margin"}
-</label>
-<div className="fl-input-wrap">
-<input id="sz" className="fl-input fl-input--mono fl-input--with-suffix" value={v.size} onChange={v.setSize} />
-<span className="fl-input__affix fl-input__affix--suffix">
-{"USDC"}
-</span>
-</div>
-</div>
-{" "}
-<div className="fl-field">
-{" "}
-<span className="fl-field__label">
-{"Leverage"}
-</span>
-{" "}
-<div className="fl-seg" role="radiogroup" aria-label="Leverage" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)" }}>
-{" "}
-{(v.levs || []).map((l, __i0) => (<React.Fragment key={__i0}>
-{" "}
-<button type="button" role="radio" aria-checked={l.on} className={l.cls} onClick={l.pick} style={{ justifyContent: "center", fontFamily: "var(--font-mono)" }}>
-{l.label}
-</button>
-{" "}
-</React.Fragment>))}
-{" "}
-</div>
-{" "}
-</div>
-{" "}
-<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-{" "}
-<div className="fl-field">
-<label className="fl-field__label" htmlFor="tp">
-{"Take profit"}
-</label>
-<input id="tp" className="fl-input fl-input--mono" value={v.tp} placeholder="Optional" onChange={v.setTp} style={{ height: "34px" }} />
-</div>
-{" "}
-<div className="fl-field">
-<label className="fl-field__label" htmlFor="sl">
-{"Stop loss"}
-</label>
-<input id="sl" className="fl-input fl-input--mono" value={v.sl} placeholder="Optional" onChange={v.setSl} style={{ height: "34px" }} />
-</div>
-{" "}
-</div>
-{" "}
-<div style={{ display: "flex", flexDirection: "column", border: "1px solid var(--line-1)", borderRadius: "6px" }}>
-{" "}
-{(v.summary || []).map((r, __i0) => (<React.Fragment key={__i0}>
-{" "}
-<div style={{ display: "flex", justifyContent: "space-between", gap: "8px", padding: "8px 12px", borderTop: "1px solid var(--line-1)", fontSize: "12px" }}>
-<span style={{ color: "var(--ink-3)" }}>
-{r.label}
-</span>
-<span className="fl-num">
-{r.value}
-</span>
-</div>
-{" "}
-</React.Fragment>))}
-{" "}
-</div>
-{" "}
-<div style={{ flex: "1" }} />
-{" "}
-<button type="button" className={v.placeCls} disabled={!!(v.agentRunning) && v.agentRunning !== 'false'}>
-{v.placeLabel}
-</button>
-{" "}
-<span style={{ textAlign: "center", fontSize: "11px", color: "var(--ink-3)" }}>
-{"Your wallet signs each order. Stops sit on-chain on Phoenix."}
-</span>
-{" "}
-</div>
-{" "}
-</>) : null}
-{" "}
+<PhoenixAccountCard />
 </aside>
 {" "}
 </div>
 {" "}
+<TradeDivider />
 <section className="sol-trade-activity" aria-label="Account activity" style={{ borderTop: "1px solid var(--line-1)" }}>
 {" "}
 <div style={{ display: "flex", alignItems: "center", gap: "22px", padding: "0 20px", borderBottom: "1px solid var(--line-1)", overflowX: "auto" }}>
@@ -818,36 +585,19 @@ export default class TradeScreen extends DCLogic {
 {" "}
 </React.Fragment>))}
 {" "}
-<span style={{ flex: "1" }} />
-<button type="button" className="sol-walletchip" aria-label="Phoenix account: main account" title="Your Phoenix account (main account). Placeholder until a wallet is connected." style={{ display: "flex", alignItems: "center", gap: "8px", height: "30px", padding: "0 8px 0 10px", border: "none", borderRadius: "8px", background: "transparent", color: "var(--ink-1)", font: "600 13px/1 var(--font-sans)", cursor: "pointer", whiteSpace: "nowrap" }}>
-<span style={{ width: "6px", height: "6px", borderRadius: "999px", background: "var(--ink-3)" }} />
-<img src="/assets/design/phoenix.png" alt="" style={{ width: "14px", height: "14px", display: "block" }} />
-{"Main account"}
-<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ color: "var(--ink-3)" }}><path d="M7 10l5 5 5-5" /></svg>
-</button>
+
 </div>
 {" "}
-<div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "10px", flex: "1", minHeight: "0", fontSize: "13px", color: "var(--ink-3)" }}>
-{" "}
-<span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "38px", height: "38px", border: "1px solid var(--line-2)", borderRadius: "8px", background: "var(--raised)" }}>
-<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-<rect x="3.5" y="5" width="17" height="14" rx="2" />
-<path d="m3.5 15 4.5-4.5 4 4 3-3 5.5 5.5" />
-<circle cx="15.5" cy="9" r="1.3" />
-</svg>
-</span>
-{" "}{v.emptyText}{" "}
-</div>
-{" "}
+<ManualActivity tab={this.state.btab} onReview={v.toManual} />
 </section>
 {" "}
 <div className="sol-ticker">
-<TickerScreen />
+<TickerScreen onPickMarket={this.pickMarket} />
 </div>
 {" "}
 </div>
 {" "}
-</>
+</ManualProvider>
     );
   }
 }

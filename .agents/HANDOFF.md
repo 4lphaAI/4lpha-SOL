@@ -2,6 +2,20 @@
 
 Every agent appends an entry before it stops, at the top, under this header. Both roles read the top entries before starting. Keep entries short and factual.
 
+## 2026-12-06 23:45 (ICT) - web - Opus (merged origin/main 397fa77 into the copilot, branch web/copilot-merge, local only)
+
+- Rule used (owner's instruction): the operator's app on main is the house, the copilot is one room. House files take main's version; only the copilot's own files and its doors are kept.
+- Did:
+  - Took main for every design screen, page and config conflict (`CarryDetail`, `GridConfigure`, `RegimeDetail`, `DcaDetail`, `Dashboard`, `Main`, `Trade`, `DesignScreen`, `screens`, futures-dca pages, `next.config.mjs`, `package-lock.json`), and also for house files the copilot branch had edited without a conflict (`design.css`, `HireConfirm`, `StopWithdraw`, withdraw done, hire success, `DashboardHeader`, `TradeHeader`, `Chat`). This drops the copilot branch's demo labels on those screens and keeps Futures DCA and the "Smart Switch" name, as main has them (CLAUDE.md ruling 4 still lists only three strategies: operator to reconcile).
+  - Plane proxy: main's `app/api/plane/[...path]` (`lib/manual/proxy.ts`, allowlist and same-origin checks) replaces the copilot's; `lib/planeProxy.ts` and its tests removed.
+  - Kept for the copilot: `lib/copilot`, `components/copilot`, `app/api/copilot`, `/copilot` page with `MarketplaceHeader active="chat"`, `GlobalLauncher` and `copilot.css` in `layout.tsx`, `@scure/bip39` in package.json, `paths` `@/*` in tsconfig (main's tsconfig had none; `noUncheckedIndexedAccess` is off as on main).
+  - Removed `DemoBanner` from the layout: it said "Nothing is signed or sent", false now that the house signs with Solflare.
+  - "Ask Copilot" grafted onto main's `MarketplaceGrid.jsx` (every card, 9). Trade screen follows main: no Fast or Chat mode toggle (owner, 2026-12-06); `TradeChat.tsx` removed.
+  - The Sigma background picker files of the parallel session are carried unchanged (owner: leave as is).
+- Tests: 738 / 734 / 0 skipped, 4 failures, all in `test/backgrounds.test.ts` (parallel session, owner said skip). Under default 5 s timeouts on this loaded machine 23 fail by timeout; with `--testTimeout=60000 --maxWorkers=3` only those 4 remain. tsc clean.
+- Browser check on the merged build (port 3018): Analyze SOL shows the simulated setup with TP and SL on the chart, Use in Manual fills the ticket; before the price loads it says "Price unavailable", main's own behaviour. Ask Copilot opens Sigma and sends the card's question. The LLM did not answer there because the worktree has no `web/.env.local` (not copied).
+- Open: push and a pull request to main need the operator's go. The main checkout (`4lpha-SOL`, branch web/copilot) still holds the parallel session's uncommitted work and was not touched.
+
 ## 2026-12-06 22:50 (ICT) - web - Opus (copilot answers as research notes, trade chat, Ask Copilot, free-message counter; not committed)
 
 - Did (operator's requests):
