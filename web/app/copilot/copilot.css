@@ -589,3 +589,40 @@ html:has(.sw-page), body:has(.sw-page) { overflow: hidden; }
 
 /* The floating Sigma launcher already covers every page: hide the dashboard's own fixed "Ask Copilot" pill. */
 a.fl-btn[href="/copilot"][style*="position: fixed"] { display: none; }
+
+/* Tab takes Sigma's suggested follow-up */
+.sw-tabhint { display: inline-flex; align-items: center; gap: 6px; font: 400 11px/1 var(--font-sans); color: var(--text-subtle); }
+.sw-tabhint kbd { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border: 1px solid var(--line-2); border-radius: 4px; background: var(--raised-2); font: 500 10px/1 var(--font-mono); color: var(--ink-2); }
+
+/* Sigma inside a page panel (trade AI Copilot tab, strategy Ask AI tab) */
+.sigma-inline { display: flex; flex-direction: column; min-height: 0; }
+.sigma-inline .cp { max-width: none; flex: 1 1 auto; min-height: 0; padding: 0; }
+.sigma-inline .cp__list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 0 10px; gap: 12px; background: none; }
+.sigma-inline .sw-mini-home { margin: 0; padding: 4px 0 8px; flex-direction: row; text-align: left; gap: 10px; }
+.sigma-inline .sw-mini-home p { max-width: none; font-size: 13px; }
+.sigma-inline .sw-chips { padding: 0 0 8px; flex-wrap: wrap; overflow: visible; }
+.sigma-inline .sw-chip { height: 28px; padding: 0 10px; font-size: 12px; }
+.sigma-inline .sw-composer { margin: 0; padding: 10px 12px 8px; }
+.sigma-inline .sw-composer__input { min-height: 64px; font-size: 13px; }
+.sigma-inline .cp__quota { padding: 6px 0 0; }
+.sigma-inline .cp__msg { max-width: 100%; font-size: 13px; }
+.sigma-inline .mb, .sigma-inline .ag, .sigma-inline .hc { max-width: none; }
+.sigma-inline .mb__head { padding: 12px 12px 8px; }
+.sigma-inline .mb__table td { padding: 6px 12px; }
+.sigma-inline .rt__table th, .sigma-inline .rt__table td { padding: 7px 10px; font-size: 12px; }
+/* Trade screen: the thread fills the tab and scrolls; strategy Ask AI: the thread is capped so the setup card stays close. */
+.sigma-inline--trade { --sw-zoom: 1.1; flex: none; height: clamp(380px, calc(100dvh / var(--sw-zoom) - 330px), 680px); min-height: 0; overflow: hidden; }
+.sigma-inline--trade .cp { height: 100%; overflow: hidden; }
+.sigma-inline--ask .cp__list { max-height: 460px; }
+.sigma-inline--ask .cp__list:empty { display: none; }
+
+/* Inline: nothing wider than the panel; a wide table scrolls inside its own box. */
+.sigma-inline .cp__list { overflow-x: hidden; }
+.sigma-inline .cp__msg--bot, .sigma-inline .cp__msg__body { min-width: 0; max-width: 100%; }
+.sigma-inline .cp__msg__body { overflow-wrap: anywhere; }
+.sigma-inline .rt__tablewrap { max-width: 100%; overflow-x: auto; }
+.sigma-inline .rt__table { min-width: max-content; }
+.sigma-inline .rt__table td { max-width: 220px; white-space: normal; }
+
+/* A page with Sigma in its own panel hides the floating launcher (it would cover the box). */
+body[data-sigma-inline] [data-sigma-launcher] { display: none; }

@@ -1,3 +1,4 @@
+import { readPageContext } from "@/lib/copilot/page";
 import { answerTurn, loadSession } from "@/lib/copilot/engine";
 import { jsonError, sseResponse } from "@/lib/copilot/http";
 import { guardLlmRun, quotaEvent } from "@/lib/copilot/llm-guard";
@@ -9,7 +10,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
-  let body: { sessionId?: unknown; questionId?: unknown; optionIds?: unknown; otherText?: unknown; skip?: unknown };
+  let body: { page?: unknown; sessionId?: unknown; questionId?: unknown; optionIds?: unknown; otherText?: unknown; skip?: unknown };
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -17,6 +18,8 @@ export async function POST(req: Request) {
   }
   if (typeof body.sessionId !== "string" || typeof body.questionId !== "string") return jsonError(400, "Missing sessionId or questionId.");
   const session = await loadSession(body.sessionId);
+  // The screen the user asked from (checked by code); used for this run only.
+  session.page = readPageContext(body.page);
   // The last open answer restarts the model, so it counts against the quota like a new message.
   const startsRun = session.pending.has(body.questionId) && session.pending.size === 1 && !session.activeTurn;
   const blocked = await guardLlmRun(req, session, { startsRun });

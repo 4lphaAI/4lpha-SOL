@@ -2,6 +2,18 @@
 
 Every agent appends an entry before it stops, at the top, under this header. Both roles read the top entries before starting. Keep entries short and factual.
 
+## 2026-12-07 00:35 (ICT) - web - Opus (Sigma inside the operator's screens, branch web/copilot-merge, local only)
+
+- Did (owner's requests):
+  - Trade, AI Copilot tab: Sigma's thread and composer replace the empty "Copilot reads SOL for you" block (`components/copilot/SigmaInline.tsx`). Operator's simulated setup card and Analyze button stay; Analyze also asks Sigma "Analyze SOL now". No Fast/Chat toggle (owner ruling of 2026-12-06 kept).
+  - Strategy pages, Ask AI (Futures DCA, Grid): the one-line input became Sigma (3-line box). The operator's keyword pick still runs on each message (`ask(text)`), and Sigma answers with analysis. Grid's Ask AI had no input at all; it now has Sigma.
+  - New tool `setup_report` reads the operator's backtests (`lib/backtests.ts` `copilotContext`, `lib/backtestHistory.ts` `historyCard`), so Sigma can discuss Futures DCA and Smart Switch setups with the page's own figures. Not tagged sample (shipped research), card notes cleaned of nulls.
+  - Screen context: each message carries `page` (`lib/copilot/page.ts`, checked against fixed lists); the system prompt gets one code-written line naming the market or setup on screen. On DCA and Grid pages Sigma is told it cannot build or start the setup and points to the page's Use this setup button.
+  - Tab takes Sigma's suggested follow-up word for word (`followUpPrompts` in `Copilot.tsx`), Tab again cycles; hint "Tab use suggestion" in the composer.
+  - offer_next_steps: no buttons on a Futures DCA page; a skipped call ends the turn (no filler sentence). Floating launcher hides while an inline Sigma is on the page (it covered the box).
+- Tests: 745 / 741 / 0 skipped, 4 failures, all `test/backgrounds.test.ts` (parallel session, owner said skip). New `test/sigma-inline.test.ts` (7). tsc clean. Browser (port 3018, live LLM): Trade Analyze shows the operator card plus Sigma's brief and answer; DCA and Grid Ask AI answer with the setup's backtest card; Tab fills and cycles follow-ups.
+- Open: not pushed (owner: keep local).
+
 ## 2026-12-06 23:45 (ICT) - web - Opus (merged origin/main 397fa77 into the copilot, branch web/copilot-merge, local only)
 
 - Rule used (owner's instruction): the operator's app on main is the house, the copilot is one room. House files take main's version; only the copilot's own files and its doors are kept.

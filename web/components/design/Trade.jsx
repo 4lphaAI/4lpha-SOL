@@ -4,6 +4,7 @@
 // Phoenix data (and CoinGecko spot) through /api/market. Account, orders and copilot are still placeholders.
 /* eslint-disable */
 import React from "react";
+import SigmaInline from "../copilot/SigmaInline";
 import { DCLogic, css } from "./runtime";
 import WalletButton from "../wallet/WalletButton";
 import TickerScreen from "./Ticker";
@@ -57,6 +58,8 @@ export default class TradeScreen extends DCLogic {
     this.ticketRef = React.createRef();
     this.mk = props.market || 'SOL';
     this.state = { tf: '1h', tab: props.initialTab || 'copilot', analysis: 'idle', btab: 'positions' };
+    // Sigma in the AI Copilot tab: Analyze also asks it to read the market.
+    this.sigmaSend = React.createRef();
   }
   componentDidMount() {
     if (!window.history.state?.tradeSymbol) {
@@ -427,28 +430,6 @@ export default class TradeScreen extends DCLogic {
 <div className="ticket-copilot-content">
 {" "}
 {this.state.analysis === "no-price" && <p role="status">Price unavailable for {v.mk}. Try Analyze again when the market price loads.</p>}
-{v.aIdle ? (<>
-{" "}
-<div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "10px", padding: "36px 12px", textAlign: "center" }}>
-{" "}
-<span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "40px", height: "40px", border: "1px solid var(--brand-line)", borderRadius: "10px", background: "var(--brand-tint)", color: "var(--brand)" }}>
-<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-<path d="M12 3c.4 3.2 1.4 5.6 3 7.2 1.6 1.6 4 2.6 7.2 3-3.2.4-5.6 1.4-7.2 3-1.6 1.6-2.6 4-3 7.2-.4-3.2-1.4-5.6-3-7.2-1.6-1.6-4-2.6-7.2-3 3.2-.4 5.6-1.4 7.2-3 1.6-1.6 2.6-4 3-7.2z" fill="currentColor" />
-</svg>
-</span>
-{" "}
-<span style={{ font: "600 14px/1.3 var(--font-sans)" }}>
-{"Copilot reads " + v.mk + " for you"}
-</span>
-{" "}
-<span style={{ maxWidth: "32ch", fontSize: "13px", lineHeight: "1.5", color: "var(--ink-2)" }}>
-{"Preview a simulated setup using the current market price."}
-</span>
-{" "}
-</div>
-{" "}
-</>) : null}
-{" "}
 {v.aBusy ? (<>
 {" "}
 <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "10px", padding: "36px 12px", textAlign: "center" }}>
@@ -553,9 +534,9 @@ export default class TradeScreen extends DCLogic {
 {" "}
 </>) : null}
 {" "}
-<div style={{ flex: "1" }} />
+<SigmaInline key={v.mk} className="sigma-inline--trade" sendRef={this.sigmaSend} page={{ screen: "trade", market: v.mk }} placeholder={"Ask Sigma about " + v.mk + ", or type an order: long $100 " + v.mk + " with 10% stop loss"} suggestions={["Is " + v.mk + " in a trend or a range?", "Is " + v.mk + " funding paying shorts?", "Should I long or short " + v.mk + "?"]} />
 {" "}
-<button type="button" className="fl-btn fl-btn--secondary fl-btn--lg fl-btn--block" onClick={v.analyze}>
+<button type="button" className="fl-btn fl-btn--secondary fl-btn--lg fl-btn--block" onClick={() => { v.analyze(); this.sigmaSend.current?.("Analyze " + v.mk + " now"); }}>
 {v.analyzeLabel}
 </button>
 {" "}

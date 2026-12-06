@@ -4,6 +4,7 @@
 // /api/market. Backtest rows are keyed by market, exact geometry and leverage.
 /* eslint-disable */
 import { TokenMark } from "../market/MarketPicker";
+import SigmaInline from "../copilot/SigmaInline";
 import React from "react";
 import { UsdcAllocation } from "../UsdcAllocation";
 import { RelatedStrategyCards } from "../RelatedStrategyCards";
@@ -323,8 +324,8 @@ export default class GridConfigureScreen extends DCLogic {
     const more = visiblePresets.filter((k) => k !== st.preset).map((k) => ({ title: PRESETS[k].title, apr: median(id,k,1), runtime: PRESETS[k].runtime, runtimeLabel: 'Window', pick: () => pickPreset(k) }));
     const maxPick = FUNDS === null ? null : Math.min(maxUsdc, Math.floor(FUNDS * 100) / 100);
     const quick = [['10', 10], ['20', 20], ['50', 50], ['Max', maxPick]].map(([label, v]) => ({ label, disabled: v === null || v > maxUsdc || (FUNDS !== null && v > FUNDS), pick: () => this.setState({ amount: String(v) }), style: 'height: 32px; border: none; border-radius: 8px; cursor: pointer; font: 600 12px/1 var(--font-sans); background: ' + (parseFloat(st.amount) === v ? 'var(--ink-1)' : 'var(--raised-3)') + '; color: ' + (parseFloat(st.amount) === v ? 'var(--ink-inverse)' : 'var(--ink-1)') }));
-    const ask = () => {
-      const q = (st.prompt || '').trim();
+    const ask = (text) => {
+      const q = (typeof text === 'string' ? text : st.prompt || '').trim();
       if (!q) return;
       const t = q.toLowerCase();
       const k = /week|day|short|quick|7|14/.test(t) ? 'tight' : (/quarter|months|long|hold|3 month|6 month|120/.test(t) ? 'wide' : 'standard');
@@ -390,7 +391,8 @@ export default class GridConfigureScreen extends DCLogic {
       marketOpts: ['SOL', 'BTC', 'ETH', 'HYPE'].map((k) => ({ id: k })),
       setMarket: (e) => setMarketTo(e.target.value),
       modeTabs, isAi, isManual: !isAi,
-      askPh: 'e.g. ' + id + ' stays sideways for a month', prompt: st.prompt,
+      sigmaPage: { screen: 'strategy', strategy: 'grid', market: id, preset: st.preset, leverage: 1 },
+      askPh: 'e.g. ' + id + ' stays sideways for a month. Ask Sigma anything about this grid: range, stops, worst case.', prompt: st.prompt,
       setPrompt: (e) => this.setState({ prompt: e.target.value }),
       askKey: (e) => { if (e.key === 'Enter') ask(); }, ask,
       hasAiNote: !!st.aiNote, aiNote: st.aiNote,
@@ -739,6 +741,8 @@ export default class GridConfigureScreen extends DCLogic {
 </span>
 {" "}
 </div>
+{" "}
+<SigmaInline key={v.sigmaPage.market} className="sigma-inline--ask" page={v.sigmaPage} placeholder={v.askPh} onUserSend={v.ask} suggestions={["Is this grid worth running now?", "What happens if price leaves the range?", "How do the stops work?"]} />
 {" "}
 <div style={{ display: "flex", flexDirection: "column", gap: "14px", padding: "16px", border: "1px solid var(--line-2)", borderRadius: "12px", background: "var(--raised)" }}>
 {" "}

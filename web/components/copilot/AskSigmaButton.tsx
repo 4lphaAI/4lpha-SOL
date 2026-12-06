@@ -211,6 +211,7 @@ export function AskSigmaButton({ context, label = "Ask Sigma" }: Props) {
     <>
       <div
         ref={dockRef}
+        data-sigma-launcher=""
         className={`${styles.dock}${dockOnLeft ? ` ${styles.dockLeft}` : ""}`}
         style={dockStyle}
       >

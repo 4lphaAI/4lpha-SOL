@@ -1,3 +1,4 @@
+import { readPageContext } from "@/lib/copilot/page";
 import { editSession, loadSession, ownUserMessageIndex, stripCodeNotes, userTurn } from "@/lib/copilot/engine";
 import { jsonError, sseResponse } from "@/lib/copilot/http";
 import { guardLlmRun, safeErrorMessage, quotaEvent } from "@/lib/copilot/llm-guard";
@@ -9,7 +10,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
-  let body: { sessionId?: unknown; userOrdinal?: unknown; originalText?: unknown; text?: unknown };
+  let body: { page?: unknown; sessionId?: unknown; userOrdinal?: unknown; originalText?: unknown; text?: unknown };
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -22,6 +23,8 @@ export async function POST(req: Request) {
   const text = scrub(body.text.trim()).text;
   if (!text || text.length > 2000) return jsonError(400, "Keep messages between 1 and 2000 characters.");
   const session = await loadSession(body.sessionId);
+  // The screen the user asked from (checked by code); used for this run only.
+  session.page = readPageContext(body.page);
   if (session.activeTurn) return jsonError(409, "Wait for the current turn to finish before editing.");
 
   // The browser counts its own messages; check the server's message at that place is the same one.

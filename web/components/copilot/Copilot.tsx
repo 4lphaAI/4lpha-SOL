@@ -20,6 +20,7 @@ import { VerdictCard } from "./VerdictCard";
 import { MarketBriefCard } from "./MarketBriefCard";
 import type { BriefBlockData } from "@/lib/copilot/brief";
 import { useWallet } from "@/lib/wallet/WalletProvider";
+import type { PageContext } from "@/lib/copilot/page";
 import type { VerdictBlockData } from "@/lib/copilot/verdict";
 import { DeployCard, type DeployBlockData } from "./DeployCard";
 import { SigmaPet } from "./SigmaPet";
@@ -91,6 +92,24 @@ const MODES: Array<{ id: ModeId; icon: string; title: string; text: string; prom
   },
 ];
 
+/**
+ * Follow-up prompts the user can take with Tab: the text of the buttons Sigma offered after the last message
+ * (next steps, the market brief, signal cards), else the starter suggestions of an empty chat. Code wrote them.
+ */
+export function followUpPrompts(items: Item[], suggestions: string[] = []): string[] {
+  const lastUser = items.findLastIndex((x) => x.kind === "user");
+  if (lastUser < 0) return suggestions.slice(0, 6);
+  const out: string[] = [];
+  const take = (actions: CopilotAction[] | undefined) => {
+    for (const a of actions ?? []) if (a.send?.text && !out.includes(a.send.text)) out.push(a.send.text);
+  };
+  for (const it of items.slice(lastUser + 1)) {
+    if (it.kind === "next" || it.kind === "signal") take(it.card.actions);
+    else if (it.kind === "block" && (it.blockType === "brief" || it.blockType === "next_steps" || it.blockType === "signal")) take((it.data as { actions?: CopilotAction[] } | null)?.actions);
+  }
+  return out.slice(0, 6);
+}
+
 // Random ids: a module counter restarts on hot reload and would collide with items already on screen.
 const nextId = () => `i_${crypto.randomUUID()}`;
 
@@ -141,9 +160,15 @@ type Props = {
   placeholder?: string;
   /** Skip the big welcome screen (embedded in a side panel): show only the suggestion chips. */
   minimalHome?: boolean;
+  /** Embedded in a page panel (trade screen, strategy Ask AI): no banners, no access switch, a taller box. */
+  inline?: boolean;
+  /** The screen the user asks from; sent with each message so Sigma knows the market or setup on screen. */
+  page?: PageContext;
+  /** Called with each message the user sends (the page can react, e.g. pick a setup). */
+  onUserSend?: (text: string) => void;
 };
 
-export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sample = false, suggestions = [], onItems, onBusyChange, onHasMessages, newChatRef, sendRef, placeholder, minimalHome = false }: Props) {
+export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sample = false, suggestions = [], onItems, onBusyChange, onHasMessages, newChatRef, sendRef, placeholder, minimalHome = false, inline = false, page, onUserSend }: Props) {
   const router = useRouter();
   const wallet = useWallet();
   const [items, setItems] = useState<Item[]>(() => restoreItems(initialItems));
@@ -159,6 +184,12 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const onItemsRef = useRef(onItems);
+  const pageRef = useRef(page);
+  const onUserSendRef = useRef(onUserSend);
+  useEffect(() => {
+    pageRef.current = page;
+    onUserSendRef.current = onUserSend;
+  });
   // Access mode: manual by default; full access takes code-built setup steps without a click.
   const [access, setAccess] = useState<AccessMode>(() => readAccess());
   const [confirmFull, setConfirmFull] = useState(false);
@@ -387,7 +418,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
       turnSourcesRef.current = [];
       setBusy(true);
       try {
-        await streamCopilot(path, body, handlers(), ac.signal);
+        await streamCopilot(path, { ...(body as object), ...(pageRef.current ? { page: pageRef.current } : {}) }, handlers(), ac.signal);
         flushTurn(false);
       } catch {
         if (!ac.signal.aborted) handlers().error("The connection dropped. Try again.");
@@ -601,6 +632,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
   // A message the user types starts a fresh budget of automatic steps.
   const sendFromUser = (text: string) => {
     autoStepsRef.current = 0;
+    if (text.trim() && !busy) onUserSendRef.current?.(text.trim());
     void send(text);
   };
 
@@ -622,6 +654,18 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
     sendFromUser(input);
   };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    // Tab takes Sigma's suggested follow-up word for word; Tab again moves to the next one.
+    if (e.key === "Tab" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && followUps.length) {
+      const typed = input.trim().toLowerCase();
+      const at = followUps.findIndex((f) => f === input);
+      const prefix = typed ? followUps.find((f) => f.toLowerCase().startsWith(typed) && f !== input) : undefined;
+      const next = at >= 0 ? followUps[(at + 1) % followUps.length] : !typed ? followUps[0] : prefix;
+      if (next !== undefined && (followUps.length > 1 || next !== input)) {
+        e.preventDefault();
+        setInput(next);
+        return;
+      }
+    }
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       sendFromUser(input);
@@ -670,10 +714,12 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
 
 
   const empty = items.length === 0;
+  const followUps = busy ? [] : followUpPrompts(items, suggestions);
+  const tabHint = followUps.length > 0 && (!input.trim() || followUps.some((f) => f.toLowerCase().startsWith(input.trim().toLowerCase()) && f !== input) || followUps.includes(input)) ? (followUps.includes(input) && followUps.length > 1 ? "next suggestion" : "use suggestion") : null;
 
   return (
-    <section className="cp" aria-label="Sigma copilot">
-      {sample && (
+    <section className={`cp${inline ? " cp--inline" : ""}`} aria-label="Sigma copilot">
+      {sample && !inline && (
         <div className="cp__sample" role="note">
           <Icon name="info" size={13} />
           Demo: prices and funding are live from Phoenix; strategy history and agent data are samples.
@@ -1018,15 +1064,16 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
         <textarea
           ref={inputRef}
           className="sw-composer__input"
-          rows={2}
+          rows={inline ? 3 : 2}
           value={input}
           maxLength={2000}
-          placeholder={busy ? "Sigma is working. Stop it to send a new message." : placeholder ?? "Ask about an agent, funding or your account"}
+          placeholder={busy ? "Sigma is working. Stop it to send a new message." : !input && followUps[0] && !empty ? `${followUps[0]}  (Tab)` : placeholder ?? "Ask about an agent, funding or your account"}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={onKey}
           aria-label="Message"
         />
         <div className="sw-composer__bar">
+          {!inline && (
           <div className="fl-seg sw-access" role="radiogroup" aria-label="Access mode">
             <button
               type="button"
@@ -1051,6 +1098,12 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
               Full access
             </button>
           </div>
+          )}
+          {tabHint && (
+            <span className="sw-tabhint" aria-hidden="true">
+              <kbd>Tab</kbd> {tabHint}
+            </span>
+          )}
           <span className="sw-composer__spacer" />
           {busy ? (
             <button type="button" className="sw-send sw-send--stop" onClick={stop} aria-label="Stop generating">
@@ -1088,7 +1141,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
           )}
         </div>
       )}
-      {!empty ? (
+      {inline ? null : !empty ? (
         <p className="cp__fine">
           {liveOn
             ? "Live full access: orders you type are placed on Phoenix with real funds, within the caps. Sigma cannot deposit or withdraw. Not financial advice. Never paste a seed phrase or private key."
