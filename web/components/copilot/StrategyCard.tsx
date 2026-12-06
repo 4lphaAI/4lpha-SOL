@@ -99,7 +99,7 @@ export function StrategyCard({ card, onDeploy }: { card: StrategyCardEvent; onDe
         <Button variant="primary" block onClick={onDeploy} iconRight={<Icon name="arrow-right" size={15} />}>
           Review and deploy
         </Button>
-        <p className="sc__note">Connect Solflare, read the permissions, then sign. Nothing moves until you sign.</p>
+        <p className="sc__note">Opens the strategy page with this setup. Connect Solflare, enter the amount, read the permissions, then sign. Nothing runs until you sign.</p>
       </div>
     </div>
   );

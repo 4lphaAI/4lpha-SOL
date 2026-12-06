@@ -112,6 +112,19 @@ export function followUpPrompts(items: Item[], suggestions: string[] = []): stri
   return out.slice(0, 6);
 }
 
+/**
+ * Where Deploy goes: the operator's own page for that strategy, with the market and preset chosen in chat
+ * (the same query the marketplace cards use). The page connects Solflare and asks for the signature.
+ */
+export function deployHref(n: { strategyId: string; market: string; preset: string }): string {
+  const q = (strategy: string, preset: string) =>
+    new URLSearchParams({ strategy, market: n.market, preset, leverage: "1" }).toString();
+  if (n.strategyId === "neutral-carry") return `/hire/fund?${q("neutral-carry", n.preset.replace(/-hype$/, ""))}`;
+  if (n.strategyId === "grid") return `/deploy/grid?${q("grid", n.preset)}`;
+  if (n.strategyId === "regime") return `/strategies/regime-switch?${q("regime", "adx-4h")}`;
+  return "/";
+}
+
 // Random ids: a module counter restarts on hot reload and would collide with items already on screen.
 const nextId = () => `i_${crypto.randomUUID()}`;
 
@@ -634,7 +647,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
     } catch {
       // Storage blocked: the deploy page starts empty and the user fills it in.
     }
-    router.push(`/deploy/${encodeURIComponent(card.normalized.strategyId)}`);
+    router.push(deployHref(card.normalized));
   };
 
   // A message the user types starts a fresh budget of automatic steps.

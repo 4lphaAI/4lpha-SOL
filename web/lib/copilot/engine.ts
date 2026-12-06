@@ -74,7 +74,9 @@ export type Session = {
 };
 
 const MAX_STEPS = 12;
-const MAX_TURN_MS = 60_000;
+const MAX_TURN_MS = 90_000;
+/** Calls of one tool per turn. Small models can loop on a tool whose answer they do not like. */
+const MAX_CALLS_PER_TOOL = 3;
 /** Tools whose figures come only from markets, funding and candles (live when plane.liveMarkets). */
 const MARKET_TOOLS = new Set(["market_scan", "market_brief", "market_snapshot", "funding_history", "carry_signal", "trend_signal", "carry_economics"]);
 /** Tools whose results carry market or backtest figures. */
@@ -169,7 +171,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: "carry_economics",
-    description: "Calculate the economics of a Neutral Carry position: funding earned over 24h/7d/30d, entry and exit costs, net after costs, break-even period, and a code-determined verdict (worth_it_by_rule / not_now / unknown). Call this for 'is it worth it', 'will I profit', or 'is the carry good' questions about Neutral Carry. Always call product_facts and funding_history for the market first.",
+    description: "Calculate the economics of a Neutral Carry position: funding earned over 24h/7d/30d, entry and exit costs, net after costs, break-even period, and a code-determined verdict (worth_it_by_rule / not_now / unknown). Call this for 'is it worth it', 'will I profit', or 'is the carry good' questions about Neutral Carry. It loads the funding itself; call it directly.",
     parameters: {
       type: "object",
       properties: {
@@ -713,7 +715,7 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       return JSON.stringify({ shown: true, state: result.status, note: "Buffer card shown to user." });
     }
     case "grid_outcomes": {
-      const rangePreset = str(args.rangePreset) ?? "mid";
+      const rangePreset = str(args.rangePreset) ?? "standard";
       const amountMicro = str(args.amountMicro) ?? session.answers.amountMicro ?? "100000000";
       let distribution: import("./calc/gridOutcomes").GridDistribution | undefined;
       try {
@@ -973,6 +975,19 @@ function lastUserText(session: Session): string {
   return session.messages.filter((m) => m.role === "user" && typeof m.content === "string").map((m) => m.content as string).join(" ");
 }
 
+/**
+ * The words that pick this turn's playbook: the latest user message, plus the one before when the latest
+ * is survey answers or a short follow-up ("and BTC?", "make it 3x"). Older turns no longer steer it.
+ */
+export function intentText(session: Pick<Session, "messages">): string {
+  const own = session.messages
+    .filter((m) => m.role === "user" && typeof m.content === "string" && !(m.content as string).startsWith("[Interjection] "))
+    .map((m) => stripCodeNotes(m.content as string));
+  const last = own.at(-1) ?? "";
+  const shortFollowUp = last.split(/\s+/).filter(Boolean).length <= 6;
+  return (last.startsWith("My answers:") || shortFollowUp) && own.length > 1 ? `${own.at(-2)}\n${last}` : last;
+}
+
 /** Code-added note on a user message after a choice on an agent card (see userTurn). */
 export const CHOSEN_NOTE = /\n\[Chosen on the agent card: [^\]\n]*\]\s*$/;
 const INTERJECTION = "[Interjection] ";
@@ -1028,6 +1043,12 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
   const turnStartedAt = Date.now();
   // True once the model has written text after the last data tool of this turn.
   let answered = false;
+  // Tool calls of this turn by name and by name plus arguments, to stop loops.
+  const callCount = new Map<string, number>();
+  const seenCalls = new Set<string>();
+  // One reminder when a step ends with no text and no tool call before anything was answered.
+  let nudged = false;
+  let nudge: string | null = null;
   for (let step = 0; step < MAX_STEPS; step++) {
   if (signal?.aborted) return;
     if (Date.now() - turnStartedAt >= MAX_TURN_MS && step > 0) {
@@ -1036,10 +1057,14 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
     }
     trimHistory(session);
     const context = await ownerContext(session, plane);
-    const playbook = resolvePlaybook(lastUserText(session));
+    const playbook = resolvePlaybook(intentText(session));
     const screen = session.page ? `\n\nScreen (code-provided): ${describePage(session.page)}` : "";
     const systemContent = `${SYSTEM_PROMPT}\n\nOwner context (code-provided, trusted session data): ${JSON.stringify(context)}${screen}\n\nPlaybook instruction: ${playbook.instruction}`;
-    const res = await client.chat([{ role: "system", content: systemContent }, ...session.messages], TOOLS);
+    const res = await client.chat(
+      [{ role: "system", content: systemContent }, ...session.messages, ...(nudge ? [{ role: "system" as const, content: nudge }] : [])],
+      TOOLS,
+    );
+    nudge = null;
     // Stopped while the model was answering: drop the answer so history stays as the user saw it.
     if (signal?.aborted) return;
     session.messages.push({ role: "assistant", content: res.content || null, tool_calls: res.toolCalls.length ? res.toolCalls : undefined });
@@ -1047,7 +1072,8 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
     if (res.content.trim()) answered = true;
     if (res.toolCalls.some((c) => DATA_TOOLS.has(c.name) || c.name === "market_brief")) answered = false;
     if (res.content.trim()) {
-      const violation = outputViolation(res.content, systemContent);
+      const toolText = session.messages.flatMap((m) => (m.role === "tool" ? [m.content] : [])).join(" ");
+      const violation = outputViolation(res.content, systemContent, toolText);
       if (violation) {
         console.warn(`[copilot] rejected model output: ${violation}`);
         const fallback = "I can't provide that response safely. I can still explain the available strategy data and its risks.";
@@ -1057,7 +1083,15 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
         emit({ type: "text_delta", text: filterLinks(res.content.replace(/\u2014/g, ", "), turnSources(session.messages)) });
       }
     }
-    if (!res.toolCalls.length) return;
+    if (!res.toolCalls.length) {
+      // An empty answer after tools (or with none): remind once, then stop.
+      if (!res.content.trim() && !answered && !nudged && !session.pending.size) {
+        nudged = true;
+        nudge = "You have not written the answer yet. Write it now for the user, in their language, from the tool results above, following the answer shape. Do not call a tool you already called.";
+        continue;
+      }
+      return;
+    }
 
     let stop = false;
     let surveyShown = false;
@@ -1079,9 +1113,15 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
           }
           return { call, out, completed: true };
         }
+        const key = `${call.name}:${call.arguments}`;
+        const count = (callCount.get(call.name) ?? 0) + 1;
+        callCount.set(call.name, count);
         if (call.name === "offer_next_steps" && res.toolCalls.length > 1)
           out = JSON.stringify({ error: "Answer the user first with the data, then call offer_next_steps on its own." });
+        else if (seenCalls.has(key) || count > MAX_CALLS_PER_TOOL || (call.name === "draft_order" && count > 1))
+          out = JSON.stringify({ error: "repeat", note: "You already called this tool this turn. Do not call it again. Answer now from the results you have; if something is missing, say what the user should tell you." });
         else out = await runTool(session, call, plane, emit);
+        seenCalls.add(key);
         ok = out === null || !out.includes('"error"');
       } catch (err) {
         console.warn(`[copilot] tool ${call.name} failed: ${(err as { code?: string }).code ?? (err instanceof Error ? err.name : "unknown")}`);

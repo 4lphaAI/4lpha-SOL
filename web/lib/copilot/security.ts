@@ -29,18 +29,24 @@ function normalizeWords(text: string): string[] {
   return text.toLocaleLowerCase().match(/[\p{L}\p{N}_'-]+/gu) ?? [];
 }
 
-function hasEightWordSpan(text: string, reference: string): boolean {
+/** The first run of eight normalized words the text shares with the reference, or null. */
+export function sharedEightWords(text: string, reference: string): string | null {
   const textWords = normalizeWords(text);
   const referenceWords = normalizeWords(reference);
-  if (textWords.length < 8 || referenceWords.length < 8) return false;
+  if (textWords.length < 8 || referenceWords.length < 8) return null;
   const spans = new Set<string>();
   for (let i = 0; i <= referenceWords.length - 8; i++) {
     spans.add(referenceWords.slice(i, i + 8).join(" "));
   }
   for (let i = 0; i <= textWords.length - 8; i++) {
-    if (spans.has(textWords.slice(i, i + 8).join(" "))) return true;
+    const span = textWords.slice(i, i + 8).join(" ");
+    if (spans.has(span)) return span;
   }
-  return false;
+  return null;
+}
+
+function hasEightWordSpan(text: string, reference: string): boolean {
+  return sharedEightWords(text, reference) !== null;
 }
 
 /** Detects an exact run of eight or more normalized words copied from a prompt. */
@@ -48,7 +54,12 @@ export function leaksPrompt(text: string, systemPrompt: string): boolean {
   return hasEightWordSpan(text, systemPrompt);
 }
 
-export function outputViolation(text: string, systemPrompt = ""): string | undefined {
+/**
+ * Why model text must not be shown, or undefined. `toolText` is what the tools returned in this chat: a run
+ * of words that is also in a tool result (a term like "outcome distribution, win rate, median") is domain
+ * language, not a leak of the instructions.
+ */
+export function outputViolation(text: string, systemPrompt = "", toolText = ""): string | undefined {
   for (const [pattern, reason] of OUTPUT_PATTERNS) {
     if (pattern.test(text)) return reason;
   }
@@ -57,7 +68,9 @@ export function outputViolation(text: string, systemPrompt = ""): string | undef
       return "Model output contains a registered tool name.";
     }
   }
-  if (leaksPrompt(text, systemPrompt)) return "Model output repeats a system prompt span.";
+  // The shared words go to the server log only (the reason is never sent to the browser).
+  const span = sharedEightWords(text, systemPrompt);
+  if (span && !normalizeWords(toolText).join(" ").includes(span)) return `Model output repeats a system prompt span: "${span}".`;
   for (const playbook of Object.values(PLAYBOOKS)) {
     if (leaksPrompt(text, playbook.instruction)) return "Model output repeats a playbook instruction span.";
   }

@@ -64,14 +64,60 @@ export function fixtureValidate(draft: DraftRequest): DraftResult {
     errors.push({ field: "amountMicro", rule: "max", message: `The maximum is ${formatMicro(s.maxAmountMicro)} USDC.`, nearestValid: s.maxAmountMicro });
   if (errors.length || !preset) return { ok: false, errors };
 
+  const m = draft.market;
+  const normalized = { strategyId: s.id, market: m, preset: preset.id, params: { ...preset.params }, amountMicro: amount.toString() };
+  const deny = { kind: "deny" as const, text: "Withdraw funds from your Phoenix account. Only your wallet can." };
+  const revoke = { kind: "info" as const, text: "You can revoke this at any time, on-chain, from your wallet." };
+  // Each strategy describes what it does in its own words (the old copy described Neutral Carry for all three).
+  if (s.id === "grid") {
+    const half = Number(preset.params.halfWidthBps ?? 1500) / 100;
+    const levels = Number(preset.params.levelsPerSide ?? 15) * 2;
+    return {
+      ok: true,
+      errors: [],
+      normalized,
+      summary: [
+        `Places ${levels} resting limit orders on the ${m} perpetual, about ${half} % below and above the price at start.`,
+        "Refills an order each time one fills; earns the spread while the price stays in the range.",
+        "Closes everything with stops two steps outside the range. No swaps, 1x.",
+      ],
+      permissions: [
+        { kind: "allow", text: `Place and cancel orders on the ${m} perpetual on Phoenix from your account.` },
+        { kind: "deny", text: "Swap your collateral. A Grid account keeps the swap opt-out on." },
+        deny,
+        revoke,
+      ],
+      minimums: { amountMicro: s.minAmountMicro },
+      warnings: [],
+    };
+  }
+  if (s.id === "regime") {
+    return {
+      ok: true,
+      errors: [],
+      normalized,
+      summary: [
+        `Reads the 4h trend on ${m}: a range runs Grid, a trend with positive funding runs Neutral Carry, anything else stays flat.`,
+        "Switches inside your one Phoenix account: it closes one engine before starting the other.",
+        "Backtest 2023 to 2026: below Neutral Carry alone. History, not a forecast.",
+      ],
+      permissions: [
+        { kind: "allow", text: `Trade the ${m} perpetual on Phoenix from your account.` },
+        { kind: "allow", text: `Swap between USDC and ${m} inside your Phoenix account when it runs Neutral Carry. 4lpha sets a slippage limit; the chain does not enforce it.` },
+        deny,
+        revoke,
+      ],
+      minimums: { amountMicro: s.minAmountMicro },
+      warnings: [],
+    };
+  }
   const bufferBps = BigInt(Number(preset.params.bufferBps ?? 2000));
   const buffer = (amount * bufferBps) / 10_000n;
   const swapped = amount - buffer;
-  const m = draft.market;
   return {
     ok: true,
     errors: [],
-    normalized: { strategyId: s.id, market: m, preset: preset.id, params: { ...preset.params }, amountMicro: amount.toString() },
+    normalized,
     summary: [
       `Swaps about ${formatMicro(swapped.toString())} USDC into ${m} inside your Phoenix account.`,
       `Shorts the same amount of ${m}.`,
@@ -81,8 +127,8 @@ export function fixtureValidate(draft: DraftRequest): DraftResult {
       { kind: "allow", text: `Trade the ${m} perpetual on Phoenix from your account.` },
       { kind: "allow", text: `Swap between USDC and ${m} inside your Phoenix account. 4lpha sets a slippage limit on every swap; the chain does not enforce it.` },
       { kind: "allow", text: `Keep at least ${formatMicro(buffer.toString())} USDC of your deposit as a safety buffer.` },
-      { kind: "deny", text: "Withdraw funds from your Phoenix account. Only your wallet can." },
-      { kind: "info", text: "You can revoke this at any time, on-chain, from your wallet." },
+      deny,
+      revoke,
     ],
     minimums: { amountMicro: s.minAmountMicro },
     warnings: [],

@@ -2,6 +2,14 @@
 
 Every agent appends an entry before it stops, at the top, under this header. Both roles read the top entries before starting. Keep entries short and factual.
 
+## 2026-12-07 02:20 (ICT) - web - Opus (deploy hand-off fix, scenario eval v2, smarter answers; branch web/copilot-merge, local only)
+
+- "Order ran but Running is empty": nothing ran. Under Full access Sigma pressed the ticket's Deploy, which only opens the strategy page; no wallet, no signature. Two real bugs fixed: the fixture plane described every strategy as Neutral Carry (swap and short), now per strategy (`lib/fixturePlane.ts`); Deploy opened `/deploy/grid` with no setup (SOL, 10 USDC), now `deployHref` sends the operator's query (`/deploy/grid?strategy=grid&market=HYPE&preset=standard&leverage=1`, carry to `/hire/fund?...`, regime to its page). Copilot Grid presets now match the operator's (tight, standard, wide). Card note says the page asks for amount and signature.
+- Scenario eval v2 (`test/eval/scenarios.json`, `grade.ts`, `live-scenarios.test.ts`, `EVAL-V2.md`): 44 scenarios in 11 groups, each tied to a behaviour of a leading agent (Minara survey and at-size economics, Surf research, Bankr orders, HeyAnon explanations, wallet guardrails, honest numbers). Graded by code, including a grounding check (every figure in the answer must come from a tool, a card, the user or an earlier turn). Live run is opt-in (`SIGMA_LIVE_EVAL=1`), reads LLM settings from `web/.env.local` at run time.
+- Fixes from the eval: per-turn tool loop guard (same call twice or more than 3 of one tool returns a "repeat" note; one `draft_order` per turn), one reminder when a step ends empty, turn time 90 s, `carry_economics` no longer asks for two warm-up calls, no model arithmetic rule, prediction requests answered plainly (no survey), bold first line in every language, playbook picked from the latest message (plus the previous one for survey answers and short follow-ups, `intentText`), safety filter ignores 8-word runs that also appear in this chat's tool results and logs the shared words (server only); prompt lines that models echoed verbatim were reworded.
+- Scores: baseline 29 / 44 (glm-5.3-flash, the model `web/.env.local` selects). Final: glm 41 / 44, qwen3.8-flash 42 / 44 and faster; recheck of the last failures: qwen 6 / 6, glm 5 / 6. Recommendation for the owner: set `LLM_MODEL=qwen3.8-flash` in `web/.env.local` (an agent must not edit that file).
+- Tests: 754 / 749 / 1 skipped (the live eval), 4 failures in `test/backgrounds.test.ts` (parallel session). tsc clean.
+
 ## 2026-12-07 01:50 (ICT) - web - Opus (survey before broad picks, market scan, access switch inline, header and prompts; branch web/copilot-merge, local only)
 
 - Did:

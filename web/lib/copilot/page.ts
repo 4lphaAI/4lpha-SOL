@@ -32,7 +32,7 @@ export function describePage(p: PageContext): string {
   const name = p.strategy ? names[p.strategy] : "a strategy";
   const setup = [p.side ? `${p.side} side` : "", p.preset ? `preset ${p.preset}` : "", p.leverage ? `${p.leverage}x` : ""].filter(Boolean).join(", ");
   const act = p.strategy === "futures-dca" || p.strategy === "grid"
-    ? " You cannot build, size or start this setup: the page's own Use this setup button and Manual form do that, then the user reviews and signs. Point there for the next step."
+    ? " Next step: point to this page's Use-this-setup button / Manual form (the user reviews and signs there); building, sizing or starting it is not yours."
     : "";
   return `The user is on the ${p.market} ${name} page${setup ? `, looking at the setup ${setup}` : ""}. For its figures call setup_report (it reads the same backtest the page shows).${act}`;
 }

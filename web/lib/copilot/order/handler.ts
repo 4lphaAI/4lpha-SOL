@@ -119,7 +119,7 @@ export function draftOrder(input: {
     });
   }
   if (parsed.unsupportedSymbol && !fields.symbol) {
-    errors.push({ code: "unsupported_market", field: "symbol", message: `${parsed.unsupportedSymbol} is not traded here.`, hint: "Phoenix markets here: SOL, BTC, ETH, HYPE." });
+    errors.push({ code: "unsupported_market", field: "symbol", message: `${parsed.unsupportedSymbol} is not traded here. Markets: SOL, BTC, ETH, HYPE.`, hint: "Phoenix markets here: SOL, BTC, ETH, HYPE." });
   }
   const base = { orderId: input.orderId, text: input.userText.slice(0, 300), execution, fill: null, sample: input.sample };
   if (errors.length) return { ...base, status: "invalid", order: null, errors, account: summarize(input.state.paper, input.markets) };
