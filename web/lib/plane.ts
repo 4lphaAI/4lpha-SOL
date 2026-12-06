@@ -1,6 +1,9 @@
-// Server-side client for the plane (docs/API.md). Falls back to fixtures when PLANE_URL is not set.
+// Server-side client for the plane (docs/API.md).
+// When PLANE_URL is not set: market/funding/candles come from live Phoenix (lib/livePlane.ts);
+// strategy/backtest/agent/balances fall back to fixtures (web/fixtures/).
 import type { ApiResponse, DraftRequest, DraftResult, Market, Strategy } from "./types";
 import { fixtureGet, fixtureValidate } from "./fixturePlane";
+import { liveCandles, liveFunding, liveMarkets } from "./livePlane";
 
 export class PlaneError extends Error {
   constructor(public code: string, message: string) {
@@ -25,6 +28,14 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
   const root = base();
   if (!root) {
     if (method === "POST" && path === "/v1/drafts/validate") return fixtureValidate(body as DraftRequest) as T;
+    // Live market data via Phoenix when no plane API is configured.
+    if (method === "GET") {
+      if (path === "/v1/markets") return (await liveMarkets()) as unknown as T;
+      const fundingM = /^\/v1\/markets\/([^/]+)\/funding/.exec(path);
+      if (fundingM) return (await liveFunding(fundingM[1]!)) as unknown as T;
+      const candleM = /^\/v1\/markets\/([^/]+)\/candles/.exec(path);
+      if (candleM) return (await liveCandles(candleM[1]!)) as unknown as T;
+    }
     return fixtureGet<T>(path);
   }
   const res = await fetch(root + path, {
@@ -46,7 +57,10 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
 }
 
 export const plane = {
-  /** True while PLANE_URL is unset: every figure is a fixture from docs/API.md, not live Phoenix data. */
+  /**
+   * True when strategy, backtest and agent data are fixtures, not live.
+   * Market prices and funding are always live from Phoenix.
+   */
   get sample() {
     return usingFixtures();
   },
