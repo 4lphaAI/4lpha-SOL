@@ -8,6 +8,7 @@ import candles from "@/fixtures/markets-SOL-candles.json";
 import strategies from "@/fixtures/strategies.json";
 import carryBacktest from "@/fixtures/strategies-neutral-carry-backtest.json";
 import gridBacktest from "@/fixtures/strategies-grid-backtest.json";
+import regimeBacktest from "@/fixtures/strategies-regime-backtest.json";
 import agent from "@/fixtures/agents-owner.json";
 import activity from "@/fixtures/agents-owner-activity.json";
 import balances from "@/fixtures/wallets-owner-balances.json";
@@ -23,6 +24,7 @@ const ROUTES: Array<[RegExp, unknown]> = [
   [/^\/v1\/strategies$/, strategies],
   [/^\/v1\/strategies\/neutral-carry\/backtest$/, carryBacktest],
   [/^\/v1\/strategies\/grid\/backtest$/, gridBacktest],
+  [/^\/v1\/strategies\/regime\/backtest$/, regimeBacktest],
   [/^\/v1\/agents\/[^/]+\/activity/, activity],
   [/^\/v1\/agents\/[^/]+$/, agent],
 ];

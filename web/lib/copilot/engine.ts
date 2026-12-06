@@ -6,7 +6,7 @@ import type { CopilotEvent, DraftRequest, DraftResult, QuestionEvent, SourceRef,
 import { SYSTEM_PROMPT } from "./prompt";
 import { buildQuestion, isSlot, type Slot } from "./questions";
 import { percentify } from "./rates";
-import { NEXT_STEP_IDS, agentCard, carryHistoryCard, carrySignalCard, gridHistoryCard, nextStepsCard, trendCard, type NextStepId } from "./cards";
+import { NEXT_STEP_IDS, agentCard, carryHistoryCard, carrySignalCard, gridHistoryCard, regimeHistoryCard, nextStepsCard, trendCard, type NextStepId } from "./cards";
 import type { Market } from "../types";
 import { getSessionStore, type SessionRecord, type SessionStore } from "./session-store";
 import { runCarryEconomicsTool, CARRY_ECONOMICS_ACTIVITY } from "./calc/carryTool";
@@ -425,6 +425,7 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       const data = await plane.backtest(id);
       let card = null;
       if (id === "grid") card = gridHistoryCard(data);
+      else if (id === "regime") card = regimeHistoryCard(data);
       else {
         const symbol = str(args.symbol)?.toUpperCase() ?? session.answers.market ?? "SOL";
         const markets = (await plane.markets().catch(() => null)) as Market[] | null;
@@ -541,8 +542,25 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       return JSON.stringify({ shown: true, state: result.status, note: "Buffer card shown to user." });
     }
     case "grid_outcomes": {
-      const result = gridOutcomes(str(args.rangePreset) ?? "", str(args.amountMicro) ?? "", undefined);
-      return JSON.stringify({ ...result, note: "P-12 backtest not yet available. Tell the user the distribution is not ready yet." });
+      const rangePreset = str(args.rangePreset) ?? "mid";
+      const amountMicro = str(args.amountMicro) ?? session.answers.amountMicro ?? "100000000";
+      let distribution: import("./calc/gridOutcomes").GridDistribution | undefined;
+      try {
+        const bt = await plane.backtest("grid") as { presets?: Array<{ id: string; windows: number; winRate: string; median: string; worst10: string; worst: string }> } | null;
+        const preset = bt?.presets?.find((p) => p.id === rangePreset) ?? bt?.presets?.[0];
+        if (preset) {
+          distribution = {
+            windows: preset.windows,
+            winRatePct: Math.round(Number(preset.winRate) * 100),
+            medianReturnBps: Math.round(Number(preset.median) * 10000),
+            worst10PctReturnBps: Math.round(Number(preset.worst10) * 10000),
+            worstReturnBps: Math.round(Number(preset.worst) * 10000),
+          };
+        }
+      } catch { /* leave distribution undefined */ }
+      const result = gridOutcomes(rangePreset, amountMicro, distribution);
+      if (!result.available) return JSON.stringify({ available: false, note: "Distribution data not available yet. Tell the user the outcome table is not ready." });
+      return JSON.stringify({ ...result, note: "Shown as a distribution: win rate, median gain, worst 10 %, worst case. Never present median as an expected return." });
     }
     case "docs_search": {
       const q = str(args.query) ?? "";

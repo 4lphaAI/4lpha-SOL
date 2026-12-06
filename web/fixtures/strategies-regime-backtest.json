@@ -1,0 +1,18 @@
+{ "data": {
+  "strategyId": "regime",
+  "source": "backtest",
+  "note": "Regime Switch stayed below Neutral Carry alone over 2023 to 2026. Labelled honestly: this is the full history, not a return estimate.",
+  "markets": [
+    {
+      "symbol": "SOL",
+      "fundingSource": "hyperliquid",
+      "from": "2023-05-12",
+      "to": "2026-12-02",
+      "byYear": { "2023": "0.071", "2024": "0.198", "2025": "0.021", "2026": "0.009" },
+      "apr": "0.082",
+      "maxDrawdown": "0.031",
+      "timeInMarket": "0.48",
+      "vsCarryNote": "Neutral Carry alone returned 11.3 % a year over the same period. Regime Switch returned 8.2 %. Switching costs and time out of market explain the gap."
+    }
+  ]
+} }

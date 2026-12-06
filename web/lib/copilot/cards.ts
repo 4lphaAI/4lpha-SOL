@@ -76,6 +76,34 @@ export function gridHistoryCard(data: unknown): HistoryCardEvent | null {
   };
 }
 
+/** Regime Switch: by-year table with an explicit comparison to Neutral Carry. */
+export function regimeHistoryCard(data: unknown): HistoryCardEvent | null {
+  const bt = data as { markets?: Array<{ symbol: string; from: string; to: string; byYear: Record<string, string>; apr: string; maxDrawdown: string; timeInMarket: string; vsCarryNote?: string }> } | null;
+  const m = bt?.markets?.[0];
+  if (!m) return null;
+  const years = Object.keys(m.byYear).sort();
+  const last = years[years.length - 1];
+  return {
+    cardId: "h_regime",
+    eyebrow: "Backtest, not a forecast",
+    title: "Regime Switch history",
+    subtitle: `${m.from} to ${m.to}, Hyperliquid funding proxy`,
+    columns: ["Year", "Return"],
+    rows: years.map((y) => ({ cells: [y === last ? `${y} (to date)` : y, signedPct(m.byYear[y])], tone: Number(m.byYear[y]) < 0.02 ? "muted" : undefined })),
+    stats: [
+      { label: "Whole period, per year", value: formatRatePct(m.apr) },
+      { label: "Max drawdown", value: formatRatePct(m.maxDrawdown) },
+      { label: "Time in market", value: formatRatePct(m.timeInMarket) },
+    ],
+    notes: [
+      m.vsCarryNote ?? "Regime Switch ran below Neutral Carry alone over 2023 to 2026.",
+      "Switching costs and time out of market explain the gap.",
+      "Past figures do not predict future ones.",
+      NOT_ADVICE,
+    ],
+  };
+}
+
 /** An agent the user can start setting up. Facts only from GET /v1/strategies; no return figure on the card. */
 export function agentCard(s: Strategy, market?: string): AgentCardEvent {
   const mk = market && s.markets.includes(market) ? market : s.defaultMarket;
