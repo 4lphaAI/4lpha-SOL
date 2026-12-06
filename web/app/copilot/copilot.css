@@ -588,7 +588,7 @@ html:has(.sw-page), body:has(.sw-page) { overflow: hidden; }
 .sw--compact .sw-mode--mine:hover .sw-mode__art, .sw--compact .sw-mode--mine:focus-visible .sw-mode__art { transform: translateX(-50%) scale(0.88); }
 
 /* The floating Sigma launcher already covers every page: hide the dashboard's own fixed "Ask Copilot" pill. */
-a.fl-btn[href="/copilot"][style*="position: fixed"] { display: none; }
+a.fl-btn[href="/copilot"][style*="position: fixed"], a.fl-btn[href="/chat"][style*="position: fixed"] { display: none; }
 
 /* Tab takes Sigma's suggested follow-up */
 .sw-tabhint { display: inline-flex; align-items: center; gap: 6px; font: 400 11px/1 var(--font-sans); color: var(--text-subtle); }
@@ -616,13 +616,21 @@ a.fl-btn[href="/copilot"][style*="position: fixed"] { display: none; }
 .sigma-inline--ask .cp__list { max-height: 460px; }
 .sigma-inline--ask .cp__list:empty { display: none; }
 
-/* Inline: nothing wider than the panel; a wide table scrolls inside its own box. */
-.sigma-inline .cp__list { overflow-x: hidden; }
-.sigma-inline .cp__msg--bot, .sigma-inline .cp__msg__body { min-width: 0; max-width: 100%; }
-.sigma-inline .cp__msg__body { overflow-wrap: anywhere; }
-.sigma-inline .rt__tablewrap { max-width: 100%; overflow-x: auto; }
-.sigma-inline .rt__table { min-width: max-content; }
-.sigma-inline .rt__table td { max-width: 220px; white-space: normal; }
+/* Floating panel and inline Sigma: nothing wider than the box, no sideways scroll.
+   Tables fit the width and wrap inside their cells; cards never exceed the column. */
+.sw--compact .cp__list { overflow-x: hidden; }
+.sw--compact .cp__msg { max-width: 100%; min-width: 0; }
+.sw--compact .cp__msg--bot { display: flex; gap: 8px; }
+.sw--compact .cp__msg__avatar { flex: 0 0 auto; }
+.sw--compact .cp__msg__body { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.sw--compact .rt__tablewrap { max-width: 100%; overflow-x: hidden; }
+.sw--compact .rt__table { width: 100%; table-layout: auto; }
+.sw--compact .rt__table th, .sw--compact .rt__table td { padding: 7px 8px; font-size: 12px; white-space: normal; overflow-wrap: anywhere; word-break: normal; }
+.sw--compact .rt__num { white-space: normal; }
+.sw--compact .mb, .sw--compact .ag, .sw--compact .hc, .sw--compact .sg, .sw--compact .ns { max-width: 100%; min-width: 0; }
+.sw--compact .hc__table th, .sw--compact .hc__table td { white-space: normal; padding: 8px 10px; }
+.sw--compact .cp__group { min-width: 0; }
+.sw--compact .cp__group__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* A page with Sigma in its own panel hides the floating launcher (it would cover the box). */
 body[data-sigma-inline] [data-sigma-launcher] { display: none; }

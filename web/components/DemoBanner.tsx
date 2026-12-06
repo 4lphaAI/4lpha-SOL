@@ -9,7 +9,7 @@ export const DEMO_BANNER_TEXT =
 
 export function DemoBanner() {
   const pathname = usePathname();
-  if (pathname === "/copilot") return null;
+  if (pathname === "/chat") return null;
   return (
     <div className="demo-banner" role="note" aria-label="Demo notice">
       <svg

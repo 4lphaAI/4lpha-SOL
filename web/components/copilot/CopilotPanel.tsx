@@ -168,7 +168,7 @@ export function CopilotPanel({ open, context, onClose, triggerRef, onBusyChange,
           onClick={onPoke}
         >
           <span className={styles.avatarPet}>
-            <SigmaPet state={petState === "waving" ? "idle" : petState} size={40} />
+            <SigmaPet state={petState === "waving" ? "idle" : petState} size={66} />
           </span>
         </button>
         <span className={styles.titleWrap}>

@@ -23,7 +23,7 @@ export function MarketplaceHeader({ active = "marketplace" }: { active?: "chat" 
       >
         <a
           className={active === "chat" ? "fl-navlink fl-navlink--active" : "fl-navlink"}
-          href={"/copilot"}
+          href={"/chat"}
           aria-current={active === "chat" ? "page" : undefined}
           style={{
             display: "flex",

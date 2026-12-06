@@ -3,7 +3,7 @@ import Link from "next/link";
 
 const NAV: Array<[string, string]> = [
   ["/", "Marketplace"],
-  ["/copilot", "Copilot"],
+  ["/chat", "Chat"],
   ["/my", "Account"],
 ];
 

@@ -82,29 +82,37 @@
   flex-shrink: 0;
 }
 
+/* Sigma's head only: no box, no border. The sprite is drawn larger and cropped to its top part. */
 .avatar {
   display: block;
   position: relative;
   flex-shrink: 0;
-  width: 56px;
-  height: 56px;
+  width: 54px;
+  height: 47px;
   overflow: hidden;
-  border-radius: var(--radius-lg);
-  background: var(--raised);
-  border: 1px solid var(--line-2);
+  border: none;
+  border-radius: 0;
+  background: none;
   padding: 0;
   cursor: pointer;
-  transition: border-color 160ms ease;
+  transition: transform 160ms ease;
 }
 
 .avatar:hover {
-  border-color: var(--brand-line);
+  transform: scale(1.06);
+}
+
+.avatar:focus-visible {
+  outline: 2px solid var(--brand-line);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
 }
 
 .avatarPet {
   position: absolute;
-  left: -10px;
-  top: -2px;
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
   display: block;
   pointer-events: none;
 }

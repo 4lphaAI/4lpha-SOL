@@ -1,18 +1,8 @@
-import type { Metadata } from "next";
-import { MarketplaceHeader } from "@/components/MarketplaceHeader";
-import { SigmaWorkspace } from "@/components/copilot/SigmaWorkspace";
-import { usingFixtures } from "@/lib/plane";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Copilot" };
-
-// "Ask Copilot" links open this screen with a question typed: /copilot?q=...
+// The full copilot moved to /chat (2026-12-07). Old links keep working, with their question.
 export default async function CopilotPage({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
   const { q } = await searchParams;
-  const initial = (Array.isArray(q) ? q[0] : q)?.slice(0, 500) ?? "";
-  return (
-    <div className="fl-page sw-page">
-      <MarketplaceHeader active="chat" />
-      <SigmaWorkspace initialQuestion={initial} sample={usingFixtures()} />
-    </div>
-  );
+  const text = (Array.isArray(q) ? q[0] : q)?.slice(0, 500);
+  redirect(text ? `/chat?q=${encodeURIComponent(text)}` : "/chat");
 }

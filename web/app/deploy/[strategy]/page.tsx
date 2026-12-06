@@ -14,7 +14,7 @@ export default async function DeployPage({ params }: { params: Promise<{ strateg
         <h1 className="deploy-stub__title">{strategy}</h1>
         <DraftPreview />
         <p className="deploy-stub__text">
-          The deploy flow (connect Solflare, permissions, sign) is the next screen to build. <Link href="/copilot">Back to the copilot</Link>
+          The deploy flow (connect Solflare, permissions, sign) is the next screen to build. <Link href="/chat">Back to the copilot</Link>
         </p>
       </main>
     </div>

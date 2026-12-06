@@ -2,6 +2,12 @@
 
 Every agent appends an entry before it stops, at the top, under this header. Both roles read the top entries before starting. Keep entries short and factual.
 
+## 2026-12-07 01:10 (ICT) - web - Opus (/chat is the copilot, panel layout; branch web/copilot-merge, local only)
+
+- Did: the full copilot moved to `/chat` (`app/chat/page.tsx`, replaces main's Chat placeholder); `/copilot` redirects to `/chat` and keeps `?q=`. Copilot-owned links updated (`MarketplaceHeader`, `AppHeader`, `GlobalLauncher` skip list, deploy stub). The operator's pages that link `/copilot` still work through the redirect.
+- Floating panel and inline Sigma: no sideways scroll; tables fit the column and wrap in their cells, cards capped at the column width (`.sw--compact` rules in `copilot.css`). Header avatar: head only, no box or border, sprite at 66 px cropped to 54x47 (`CopilotPanel.module.css`).
+- Tests: 745 / 741 / 0 skipped, 4 failures in `test/backgrounds.test.ts` (parallel session). tsc clean. Browser: panel list scrollWidth equals clientWidth with a 3-column table; `/copilot?q=hello` lands on `/chat?q=hello`.
+
 ## 2026-12-07 00:35 (ICT) - web - Opus (Sigma inside the operator's screens, branch web/copilot-merge, local only)
 
 - Did (owner's requests):
