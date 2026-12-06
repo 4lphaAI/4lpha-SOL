@@ -2,19 +2,32 @@
 // by the colleague on 2026-12-05). Builds the sigma.order@1 block; nothing here signs or sends.
 import type { Market, Strategy } from "@/lib/types";
 import { computeOrder, type ComputedOrder, type MarketTerms, type OrderError } from "./compute";
-import { coerceFields, numbersNotFromUser, parseOrderText, type OrderFields } from "./parse";
+import { coerceFields, numbersNotFromUser, parseOrderText, unusedUserNumbers, type OrderFields } from "./parse";
+import { liveCapErrors, withDefaultStop } from "./live";
 import { availableUsdc, closePaper, executePaper, isPaperAccount, newPaperAccount, unrealizedUsdc, type PaperAccount, type PaperFill } from "./paper";
 
 export type OrderExecution = "paper" | "live";
 
-export type StoredOrder = { fields: OrderFields; text: string; createdAt: number };
+export type StoredOrder = {
+  fields: OrderFields;
+  text: string;
+  createdAt: number;
+  execution?: OrderExecution;
+  /** Live: set before the order goes to the plane, so it is never sent twice from this session. */
+  sentAt?: number;
+};
 
 export type OrderBlockData = {
   orderId: string;
   /** The user's own sentence, so the card shows what was read. */
   text: string;
   execution: OrderExecution;
-  status: "draft" | "invalid" | "filled" | "rejected";
+  /** Live only: "submitted" (sent, not yet seen filled) and "unknown" (no answer in time; check before anything else). */
+  status: "draft" | "invalid" | "filled" | "rejected" | "submitted" | "unknown";
+  /** Live only: the Phoenix transaction signature, for the Solscan link. */
+  signature?: string | null;
+  /** Live only: the stop loss was not in the user's words; the ruling 12 default was added. */
+  stopDefaulted?: boolean;
   order: ComputedOrder | null;
   errors: OrderError[];
   fill: PaperFill | null;
@@ -43,7 +56,7 @@ export function restoreOrderState(raw: unknown): OrderState {
     for (const [id, v] of Object.entries(r.orders as Record<string, unknown>)) {
       const o = v as Partial<StoredOrder> | null;
       if (/^ord_[A-Za-z0-9-]{8,64}$/.test(id) && o && typeof o.text === "string" && typeof o.createdAt === "number") {
-        orders[id] = { fields: coerceFields(o.fields), text: o.text.slice(0, 300), createdAt: o.createdAt };
+        orders[id] = { fields: coerceFields(o.fields), text: o.text.slice(0, 300), createdAt: o.createdAt, execution: o.execution === "live" ? "live" : "paper", ...(typeof o.sentAt === "number" ? { sentAt: o.sentAt } : {}) };
       }
     }
   }
@@ -81,7 +94,10 @@ export function draftOrder(input: {
   strategies: Strategy[];
   sample: boolean;
   now: number;
+  /** "live" only when the server allows live chat orders and the user's browser is in live full access. */
+  execution?: OrderExecution;
 }): OrderBlockData {
+  const execution: OrderExecution = input.execution === "live" ? "live" : "paper";
   const parsed = parseOrderText(input.userText);
   // Code's own reading wins; LLM fields only fill what code could not read, and every number must be the user's.
   const llm = input.proposed === undefined ? {} : coerceFields(input.proposed);
@@ -92,18 +108,38 @@ export function draftOrder(input: {
   if (foreign.length) {
     errors.push({ code: "number_not_from_user", field: "order", message: "Some numbers were not in your message.", hint: "Type the order with your own numbers, for example \"long $100 SOL with 10% stop loss\"." });
   }
+  const unused = foreign.length ? [] : unusedUserNumbers(fields, input.userText);
+  if (unused.length) {
+    errors.push({
+      code: "number_not_understood",
+      field: "order",
+      message: `I could not tell what ${unused.map((n) => `"${n}"`).join(", ")} means in this order, so nothing was placed.`,
+      hint: "Write it as \"long $50 SOL at 3x leverage\", \"stop loss 10%\" or \"take profit 8%\".",
+    });
+  }
   if (parsed.unsupportedSymbol && !fields.symbol) {
     errors.push({ code: "unsupported_market", field: "symbol", message: `${parsed.unsupportedSymbol} is not traded here.`, hint: "Phoenix markets here: SOL, BTC, ETH, HYPE." });
   }
-  const base = { orderId: input.orderId, text: input.userText.slice(0, 300), execution: "paper" as const, fill: null, sample: input.sample };
+  const base = { orderId: input.orderId, text: input.userText.slice(0, 300), execution, fill: null, sample: input.sample };
   if (errors.length) return { ...base, status: "invalid", order: null, errors, account: summarize(input.state.paper, input.markets) };
 
-  const res = computeOrder(fields, marketTerms(input.markets, input.strategies, fields.symbol), availableUsdc(input.state.paper));
-  input.state.orders[input.orderId] = { fields, text: base.text, createdAt: input.now };
+  // Live orders always carry a stop loss (ruling 12). The default is added after the number check,
+  // so it is never mistaken for a number the user wrote, and the card says it was added.
+  const live = execution === "live" ? withDefaultStop(fields) : { fields, defaulted: false };
+  const finalFields = live.fields;
+  // Live: the paper balance is not the real one; the plane checks the real margin before it signs.
+  const free = execution === "live" ? null : availableUsdc(input.state.paper);
+  const res = computeOrder(finalFields, marketTerms(input.markets, input.strategies, finalFields.symbol), free);
+  input.state.orders[input.orderId] = { fields: finalFields, text: base.text, createdAt: input.now, execution };
   // Keep the last 30 drafts.
   const ids = Object.keys(input.state.orders);
   for (const id of ids.slice(0, Math.max(0, ids.length - 30))) delete input.state.orders[id];
   if (!res.ok) return { ...base, status: "invalid", order: null, errors: res.errors, account: summarize(input.state.paper, input.markets) };
+  if (execution === "live") {
+    const capErrors = liveCapErrors(res.order);
+    if (capErrors.length) return { ...base, status: "invalid", order: res.order, errors: capErrors, account: null, stopDefaulted: live.defaulted };
+    return { ...base, status: "draft", order: res.order, errors: [], account: null, stopDefaulted: live.defaulted };
+  }
   return { ...base, status: "draft", order: res.order, errors: [], account: summarize(input.state.paper, input.markets) };
 }
 
@@ -144,6 +180,10 @@ export function closeStoredPosition(input: { state: OrderState; positionId: stri
 export function draftSentence(d: OrderBlockData): string {
   if (d.status === "invalid") return `I could not build that order: ${d.errors.map((e) => e.message).join(" ")}`;
   const o = d.order!;
+  if (d.execution === "live") {
+    const stop = d.stopDefaulted ? " A 10 % stop loss was added (live orders always carry one)." : "";
+    return `Live order ready: ${o.side} ${o.sizeBase} ${o.symbol} (${o.notionalUsdc} USDC at ${o.leverage}x) on Phoenix with real funds.${stop} The card shows every number.`;
+  }
   return `Order ready: ${o.side} ${o.sizeBase} ${o.symbol} (${o.notionalUsdc} USDC at ${o.leverage}x) on the paper account. The card shows every number.`;
 }
 

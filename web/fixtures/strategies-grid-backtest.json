@@ -1,4 +1,8 @@
-{ "data": { "strategyId": "grid", "source": "backtest", "presets": [ {
-  "id": "mid", "label": "45 days, about 25 % each side", "symbol": "SOL", "stopRule": "2 steps outside the range",
-  "windows": 160, "winRate": "0.51", "median": "0.004", "worst10": "-0.18", "worst": "-0.41"
-} ] } }
+{ "data": {
+  "strategyId": "grid",
+  "source": "backtest",
+  "status": "pending",
+  "stopRule": "2 steps outside the range",
+  "note": "The outcome distribution with the product's stop rule has not been run yet. No figures until it exists.",
+  "presets": []
+} }

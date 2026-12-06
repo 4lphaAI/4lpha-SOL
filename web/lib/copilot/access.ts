@@ -2,7 +2,8 @@
 //
 // Full access works like a coding agent's "bypass permissions" mode, inside 4lpha's hard rules
 // (Vulcan's auto_execute: approve once, then run without asking per step):
-// - an order the user typed is placed on the paper account at once (no wallet, no real funds);
+// - an order the user typed is placed at once: on the paper account, or, in live full access
+//   (ruling 12), on Phoenix by the plane with the user's Sigma key, inside code caps;
 // - Sigma takes the next code-built setup step without a click (pick the suggested agent,
 //   continue a code-checked choice, open the validated plan in the deploy flow).
 // It never answers a question card for the user (choices and amounts stay the user's), never
@@ -18,6 +19,12 @@ export const DEFAULT_ACCESS: AccessMode = "manual";
 
 /** Kept in sessionStorage, so a new tab or a new browser session starts in manual. */
 export const ACCESS_KEY = "sigma.access.v1";
+
+/**
+ * Set (localStorage) when the user ticks "Don't show this again" on the full access popup. It only
+ * skips the popup: the mode itself still lives in sessionStorage and starts as manual in a new tab.
+ */
+export const ACCESS_SKIP_CONFIRM_KEY = "sigma.access.skipConfirm.v1";
 
 /** Automatic steps allowed after one message from the user. Each step is one copilot turn. */
 export const MAX_AUTO_STEPS = 3;
@@ -78,16 +85,23 @@ function isStrategyCard(x: unknown): x is StrategyCardEvent {
   return !!c && typeof c.draftId === "string" && !!c.normalized && typeof c.normalized.strategyId === "string";
 }
 
-/** A paper order draft the user typed: valid, not yet placed, paper execution only. */
-function orderStep(x: unknown): AutoStep | null {
+export type AutoOptions = {
+  /** True only while the plane reports the owner's account delegated to their Sigma key (ruling 12). */
+  live?: boolean;
+};
+
+/** An order draft the user typed: valid, not yet placed. Live drafts run only in live full access. */
+function orderStep(x: unknown, opts: AutoOptions): AutoStep | null {
   const d = x as { orderId?: unknown; status?: unknown; execution?: unknown; errors?: unknown } | null;
   if (!d || typeof d.orderId !== "string" || !/^ord_[A-Za-z0-9-]{8,64}$/.test(d.orderId)) return null;
-  if (d.status !== "draft" || d.execution !== "paper" || (Array.isArray(d.errors) && d.errors.length > 0)) return null;
-  return { kind: "execute_order", orderId: d.orderId };
+  if (d.status !== "draft" || (Array.isArray(d.errors) && d.errors.length > 0)) return null;
+  if (d.execution === "paper") return { kind: "execute_order", orderId: d.orderId };
+  if (d.execution === "live" && opts.live === true) return { kind: "execute_order", orderId: d.orderId };
+  return null;
 }
 
 /** The automatic step for one item, or null. Manual mode and a spent budget always give null. */
-export function pickAutoStep(source: AutoSource, mode: AccessMode, stepsTaken: number): AutoStep | null {
+export function pickAutoStep(source: AutoSource, mode: AccessMode, stepsTaken: number, opts: AutoOptions = {}): AutoStep | null {
   if (mode !== "full-access" || stepsTaken >= MAX_AUTO_STEPS) return null;
   switch (source.kind) {
     case "agent":
@@ -101,7 +115,7 @@ export function pickAutoStep(source: AutoSource, mode: AccessMode, stepsTaken: n
       if (key === "agent@1" && isAgentCard(source.data)) return agentStep(source.data);
       if (key === "next_steps@1" && isNextSteps(source.data)) return autoNextAction(source.data.actions);
       if (key === "strategy@1" && isStrategyCard(source.data)) return { kind: "open_deploy", card: source.data };
-      if (key === "order@1") return orderStep(source.data);
+      if (key === "order@1") return orderStep(source.data, opts);
       // Signal, verdict, history, deploy status, question panels: never automatic.
       return null;
     }

@@ -36,6 +36,8 @@ export type OrderErrorCode =
   | "missing_size"
   | "unsupported_market"
   | "number_not_from_user"
+  | "number_not_understood"
+  | "cap_exceeded"
   | "market_data_unavailable"
   | "leverage_too_high"
   | "leverage_too_low"

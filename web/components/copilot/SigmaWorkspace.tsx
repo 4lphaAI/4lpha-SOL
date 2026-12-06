@@ -5,7 +5,8 @@ import { useCallback, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { Icon } from "@/components/ds/Icon";
 import { loadSessions, removeSession, saveSessions, titleFrom, upsertSession, type StoredSession } from "@/lib/copilot/sessions";
-import { Copilot, type Item } from "./Copilot";
+import { scrubStored } from "@/lib/copilot/scrub-core";
+import { Copilot, restoreItems, type Item } from "./Copilot";
 
 const NAV: Array<{ href: string; label: string; icon: string }> = [
   { href: "/", label: "Agents", icon: "grid-trading" },
@@ -15,13 +16,33 @@ const NAV: Array<{ href: string; label: string; icon: string }> = [
 const newId = () => crypto.randomUUID();
 const noSubscribe = () => () => {};
 
+/**
+ * Chats saved before the browser scrubbed input may hold a pasted secret: scrub items and
+ * titles on load and write the cleaned list back at once, so the raw text leaves storage.
+ */
+function loadScrubbedSessions(): StoredSession<Item>[] {
+  const list = loadSessions<Item>();
+  let changed = false;
+  const clean = list.map((s) => {
+    const items = restoreItems(s.items);
+    const firstUser = items.find((x) => x.kind === "user");
+    const rawFirst = s.items.find((x) => x.kind === "user");
+    const firstChanged = !!firstUser && firstUser.kind === "user" && !!rawFirst && rawFirst.kind === "user" && firstUser.text !== rawFirst.text;
+    const title = firstChanged && firstUser.kind === "user" ? titleFrom(firstUser.text) : scrubStored(s.title);
+    if (title !== s.title || JSON.stringify(items) !== JSON.stringify(s.items)) changed = true;
+    return { ...s, title, items };
+  });
+  if (changed) saveSessions(clean);
+  return clean;
+}
+
 /** Minara-style workspace in 4lpha colours: sidebar with navigation and sessions, chat in the main pane. */
 export function SigmaWorkspace({ initialQuestion = "", sample = false }: { initialQuestion?: string; sample?: boolean }) {
   const pathname = usePathname();
   // False on the server and during hydration, true after: stored chats render only in the browser,
   // so the server render and the hydrating render match.
   const ready = useSyncExternalStore(noSubscribe, () => true, () => false);
-  const [sessions, setSessions] = useState<StoredSession<Item>[]>(() => (typeof window === "undefined" ? [] : loadSessions<Item>()));
+  const [sessions, setSessions] = useState<StoredSession<Item>[]>(() => (typeof window === "undefined" ? [] : loadScrubbedSessions()));
   const [activeId, setActiveId] = useState<string>(newId);
   const [navOpen, setNavOpen] = useState(false);
 

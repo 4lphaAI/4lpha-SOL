@@ -17,7 +17,9 @@ import { outputViolation } from "./security";
 import { filterLinks } from "./links";
 import { walkToolResult } from "./sources";
 import { resolvePlaybook } from "./playbooks";
-import { closeStoredPosition, draftOrder, draftSentence, executeStoredOrder, parseOrderText, restoreOrderState, type OrderBlockData, type OrderState } from "./order/handler";
+import { liveCapErrors, liveOrdersEnabled, placeLiveOrder } from "./order/live";
+import { computeOrder } from "./order/compute";
+import { closeStoredPosition, draftOrder, draftSentence, executeStoredOrder, marketTerms, parseOrderText, restoreOrderState, type OrderBlockData, type OrderState } from "./order/handler";
 
 export type PlaneReads = {
   strategies(): Promise<Strategy[]>;
@@ -55,6 +57,11 @@ export type Session = {
   turnController: AbortController | null;
   /** Paper account and chat order drafts (ruling 11; paper mode chosen 2026-12-05). */
   orderState: OrderState;
+  /**
+   * Live full access for this turn (ruling 12): set by the turn route only when the server allows
+   * live chat orders and the browser says the user turned live full access on. Not persisted.
+   */
+  liveOrders?: boolean;
 };
 
 const MAX_STEPS = 12;
@@ -280,7 +287,7 @@ export function getSession(id: string | undefined): Session {
     sessions.set(safeId, s);
   }
   s.lastActive = now;
-  void persistSession(s).catch(() => {});
+  // No write here: a file is created only once the session has a turn (persistSession).
   return s;
 }
 
@@ -305,9 +312,18 @@ export async function loadSession(id: string | undefined, store: SessionStore = 
   return session;
 }
 
+/**
+ * Best effort: a failed write (read-only host, full disk) leaves the session in memory and the
+ * turn going. Sessions that never had a turn are not written, so random ids create no files.
+ */
 async function persistSession(session: Session, store: SessionStore = getSessionStore()): Promise<void> {
   session.lastActive = Date.now();
-  await store.save(sessionRecord(session));
+  if (session.messages.length === 0 && session.turns === 0) return;
+  try {
+    await store.save(sessionRecord(session));
+  } catch (err) {
+    console.warn(`[copilot] session not saved: ${(err as { code?: string }).code ?? (err instanceof Error ? err.name : "unknown")}`);
+  }
 }
 
 export async function restoreSession(id: string, store: SessionStore = getSessionStore()): Promise<SessionRecord | null> {
@@ -325,6 +341,31 @@ export async function interjectSession(session: Session, text: string, store: Se
   else if (session.messages.length) session.messages.push({ role: "user", content: `[Queued interjection] ${message}` });
   await persistSession(session, store);
   return active ? "injected" : "queued";
+}
+
+/** The user message a retry would rerun, without changing the session; null when there is none. */
+export function retryableUserText(session: Session): string | null {
+  let assistantIndex = session.messages.length - 1;
+  while (assistantIndex >= 0 && session.messages[assistantIndex]?.role !== "assistant") assistantIndex--;
+  if (assistantIndex < 0) return null;
+  const userIndex = session.messages.slice(0, assistantIndex).findLastIndex((message) => message.role === "user");
+  const selected = userIndex >= 0 ? session.messages[userIndex] : undefined;
+  return selected && selected.role === "user" ? selected.content : null;
+}
+
+/**
+ * Index in session.messages of the user's n-th own message (0-based), the way the browser counts
+ * its chat: interjection messages are not counted. -1 when there is no such message.
+ */
+export function ownUserMessageIndex(session: Session, ordinal: number): number {
+  let seen = 0;
+  for (let i = 0; i < session.messages.length; i++) {
+    const m = session.messages[i]!;
+    if (m.role !== "user" || m.content.startsWith("[Interjection] ") || m.content.startsWith("[Queued interjection] ")) continue;
+    if (seen === ordinal) return i;
+    seen++;
+  }
+  return -1;
 }
 
 export async function retrySession(session: Session): Promise<{ error: string } | { text: string }> {
@@ -400,7 +441,8 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
   const args = parseArgs(call.arguments);
   switch (call.name) {
     case "draft_order": {
-      const data = await buildOrderDraft(session, lastUserText(session), plane, args);
+      // Ruling 11: numbers only from the user's own words of this turn, not older messages or code-added notes.
+      const data = await buildOrderDraft(session, turnUserText(session), plane, args);
       emitBlock(emit, "order", 1, data);
       return JSON.stringify({ status: data.status, errors: data.errors.map((e) => ({ code: e.code, message: e.message })), note: "The user sees the order card with code-computed numbers. Do not repeat its numbers. Nothing is placed from chat text." });
     }
@@ -584,7 +626,7 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       if (session.questionsThisTurn >= MAX_QUESTIONS_PER_TURN) return JSON.stringify({ error: "Two questions already asked this turn. Wait for the answers." });
       const strategies = await plane.strategies();
       const strategyId = strategyIdOf(args.strategyId) ?? session.answers.strategyId;
-      const q = buildQuestion(slot, strategies, strategyId, `q_${randomUUID().slice(0, 8)}`);
+      const q = buildQuestion(slot, strategies, strategyId, `q_${randomUUID().slice(0, 8)}`, session.answers.market);
       if (!q) return JSON.stringify({ error: "Ask for the strategy first." });
       session.pending.set(q.questionId, { toolCallId: call.id, slot, question: q });
       session.questionsThisTurn++;
@@ -777,6 +819,35 @@ function lastUserText(session: Session): string {
   return session.messages.filter((m) => m.role === "user" && typeof m.content === "string").map((m) => m.content as string).join(" ");
 }
 
+/** Code-added note on a user message after a choice on an agent card (see userTurn). */
+export const CHOSEN_NOTE = /\n\[Chosen on the agent card: [^\]\n]*\]\s*$/;
+const INTERJECTION = "[Interjection] ";
+
+/** The user's own message without the note code appends after an agent card choice. */
+export function stripCodeNotes(content: string): string {
+  return content.replace(CHOSEN_NOTE, "");
+}
+
+/**
+ * The user's own text of the current turn: the last user message (without code notes) plus the
+ * interjections typed during this turn. Earlier turns and tool results are not included.
+ */
+export function turnUserText(session: Pick<Session, "messages">): string {
+  const parts: string[] = [];
+  for (let i = session.messages.length - 1; i >= 0; i--) {
+    const m = session.messages[i]!;
+    if (m.role !== "user" || typeof m.content !== "string") continue;
+    if (m.content.startsWith(INTERJECTION)) {
+      parts.unshift(m.content.slice(INTERJECTION.length));
+      continue;
+    }
+    if (m.content.startsWith("[Queued interjection] ")) continue;
+    parts.unshift(stripCodeNotes(m.content));
+    break;
+  }
+  return parts.join("\n");
+}
+
 export async function runLoop(session: Session, client: LlmClient, plane: PlaneReads, rawEmit: Emit, signal?: AbortSignal): Promise<void> {
   const base = plane.sample ? sampleEmit(rawEmit) : rawEmit;
   let wrote = false;
@@ -913,6 +984,14 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
   }
 }
 
+/** Thrown when a second turn starts while one runs; its message is safe to show the user. */
+export class TurnBusyError extends Error {
+  override name = "TurnBusyError";
+  constructor() {
+    super("A turn is already running for this session.");
+  }
+}
+
 /** A new user message. Any unanswered question is closed as skipped first. */
 export async function userTurn(
   session: Session,
@@ -923,7 +1002,7 @@ export async function userTurn(
   select?: { strategyId: string; market: string },
   signal?: AbortSignal,
 ) {
-  if (session.activeTurn) throw new Error("A turn is already running for this session.");
+  if (session.activeTurn) throw new TurnBusyError();
   closePending(session, "skipped");
   session.questionsThisTurn = 0;
   session.shownCards.clear();
@@ -944,7 +1023,7 @@ export async function userTurn(
   signal?.addEventListener("abort", abort, { once: true });
   const turn = Promise.resolve().then(async () => {
     try {
-      if (await tryOrderCommand(session, text, plane, emit, controller.signal)) return;
+      if (await tryOrderCommand(session, stripCodeNotes(text), plane, emit, controller.signal)) return;
       const queued = session.messages.filter((message) => message.role === "user" && message.content.startsWith("[Queued interjection] "));
       session.interjections.push(...queued.map((message) => message.role === "user" ? message.content.slice("[Queued interjection] ".length) : ""));
       session.messages = session.messages.filter((message) => message.role !== "user" || !message.content.startsWith("[Queued interjection] "));
@@ -1050,6 +1129,7 @@ async function buildOrderDraft(session: Session, userText: string, plane: PlaneR
     strategies,
     sample: plane.sample === true,
     now: Date.now(),
+    execution: session.liveOrders && liveOrdersEnabled() ? "live" : "paper",
   });
 }
 
@@ -1073,8 +1153,57 @@ async function tryOrderCommand(session: Session, text: string, plane: PlaneReads
   return true;
 }
 
-/** Places a stored chat order on the session's paper account. Null when the order id is unknown. */
-export async function executeOrder(session: Session, orderId: string, plane: PlaneReads): Promise<OrderBlockData | null> {
+/**
+ * Live chat order (ruling 12): the plane signs with the user's Sigma key. Sent at most once per draft;
+ * an unknown outcome is reported as such and never resent from here.
+ */
+async function executeLiveOrder(session: Session, orderId: string, plane: PlaneReads, cookie: string | null): Promise<OrderBlockData | null> {
+  const stored = session.orderState.orders[orderId];
+  if (!stored) return null;
+  const [markets, strategies] = await Promise.all([plane.markets(), plane.strategies()]);
+  // Recompute from the stored fields and the current market, with the same caps as the draft.
+  // The stored fields already passed the user-number check at draft time (and carry the default stop).
+  const computed = computeOrder(stored.fields, marketTerms(markets, strategies, stored.fields.symbol), null);
+  const stopDefaulted = !parseOrderText(stored.text).fields.stopLoss;
+  const base = { orderId, text: stored.text, execution: "live" as const, fill: null, account: null, sample: plane.sample === true, stopDefaulted };
+  if (stored.sentAt) {
+    return { ...base, status: "unknown", order: computed.ok ? computed.order : null, errors: [{ code: "market_data_unavailable", field: "order", message: "This order was already sent. Check its status before placing it again.", hint: "Open your positions on Phoenix to see whether it filled." }] };
+  }
+  if (!computed.ok) return { ...base, status: "rejected", order: null, errors: computed.errors };
+  const capErrors = liveCapErrors(computed.order);
+  if (capErrors.length) return { ...base, status: "rejected", order: computed.order, errors: capErrors };
+  const check = { order: computed.order, stopDefaulted };
+  stored.sentAt = Date.now();
+  await persistSession(session);
+  const r = await placeLiveOrder({ orderId, fields: stored.fields, userText: stored.text, cookie });
+  const o = check.order;
+  let data: OrderBlockData;
+  if (r.kind === "filled") data = { ...base, status: "filled", order: o, errors: [], signature: r.signature, stopDefaulted: check.stopDefaulted };
+  else if (r.kind === "submitted") data = { ...base, status: "submitted", order: o, errors: [], signature: r.signature, stopDefaulted: check.stopDefaulted };
+  else if (r.kind === "unknown") {
+    data = { ...base, status: "unknown", order: o, errors: [{ code: "market_data_unavailable", field: "order", message: "No answer from the 4lpha service in time. The order may or may not have been placed.", hint: "Check your positions on Phoenix before trying again." }] };
+  } else {
+    // Refused before signing: nothing was sent, so this draft may be placed again later.
+    delete stored.sentAt;
+    data = { ...base, status: "rejected", order: o, errors: [{ code: "cap_exceeded", field: "order", message: r.message, hint: "Nothing was placed." }] };
+  }
+  session.messages.push({
+    role: "assistant",
+    content:
+      data.status === "filled" || data.status === "submitted"
+        ? `Live order ${data.status}: ${o.side} ${o.sizeBase} ${o.symbol} on Phoenix.`
+        : `Live order not confirmed: ${data.errors.map((e) => e.message).join(" ")}`,
+  });
+  await persistSession(session);
+  return data;
+}
+
+/** Places a stored chat order: on the paper account, or live through the plane for a live draft. Null when the order id is unknown. */
+export async function executeOrder(session: Session, orderId: string, plane: PlaneReads, opts: { cookie?: string | null } = {}): Promise<OrderBlockData | null> {
+  if (session.orderState.orders[orderId]?.execution === "live") {
+    if (!liveOrdersEnabled()) return { orderId, text: session.orderState.orders[orderId]!.text, execution: "live", status: "rejected", order: null, errors: [{ code: "cap_exceeded", field: "order", message: "Live chat orders are turned off.", hint: "Nothing was placed." }], fill: null, account: null, sample: plane.sample === true };
+    return executeLiveOrder(session, orderId, plane, opts.cookie ?? null);
+  }
   const [markets, strategies] = await Promise.all([plane.markets(), plane.strategies()]);
   const data = executeStoredOrder({ state: session.orderState, orderId, markets, strategies, sample: plane.sample === true, now: new Date(), newId: () => `pos_${randomUUID()}` });
   if (data) {

@@ -40,13 +40,13 @@ export default class StopWithdrawScreen extends DCLogic {
       };
     });
     return {
-      title: phase === 'stopping' ? 'Stopping your agent' : (phase === 'done' ? 'Withdrawn' : 'Withdraw to your wallet'),
+      title: phase === 'stopping' ? 'Stopping your agent (demo)' : (phase === 'done' ? 'Demo: nothing was withdrawn' : 'Withdraw to your wallet (demo)'),
       steps,
       notDone: phase !== 'done', isDone: phase === 'done',
       isStopping: phase === 'stopping', canWithdraw: phase === 'ready', isSigning: phase === 'signing',
       revokeCls: 'fl-check' + (this.state.revoke ? ' fl-check--checked' : ''),
       toggleRevoke: () => this.setState({ revoke: !this.state.revoke }),
-      doneBody: this.state.revoke ? 'The agent key no longer has any rights on your Phoenix account.' : 'The agent key still has trading rights on an empty account. You can revoke them from Account.',
+      doneBody: 'No transaction was signed or sent. ' + (this.state.revoke ? 'In the live app, the agent key would no longer have any rights on your Phoenix account.' : 'In the live app, the agent key would keep trading rights on an empty account until you revoke them from Account.'),
       withdraw: () => { this.setState({ phase: 'signing' }); this.t = setTimeout(() => this.setState({ phase: 'done' }), 2200); }
     };
   }
@@ -246,20 +246,13 @@ export default class StopWithdrawScreen extends DCLogic {
 </span>
 {" "}
 <span style={{ font: "600 18px/1.3 var(--font-sans)", letterSpacing: "-0.02em" }}>
-{"100.04 USDC is back in your wallet"}
+{"Demo: no transaction was signed"}
 </span>
 {" "}
 <span style={{ maxWidth: "40ch", fontSize: "14px", lineHeight: "1.5", color: "var(--ink-2)" }}>
 {v.doneBody}
 </span>
 {" "}
-<a href="https://solscan.io" className="fl-activity__link fl-num" style={{ fontSize: "13px" }}>
-{"7pXe…3mNa"}
-<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-<path d="M13.6 4.6h5.8v5.8M19.4 4.6 11 13" />
-<path d="M18 13.6v4.4a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5V7.5A1.5 1.5 0 0 1 6 6h4.4" />
-</svg>
-</a>
 {" "}
 </div>
 {" "}

@@ -15,7 +15,7 @@
   flex-direction: row-reverse;
 }
 
-/* Transparent icon-only launcher — no border, no background box */
+/* Transparent icon-only launcher - no border, no background box */
 .launcher {
   position: relative;
   display: inline-flex;

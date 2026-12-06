@@ -1,6 +1,7 @@
 // Browser-side session list for the Sigma workspace (localStorage). Pure helpers, tested offline.
-// Stores only what the user already saw on screen; the scrubber runs on the server before anything
-// reaches the model, and a pasted secret is never echoed back, so nothing secret is written here.
+// Stores only what the user already saw on screen. The browser scrubs typed text (scrub-client.ts)
+// before it becomes a chat item or a title, and SigmaWorkspace scrubs older saved chats on load,
+// so a pasted seed phrase or key is not written here. The server scrubs again before the model.
 
 export const SESSIONS_KEY = "4lpha-sol:sigma-sessions:v1";
 export const MAX_SESSIONS = 30;

@@ -1,7 +1,7 @@
-import DesignScreen from "../../../components/design/DesignScreen";
+import { redirect } from "next/navigation";
 
-export const metadata = { title: "4lpha SOL: Futures DCA" };
-
+// Futures DCA is not a v1 strategy (CLAUDE.md ruling 4). next.config.mjs redirects this route to the
+// marketplace; this page does the same if the redirect is ever bypassed.
 export default function Page() {
-  return <DesignScreen name="DcaDetail" />;
+  redirect("/");
 }

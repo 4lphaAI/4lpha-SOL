@@ -11,9 +11,12 @@
     "presets": [
       { "id": "standard",     "label": "Standard",     "params": { "bufferBps": 2000 }, "bufferCoversRise": "0.25" },
       { "id": "conservative", "label": "Conservative", "params": { "bufferBps": 3000 }, "bufferCoversRise": "0.43" },
-      { "id": "efficient",    "label": "Efficient",    "params": { "bufferBps": 1200 }, "bufferCoversRise": "0.14" }
+      { "id": "efficient",    "label": "Efficient",    "params": { "bufferBps": 1200 }, "bufferCoversRise": "0.14" },
+      { "id": "conservative-hype", "label": "Conservative (HYPE)", "params": { "bufferBps": 3500 }, "bufferCoversRise": "0.54", "markets": ["HYPE"] },
+      { "id": "standard-hype",     "label": "Standard (HYPE)",     "params": { "bufferBps": 2500 }, "bufferCoversRise": "0.33", "markets": ["HYPE"] }
     ],
     "presetsByMarket": { "HYPE": ["conservative-hype", "standard-hype"] },
+    "defaultPresetByMarket": { "HYPE": "standard-hype" },
     "defaultPreset": "standard",
     "fees": { "venueTakerBps": 3.5, "venueMakerBps": 0.5, "builderBps": null },
     "rules": [

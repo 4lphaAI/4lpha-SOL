@@ -10,7 +10,6 @@ const SCREENS = {
   Main: dynamic(() => import("./Main"), { ssr: false }),
   CarryDetail: dynamic(() => import("./CarryDetail"), { ssr: false }),
   GridConfigure: dynamic(() => import("./GridConfigure"), { ssr: false }),
-  DcaDetail: dynamic(() => import("./DcaDetail"), { ssr: false }),
   RegimeDetail: dynamic(() => import("./RegimeDetail"), { ssr: false }),
   HireFund: dynamic(() => import("./HireFund"), { ssr: false }),
   HirePermissions: dynamic(() => import("./HirePermissions"), { ssr: false }),

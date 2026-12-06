@@ -70,7 +70,7 @@ export default function Page() {
                 letterSpacing: "-0.02em",
               }}
             >
-              {"Your agent is running"}
+              {"Demo: no transaction was signed"}
             </span>
             <span
               style={{
@@ -81,7 +81,7 @@ export default function Page() {
               }}
             >
               {
-                "It opens its first position when SOL funding passes its entry rule. You can revoke it at any time."
+                "Nothing was sent and no agent is running. In the live app the agent would open its first position when SOL funding passes its entry rule."
               }
             </span>
             <div
@@ -132,10 +132,9 @@ export default function Page() {
                 <span style={{ color: "var(--ink-2)" }}>{"Transaction"}</span>
                 <a
                   className={"fl-activity__link fl-num"}
-                  href={"https://solscan.io"}
                   style={{ fontSize: "13px" }}
                 >
-                  {"5Qm4…x9Lt"}
+                  {"None, demo"}
                   <svg
                     aria-hidden={"true"}
                     fill={"none"}

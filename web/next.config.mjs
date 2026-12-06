@@ -7,6 +7,17 @@ export default {
   turbopack: { root: import.meta.dirname },
   async redirects() {
     return [
+      // Futures DCA is not a v1 strategy (CLAUDE.md ruling 4): its old routes go to the marketplace.
+      {
+        source: "/strategies/futures-dca",
+        destination: "/",
+        permanent: false,
+      },
+      {
+        source: "/marketplace/futures-dca",
+        destination: "/",
+        permanent: false,
+      },
       // 2026-12-05 Claude Design export (*.dc.html artboards).
       {
         source: "/Main.dc.html",
@@ -40,7 +51,7 @@ export default {
       },
       {
         source: "/DcaDetail.dc.html",
-        destination: "/strategies/futures-dca",
+        destination: "/",
         permanent: false,
       },
       {
@@ -146,7 +157,7 @@ export default {
       },
       {
         source: "/marketplace-futures-dca.html",
-        destination: "/marketplace/futures-dca",
+        destination: "/",
         permanent: false,
       },
       {

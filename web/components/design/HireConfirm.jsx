@@ -1,6 +1,6 @@
 "use client";
 // Generated from the Claude Design export "HireConfirm.dc.html" (2026-12-05) by dc2jsx.
-// Every number here is design placeholder data; no API is wired yet.
+// Demo only: no wallet is asked to sign and nothing is sent. Every number here is sample data.
 // Hand-edited after generation: the 640px artboard frame became a full-screen scrim (app/overlay.css).
 /* eslint-disable */
 import React from "react";
@@ -21,8 +21,8 @@ export default class HireConfirmScreen extends DCLogic {
       isMismatch: phase === 'mismatch',
       showChecks: phase === 'checked' || phase === 'waiting',
       canSign: phase === 'checked',
-      waitTitle: this.state.sent ? 'Sent. Checking the chain.' : 'Approve the transaction in Solflare',
-      waitBody: this.state.sent ? 'We never resend while the outcome is unknown.' : 'Your wallet shows the same deposit and trading-rights change.',
+      waitTitle: this.state.sent ? 'Demo: nothing was sent' : 'Demo: no wallet request is made',
+      waitBody: this.state.sent ? 'In the live app this step checks the chain and never resends while the outcome is unknown.' : 'In the live app Solflare would show this same deposit and trading-rights change for you to approve.',
       checks: [
         { text: 'Calls only Phoenix, its deposit proxy and standard Solana programs.' },
         { text: 'Your wallet sends exactly 100.00 USDC, into your own Phoenix account.' },
@@ -290,11 +290,11 @@ export default class HireConfirmScreen extends DCLogic {
 </span>
 {" "}
 <span style={{ font: "600 18px/1.3 var(--font-sans)", letterSpacing: "-0.02em" }}>
-{"Your agent is running"}
+{"Demo: no transaction was signed"}
 </span>
 {" "}
 <span style={{ maxWidth: "38ch", fontSize: "14px", lineHeight: "1.5", color: "var(--ink-2)" }}>
-{"It opens its first position when SOL funding passes its entry rule. You can revoke it at any time."}
+{"Nothing was sent and no agent is running. In the live app the agent would open its first position when SOL funding passes its entry rule, and you could revoke it at any time."}
 </span>
 {" "}
 <div style={{ width: "100%", display: "flex", flexDirection: "column", border: "1px solid var(--line-1)", borderRadius: "10px", textAlign: "left" }}>
@@ -304,7 +304,7 @@ export default class HireConfirmScreen extends DCLogic {
 {"Deposited"}
 </span>
 <span className="fl-num">
-{"100.00 USDC"}
+{"100.00 USDC (sample, not deposited)"}
 </span>
 </div>
 {" "}
@@ -313,7 +313,7 @@ export default class HireConfirmScreen extends DCLogic {
 {"Agent key"}
 </span>
 <span className="fl-num">
-{"4dfE…9pQ2"}
+{"Sample key"}
 </span>
 </div>
 {" "}
@@ -321,13 +321,9 @@ export default class HireConfirmScreen extends DCLogic {
 <span style={{ color: "var(--ink-2)" }}>
 {"Transaction"}
 </span>
-<a href="https://solscan.io" className="fl-activity__link fl-num" style={{ fontSize: "13px" }}>
-{"5Qm4…x9Lt"}
-<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-<path d="M13.6 4.6h5.8v5.8M19.4 4.6 11 13" />
-<path d="M18 13.6v4.4a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5V7.5A1.5 1.5 0 0 1 6 6h4.4" />
-</svg>
-</a>
+<span className="fl-num" style={{ color: "var(--ink-3)" }}>
+{"None, demo"}
+</span>
 </div>
 {" "}
 </div>

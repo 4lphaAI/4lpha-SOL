@@ -22,7 +22,15 @@ import { DeployCard, type DeployBlockData } from "./DeployCard";
 import { SigmaPet } from "./SigmaPet";
 import { OrderCard } from "./OrderCard";
 import type { OrderBlockData } from "@/lib/copilot/order/handler";
-import { ACCESS_KEY, DEFAULT_ACCESS, MAX_AUTO_STEPS, parseAccessMode, pickAutoStep, type AccessMode, type AutoSource, type AutoStep } from "@/lib/copilot/access";
+import { ACCESS_KEY, ACCESS_SKIP_CONFIRM_KEY, DEFAULT_ACCESS, MAX_AUTO_STEPS, parseAccessMode, pickAutoStep, type AccessMode, type AutoSource, type AutoStep } from "@/lib/copilot/access";
+import { SECRET_WARNING, scrubClient } from "@/lib/copilot/scrub-client";
+import { liveCapsSentence } from "@/lib/copilot/order/live-caps";
+import { REDACTED, scrubStored } from "@/lib/copilot/scrub-core";
+
+/** True when scrubbed text still says something besides the removed secret. */
+function hasContent(text: string): boolean {
+  return text.split(REDACTED).join("").replace(/[\s\p{P}\p{S}]/gu, "").length > 0;
+}
 
 type StepItem = { label: string; done: boolean; startedAt: number };
 
@@ -40,6 +48,8 @@ export type Item =
   | { id: string; kind: "signal"; card: SignalCardEvent }
   | { id: string; kind: "disclaimer"; text: string }
   | { id: string; kind: "error"; text: string }
+  /** Code-built: the browser removed a pasted secret before it was shown, saved or sent. */
+  | { id: string; kind: "secret_warning"; text: string }
   | { id: string; kind: "block"; namespace: string; blockType: string; version: number; data: unknown }
   | { id: string; kind: "panel"; panelId: string; questions: PanelQuestion[]; answered?: string };
 
@@ -81,6 +91,9 @@ const nextId = () => `i_${crypto.randomUUID()}`;
 /** Items restored from storage: a step that was running when the page closed is no longer running. */
 export function restoreItems(items: Item[]): Item[] {
   return items.map((x) => {
+    // Chats saved before the browser scrubbed input: drop any phrase or key-shaped text on the way in.
+    if (x.kind === "user") return { ...x, text: scrubStored(x.text) };
+    if (x.kind === "question" && x.answered) return { ...x, answered: scrubStored(x.answered) };
     if (x.kind === "status" && !x.done) return { ...x, done: true };
     if (x.kind === "step_group" && !x.done) return { ...x, done: true, open: false };
     return x;
@@ -127,6 +140,11 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
   // Access mode: manual by default; full access takes code-built setup steps without a click.
   const [access, setAccess] = useState<AccessMode>(() => readAccess());
   const [confirmFull, setConfirmFull] = useState(false);
+  const [skipConfirmTick, setSkipConfirmTick] = useState(false);
+  // Live full access (ruling 12): from the server. Live orders need the server switch AND the plane
+  // reporting the owner's account delegated to their Sigma key; otherwise orders stay on paper.
+  const [liveStatus, setLiveStatus] = useState<{ enabled: boolean; delegated: boolean }>({ enabled: false, delegated: false });
+  const liveOn = access === "full-access" && liveStatus.enabled && liveStatus.delegated;
   const autoStepsRef = useRef(0);
   const autoHandledRef = useRef<Set<string>>(new Set());
 
@@ -163,6 +181,55 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
       // Storage blocked: the mode lasts until the page closes.
     }
   };
+
+  const refreshLiveStatus = useCallback(async () => {
+    try {
+      const res = await fetch("/api/sigma/status", { cache: "no-store" });
+      const json = (await res.json()) as { data?: { enabled?: unknown; delegated?: unknown } };
+      setLiveStatus({ enabled: json.data?.enabled === true, delegated: json.data?.delegated === true });
+    } catch {
+      setLiveStatus({ enabled: false, delegated: false });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (access === "full-access" || confirmFull) void refreshLiveStatus();
+  }, [access, confirmFull, refreshLiveStatus]);
+
+  /** Full access button: the popup explains the mode, unless the user ticked "Don't show this again". */
+  const requestFullAccess = () => {
+    let skip = false;
+    try {
+      skip = localStorage.getItem(ACCESS_SKIP_CONFIRM_KEY) === "1";
+    } catch {
+      // Storage blocked: always show the popup.
+    }
+    if (skip) changeAccess("full-access");
+    else {
+      setSkipConfirmTick(false);
+      setConfirmFull(true);
+    }
+  };
+
+  const confirmFullAccess = () => {
+    if (skipConfirmTick) {
+      try {
+        localStorage.setItem(ACCESS_SKIP_CONFIRM_KEY, "1");
+      } catch {
+        // Storage blocked: the popup shows again next time.
+      }
+    }
+    changeAccess("full-access");
+  };
+
+  useEffect(() => {
+    if (!confirmFull) return;
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") setConfirmFull(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [confirmFull]);
 
   // Leaving the session (switch, new chat, unmount) stops a running turn.
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -323,37 +390,60 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
     ]);
   };
 
+  // Set while the browser scrubs a message, so a double press does not send twice.
+  const scrubbingRef = useRef(false);
+
   const send = useCallback(
-    (text: string, select?: { strategyId: string; market: string }) => {
-      const t = text.trim();
-      // TODO(WP-L2): two modes – interrupt (send while running, steer at next step boundary)
+    async (text: string, select?: { strategyId: string; market: string }) => {
+      const raw = text.trim();
+      // TODO(WP-L2): two modes - interrupt (send while running, steer at next step boundary)
       // vs queue (auto-queue after current turn). Default to rejecting input while busy for now.
-      if (!t || busy) return;
+      if (!raw || busy || scrubbingRef.current) return;
       setInput("");
       setMode(null);
+      scrubbingRef.current = true;
+      let t: string;
+      let found: boolean;
+      try {
+        // Scrub before the text reaches the chat items, the title, localStorage or the request.
+        const r = await scrubClient(raw);
+        t = r.text;
+        found = r.found.length > 0;
+      } finally {
+        scrubbingRef.current = false;
+      }
+      const sendable = !found || hasContent(t);
       // Open questions are closed as skipped by the server when a new message arrives.
       setItems((xs) => [
-        ...xs.map((x) => (x.kind === "question" && !x.answered ? { ...x, answered: "Skipped" } : x)),
+        ...(sendable ? xs.map((x) => (x.kind === "question" && !x.answered ? { ...x, answered: "Skipped" } : x)) : xs),
         { id: nextId(), kind: "user", text: t },
+        ...(found ? [{ id: nextId(), kind: "secret_warning" as const, text: SECRET_WARNING }] : []),
       ]);
-      void run("/api/copilot/turn", { sessionId, text: t, select });
+      if (sendable) void run("/api/copilot/turn", { sessionId, text: t, select, live: liveOn });
     },
-    [busy, run, sessionId],
+    [busy, run, sessionId, liveOn],
   );
 
   const act = (a: CopilotAction) => {
     if (a.href?.startsWith("https://")) window.open(a.href, "_blank", "noopener,noreferrer");
     else if (a.href) router.push(a.href);
-    else if (a.send) send(a.send.text, a.send.select);
+    else if (a.send) void send(a.send.text, a.send.select);
   };
 
-  const answer = (itemId: string, q: QuestionEvent, a: AnswerPayload) => {
-    setItems((xs) => xs.map((x) => (x.id === itemId ? { ...x, answered: a.shown } : x)));
+  const answer = async (itemId: string, q: QuestionEvent, a: AnswerPayload) => {
+    // The "Other" field is typed text: scrub it before it is shown, saved or sent.
+    const other = a.otherText === undefined ? undefined : await scrubClient(a.otherText);
+    const shown = other?.found.length ? other.text : a.shown;
+    setItems((xs) => [
+      ...xs.map((x) => (x.id === itemId ? { ...x, answered: shown } : x)),
+      ...(other?.found.length ? [{ id: nextId(), kind: "secret_warning" as const, text: SECRET_WARNING }] : []),
+    ]);
+    if (other?.found.length) return;
     void run("/api/copilot/answer", {
       sessionId,
       questionId: q.questionId,
       optionIds: a.optionIds,
-      otherText: a.otherText,
+      otherText: other?.text,
       skip: a.skip,
     });
   };
@@ -365,13 +455,21 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
     // TODO(WP-L2): replace with a batch endpoint when available.
     const toSend = answers.filter((a) => !a.skip || a.optionIds.length > 0);
     if (toSend.length === 0) return;
-    void run("/api/copilot/answer", {
-      sessionId,
-      questionId: toSend[0]!.questionId,
-      optionIds: toSend[0]!.optionIds,
-      otherText: toSend[0]!.otherText,
-      skip: toSend[0]!.skip,
-    });
+    const first = toSend[0]!;
+    void (async () => {
+      const other = first.otherText === undefined ? undefined : await scrubClient(first.otherText);
+      if (other?.found.length) {
+        setItems((xs) => [...xs, { id: nextId(), kind: "secret_warning", text: SECRET_WARNING }]);
+        return;
+      }
+      void run("/api/copilot/answer", {
+        sessionId,
+        questionId: first.questionId,
+        optionIds: first.optionIds,
+        otherText: other?.text,
+        skip: first.skip,
+      });
+    })();
   };
 
   const startEdit = (itemId: string, currentText: string) => {
@@ -379,15 +477,34 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
     setEditText(currentText);
   };
 
-  const submitEdit = (itemId: string) => {
-    const t = editText.trim();
-    if (!t || busy) return;
+  const submitEdit = async (itemId: string) => {
+    const raw = editText.trim();
+    if (!raw || busy || scrubbingRef.current) return;
     const messageIndex = items.findIndex((x) => x.id === itemId);
     if (messageIndex < 0) return;
     setEditingId(null);
     setEditText("");
-    setItems((xs) => xs.slice(0, messageIndex + 1).map((x) => (x.id === itemId && x.kind === "user" ? { ...x, text: t } : x)));
-    void run("/api/copilot/edit", { sessionId, userMessageIndex: messageIndex, text: t });
+    scrubbingRef.current = true;
+    let r: Awaited<ReturnType<typeof scrubClient>>;
+    try {
+      r = await scrubClient(raw);
+    } finally {
+      scrubbingRef.current = false;
+    }
+    const t = r.text;
+    const found = r.found.length > 0;
+    const warning: Item[] = found ? [{ id: nextId(), kind: "secret_warning", text: SECRET_WARNING }] : [];
+    if (found && !hasContent(t)) {
+      // Nothing left to send: keep the chat as it was, show the scrubbed text and the warning.
+      setItems((xs) => [...xs.map((x) => (x.id === itemId && x.kind === "user" ? { ...x, text: t } : x)), ...warning]);
+      return;
+    }
+    // The server counts only the user's own messages, so send which of them this is.
+    const userOrdinal = items.slice(0, messageIndex).filter((x) => x.kind === "user").length;
+    const target = items[messageIndex];
+    const originalText = target && target.kind === "user" ? target.text : "";
+    setItems((xs) => [...xs.slice(0, messageIndex + 1).map((x) => (x.id === itemId && x.kind === "user" ? { ...x, text: t } : x)), ...warning]);
+    void run("/api/copilot/edit", { sessionId, userOrdinal, originalText, text: t });
   };
 
   const retry = () => {
@@ -443,7 +560,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
   // A message the user types starts a fresh budget of automatic steps.
   const sendFromUser = (text: string) => {
     autoStepsRef.current = 0;
-    send(text);
+    void send(text);
   };
 
   const onSubmit = (e: FormEvent) => {
@@ -464,10 +581,12 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
         : step.kind === "open_deploy"
           ? "Full access: opening your validated plan to sign"
           : step.kind === "execute_order"
-            ? "Full access: placing your order on the paper account"
+            ? liveOn
+              ? "Full access: placing your live order on Phoenix"
+              : "Full access: placing your order on the paper account"
             : "Full access: opening the next page";
     setItems((xs) => [...xs, { id: nextId(), kind: "status", label, done: true }]);
-    if (step.kind === "send") send(step.text, step.select);
+    if (step.kind === "send") void send(step.text, step.select);
     else if (step.kind === "navigate") router.push(step.href);
     else if (step.kind === "execute_order") void placeOrder(step.orderId);
     else deploy(step.card);
@@ -486,7 +605,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
             ? { kind: "block", blockType: it.blockType, version: it.version, data: it.data }
             : null;
       if (!source) continue;
-      const step = pickAutoStep(source, access, autoStepsRef.current);
+      const step = pickAutoStep(source, access, autoStepsRef.current, { live: liveOn });
       if (!step) continue;
       autoStepsRef.current += 1;
       runAutoStep(step);
@@ -566,7 +685,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
                     {editingId === it.id ? (
                       <form
                         className="cp__edit-form"
-                        onSubmit={(e) => { e.preventDefault(); submitEdit(it.id); }}
+                        onSubmit={(e) => { e.preventDefault(); void submitEdit(it.id); }}
                       >
                         <textarea
                           className="sw-composer__input"
@@ -576,7 +695,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
                           autoFocus
                           onChange={(e) => setEditText(e.target.value)}
                           onKeyDown={(e) => {
-                            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submitEdit(it.id); }
+                            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submitEdit(it.id); }
                             if (e.key === "Escape") { setEditingId(null); setEditText(""); }
                           }}
                           aria-label="Edit message"
@@ -675,7 +794,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
                   </div>
                 );
               case "question":
-                return <QuestionCard key={it.id} q={it.q} answered={it.answered} disabled={busy} onAnswer={(a) => answer(it.id, it.q, a)} />;
+                return <QuestionCard key={it.id} q={it.q} answered={it.answered} disabled={busy} onAnswer={(a) => void answer(it.id, it.q, a)} />;
               case "card":
                 return <StrategyCard key={it.id} card={it.card} onDeploy={() => deploy(it.card)} />;
               case "history":
@@ -686,7 +805,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
                     key={it.id}
                     card={it.card}
                     disabled={busy}
-                    onSetUp={(market) => send(`Set up ${it.card.name} on ${market}`, { strategyId: it.card.strategyId, market })}
+                    onSetUp={(market) => void send(`Set up ${it.card.name} on ${market}`, { strategyId: it.card.strategyId, market })}
                   />
                 );
               case "next":
@@ -716,7 +835,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
                         disabled={busy}
                         onSetUp={(market) => {
                           const c = it.data as AgentCardEvent;
-                          send(`Set up ${c.name} on ${market}`, { strategyId: c.strategyId, market });
+                          void send(`Set up ${c.name} on ${market}`, { strategyId: c.strategyId, market });
                         }}
                       />
                     )}
@@ -749,6 +868,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
                   />
                 );
               case "error":
+              case "secret_warning":
                 return (
                   <div key={it.id} className="cp__error" role="alert">
                     <Icon name="warning" size={14} />
@@ -772,19 +892,47 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
       </div>
 
       {confirmFull && (
-        <div className="sw-access-confirm" role="alertdialog" aria-label="Turn on full access">
-          <p>
-            Full access: Sigma takes the next setup step for you without asking (picks the suggested agent, continues your choices, opens the
-            validated plan). It never answers a question for you, never opens outside links and never signs. Your wallet still signs every
-            transaction; after that the agent places its orders by itself.
-          </p>
-          <div className="sw-access-confirm__actions">
-            <button type="button" className="fl-btn fl-btn--primary fl-btn--sm" onClick={() => changeAccess("full-access")}>
-              Turn on
-            </button>
-            <button type="button" className="fl-btn fl-btn--secondary fl-btn--sm" onClick={() => setConfirmFull(false)}>
-              Cancel
-            </button>
+        <div className="sw-access-modal" onClick={() => setConfirmFull(false)}>
+          <div
+            className="sw-access-confirm"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="sw-access-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="sw-access-title" className="sw-access-confirm__title">
+              Turn on full access
+            </h2>
+            <p>
+              In this mode Sigma creates and places the orders you type without you pressing a button. Type &quot;long $50 SOL 3x&quot; and it
+              is placed at once if the balance covers it. Sigma also takes the next setup step for you.
+            </p>
+            {liveStatus.enabled && liveStatus.delegated ? (
+              <p>
+                Live: orders are placed on Phoenix with real funds, signed by your Sigma key. It can trade but cannot withdraw, and you can
+                revoke it at any time. {liveCapsSentence()}
+              </p>
+            ) : liveStatus.enabled ? (
+              <p>
+                Orders run on the paper account until you let your Sigma key trade: one approval in Solflare, then live orders need no click.
+                That approval step is not connected yet.
+              </p>
+            ) : (
+              <p>Orders run on the paper account (practice money, no wallet). Live orders are not turned on for this app.</p>
+            )}
+            <p>Sigma never answers a question card for you and never opens outside links.</p>
+            <label className="sw-access-confirm__skip">
+              <input type="checkbox" checked={skipConfirmTick} onChange={(e) => setSkipConfirmTick(e.target.checked)} />
+              Don&apos;t show this again
+            </label>
+            <div className="sw-access-confirm__actions">
+              <button type="button" className="fl-btn fl-btn--primary fl-btn--sm" onClick={confirmFullAccess} autoFocus>
+                Turn on
+              </button>
+              <button type="button" className="fl-btn fl-btn--secondary fl-btn--sm" onClick={() => setConfirmFull(false)}>
+                Cancel
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -818,8 +966,8 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
               role="radio"
               aria-checked={access === "full-access"}
               className={`fl-seg__opt${access === "full-access" ? " fl-seg__opt--active sw-access__full" : ""}`}
-              title="Sigma takes the next setup step without asking. Your wallet still signs every transaction."
-              onClick={() => (access === "full-access" ? undefined : setConfirmFull(true))}
+              title="Sigma places the orders you type on the paper account and takes setup steps without asking. Real orders still need your Solflare approval."
+              onClick={() => (access === "full-access" ? undefined : requestFullAccess())}
             >
               <Icon name="activate" size={13} />
               Full access
@@ -837,7 +985,11 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
           )}
         </div>
       </form>
-      <p className="cp__fine">Not financial advice. Never paste a seed phrase or private key. Sigma cannot sign, deposit or trade.</p>
+      <p className="cp__fine">
+        {liveOn
+          ? "Live full access: orders you type are placed on Phoenix with real funds, within the caps. Sigma cannot deposit or withdraw. Not financial advice. Never paste a seed phrase or private key."
+          : "Not financial advice. Never paste a seed phrase or private key. Sigma cannot sign, deposit or trade."}
+      </p>
     </section>
   );
 }

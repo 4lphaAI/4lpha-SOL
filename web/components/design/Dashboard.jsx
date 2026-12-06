@@ -1,6 +1,6 @@
 "use client";
 // Generated from the Claude Design export "Dashboard.dc.html" (2026-12-05) by dc2jsx.
-// Every number here is design placeholder data; no API is wired yet.
+// Every number here is sample data (labelled on screen); no API is wired yet. No transaction ids are shown.
 /* eslint-disable */
 import React from "react";
 import { DCLogic, css } from "./runtime";
@@ -14,7 +14,7 @@ export default class DashboardScreen extends DCLogic {
   }
   renderVals() {
     const st = this.state;
-    // PLACEHOLDER account data. In the app: GET /v1/owners/:owner/agents, /v1/agents/:id/positions, /v1/agents/:id/activity.
+    // SAMPLE account data, labelled "Sample data" next to the heading. In the app: GET /v1/owners/:owner/agents, /v1/agents/:id/positions, /v1/agents/:id/activity.
     const COIN = { BTC: '/assets/design/coin-btc.svg', ETH: '/assets/design/coin-eth.svg', SOL: '/assets/design/coin-sol.svg', HYPE: '/assets/design/coin-hype.svg' };
     const sgn = (v, dp) => (v >= 0 ? '+' : '') + v.toFixed(dp === undefined ? 2 : dp);
     const col = (v) => v >= 0 ? 'var(--profit)' : 'var(--loss)';
@@ -30,13 +30,12 @@ export default class DashboardScreen extends DCLogic {
       note: 'The two SOL legs cancel out. Funding is what moves equity.',
       activity: [
         { title: 'Received funding', detail: '+0.31 USDC in the last 24 hours', time: 'Dec 5', sig: '' },
-        { title: 'Rebalanced', detail: 'Swapped 0.18 SOL to USDC, trimmed the short by 0.18 SOL', time: 'Dec 3', sig: '3hTa…pR2c' },
-        { title: 'Opened position', detail: 'Bought 2.25 SOL collateral, shorted 2.25 SOL-PERP', time: 'Nov 21', sig: '5Qm4…x9Lt' }
+        { title: 'Rebalanced', detail: 'Swapped 0.18 SOL to USDC, trimmed the short by 0.18 SOL', time: 'Dec 3', sig: '' },
+        { title: 'Opened position', detail: 'Bought 2.25 SOL collateral, shorted 2.25 SOL-PERP', time: 'Nov 21', sig: '' }
       ]
     }];
     const HIST = [
-      { name: 'BTC Grid', sub: 'Grid · Neutral · 1x', coin: COIN.BTC, ended: 'Nov 20', reason: 'Stopped by you', invested: 100, final: 104.21, ran: '9d 4h', sig: '2Kd8…Wq7e' },
-      { name: 'ETH Futures DCA', sub: 'Futures DCA · Long 2x', coin: COIN.ETH, ended: 'Nov 11', reason: 'Stop-loss hit', invested: 100, final: 96.35, ran: '4d 2h', sig: '9bLw…T3fa' }
+      { name: 'BTC Grid', sub: 'Grid · Neutral · 1x', coin: COIN.BTC, ended: 'Nov 20', reason: 'Stopped by you', invested: 100, final: 104.21, ran: '9d 4h', sig: 'Sample, no tx' }
     ];
 
     // Portfolio totals, all derived from the agents above
@@ -54,17 +53,16 @@ export default class DashboardScreen extends DCLogic {
       ]
     };
 
-    // Cumulative PnL by day, Nov 5 to Dec 5 (DCA loss, then Grid, then Carry)
+    // Sample cumulative PnL by day, Nov 5 to Dec 5 (Grid, then Carry)
     if (!this._pnl) {
       let s = 7;
       const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
       const pts = [];
       for (let i = 0; i <= 30; i++) {
         let v;
-        if (i <= 2) v = 0;
-        else if (i <= 6) v = [0, 0, 0, -1.2, 0.4, -2.1, -3.65][i];
-        else if (i <= 15) v = -3.65 + 4.21 * ((i - 6) / 9) + (i < 15 ? (r() - 0.5) * 0.6 : 0);
-        else v = 0.56 + 3.92 * Math.pow((i - 15) / 15, 1.1) + (i < 30 ? (r() - 0.5) * 0.25 : 0);
+        if (i <= 6) v = 0;
+        else if (i <= 15) v = 4.21 * ((i - 6) / 9) + (i < 15 ? (r() - 0.5) * 0.6 : 0);
+        else v = 4.21 + 3.92 * Math.pow((i - 15) / 15, 1.1) + (i < 30 ? (r() - 0.5) * 0.25 : 0);
         pts.push(v);
       }
       pts[30] = pnl;
@@ -191,6 +189,10 @@ export default class DashboardScreen extends DCLogic {
 {" "}
 <span className="sol-tag" style={{ height: "22px", padding: "0 8px", fontSize: "11px", color: "#FFFFFF", backgroundColor: "#3A3F43" }}>
 {"Main Phoenix account"}
+</span>
+{" "}
+<span className="sol-tag" style={{ height: "22px", padding: "0 8px", fontSize: "11px", color: "var(--ink-2)", background: "var(--raised-3)" }}>
+{"Sample data"}
 </span>
 {" "}
 </div>
@@ -639,13 +641,9 @@ export default class DashboardScreen extends DCLogic {
 {h.ran}
 </td>
 <td className="ac-td" style={{ paddingRight: "20px", textAlign: "right" }}>
-<a href="https://solscan.io" style={{ display: "inline-flex", alignItems: "center", gap: "4px", textDecoration: "none" }}>
+<span style={{ color: "var(--ink-3)" }}>
 {h.sig}
-<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-<path d="M13.6 4.6h5.8v5.8M19.4 4.6 11 13" />
-<path d="M18 13.6v4.4a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5V7.5A1.5 1.5 0 0 1 6 6h4.4" />
-</svg>
-</a>
+</span>
 </td>
 </tr>
 </React.Fragment>))}

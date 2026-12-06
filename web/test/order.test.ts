@@ -4,7 +4,7 @@ import { computeOrder, type MarketTerms } from "@/lib/copilot/order/compute";
 import { closePaper, executePaper, newPaperAccount } from "@/lib/copilot/order/paper";
 import { draftOrder, emptyOrderState, executeStoredOrder, restoreOrderState } from "@/lib/copilot/order/handler";
 import { pickAutoStep } from "@/lib/copilot/access";
-import { getSession, userTurn, executeOrder, type PlaneReads } from "@/lib/copilot/engine";
+import { getSession, turnUserText, userTurn, executeOrder, type PlaneReads } from "@/lib/copilot/engine";
 import { fixtureGet, fixtureValidate } from "@/lib/fixturePlane";
 import type { LlmClient } from "@/lib/llm";
 import type { CopilotEvent, Strategy } from "@/lib/types";
@@ -163,6 +163,62 @@ describe("order card and full access", () => {
     expect(d.errors[0]!.code).toBe("number_not_from_user");
   });
 
+  it("leverage written as x3, x 3 or ×3 is read as 3x; max is not leverage", () => {
+    for (const t of ["Long $50 SOL x3", "long $50 SOL x 3", "long $50 SOL ×3", "long $50 SOL 3x", "long $50 SOL 3 x"]) {
+      expect(parseOrderText(t).fields, t).toMatchObject({ symbol: "SOL", side: "long", leverage: "3", size: { value: "50", unit: "usd_margin" } });
+    }
+    expect(parseOrderText("long $50 SOL max 3").fields.leverage).toBeUndefined();
+  });
+
+  it("Long $50 SOL x3 end to end: 3x, 150 USDC notional, valid paper draft that full access may place", () => {
+    const state = emptyOrderState();
+    const d = draftOrder({ state, orderId: "ord_44444444", userText: "Long $50 SOL x3", markets, strategies, sample: true, now: 1 });
+    expect(d.status).toBe("draft");
+    expect(d.order).toMatchObject({ symbol: "SOL", side: "long", leverage: "3" });
+    expect(Number(d.order!.notionalUsdc)).toBeCloseTo(150, 0);
+    expect(pickAutoStep({ kind: "block", blockType: "order", version: 1, data: d }, "full-access", 0)).toEqual({ kind: "execute_order", orderId: "ord_44444444" });
+  });
+
+  it("a number code cannot place stops the order instead of being dropped (no silent default leverage)", () => {
+    const d = draftOrder({ state: emptyOrderState(), orderId: "ord_55555555", userText: "long $50 SOL lev3 please in 2 minutes", markets, strategies, sample: true, now: 1 });
+    expect(d.status).toBe("invalid");
+    expect(d.errors.map((e) => e.code)).toContain("number_not_understood");
+    expect(pickAutoStep({ kind: "block", blockType: "order", version: 1, data: d }, "full-access", 0)).toBeNull();
+  });
+
+  it("live draft (ruling 12): default 10 % stop added after the number check, inside the caps", () => {
+    const d = draftOrder({ state: emptyOrderState(), orderId: "ord_66666666", userText: "Long $50 SOL x3", markets, strategies, sample: true, now: 1, execution: "live" });
+    expect(d.status).toBe("draft");
+    expect(d.execution).toBe("live");
+    expect(d.stopDefaulted).toBe(true);
+    expect(d.order?.stopPrice).not.toBeNull();
+    expect(d.account).toBeNull();
+  });
+
+  it("live draft above the caps is refused with the nearest valid value", () => {
+    const big = draftOrder({ state: emptyOrderState(), orderId: "ord_77777777", userText: "long $500 SOL 3x", markets, strategies, sample: true, now: 1, execution: "live" });
+    expect(big.status).toBe("invalid");
+    expect(big.errors.find((e) => e.field === "size")?.nearestValid).toBe("100");
+    const lev = draftOrder({ state: emptyOrderState(), orderId: "ord_88888888", userText: "long $50 SOL 10x stop loss 3%", markets, strategies, sample: true, now: 1, execution: "live" });
+    expect(lev.status).toBe("invalid");
+    expect(lev.errors.find((e) => e.field === "leverage")?.nearestValid).toBe("5");
+  });
+
+  it("a user's own stop is kept on a live draft (no default)", () => {
+    const d = draftOrder({ state: emptyOrderState(), orderId: "ord_99999999", userText: "long $50 SOL 3x stop loss 5%", markets, strategies, sample: true, now: 1, execution: "live" });
+    expect(d.status).toBe("draft");
+    expect(d.stopDefaulted).toBe(false);
+  });
+
+  it("full access auto-places a live draft only when the plane reports the delegation", () => {
+    const live = { orderId: "ord_aaaaaaaa", status: "draft", execution: "live", errors: [] };
+    const src = { kind: "block" as const, blockType: "order", version: 1, data: live };
+    expect(pickAutoStep(src, "full-access", 0)).toBeNull();
+    expect(pickAutoStep(src, "full-access", 0, { live: false })).toBeNull();
+    expect(pickAutoStep(src, "full-access", 0, { live: true })).toEqual({ kind: "execute_order", orderId: "ord_aaaaaaaa" });
+    expect(pickAutoStep(src, "manual", 0, { live: true })).toBeNull();
+  });
+
   it("full access places a valid paper draft; manual and invalid drafts never auto-run", () => {
     const draft = { orderId: "ord_33333333", status: "draft", execution: "paper", errors: [] };
     expect(pickAutoStep({ kind: "block", blockType: "order", version: 1, data: draft }, "full-access", 0)).toEqual({ kind: "execute_order", orderId: "ord_33333333" });
@@ -202,5 +258,61 @@ describe("engine: order typed in chat", () => {
     const filled = await executeOrder(session, data!.orderId, plane);
     expect(filled?.status).toBe("filled");
     expect(filled?.account?.cashUsdc).toBe("899.82");
+  });
+});
+
+describe("draft_order number check (ruling 11: this turn's own words, one field per number)", () => {
+  it("one number fills one field only", () => {
+    const f = coerceFields({ symbol: "SOL", side: "long", size: { value: "10", unit: "usd_margin" }, leverage: "10" });
+    expect(numbersNotFromUser(f, "long SOL 10x")).toEqual(["10"]);
+    expect(numbersNotFromUser(f, "long 10 SOL at 10x")).toEqual([]);
+    expect(numbersNotFromUser(coerceFields({ leverage: "5", takeProfit: { value: "5.0", unit: "pct" } }), "long SOL 5x")).toEqual(["5.0"]);
+  });
+
+  it("the turn text is the last own message plus this turn's interjections, without code notes", () => {
+    const messages = [
+      { role: "user" as const, content: "long $100 SOL" },
+      { role: "assistant" as const, content: "ok" },
+      { role: "user" as const, content: "short SOL 10x\n[Chosen on the agent card: strategy neutral-carry, market SOL. Ask only for what is still missing.]" },
+      { role: "user" as const, content: "[Interjection] make it 3x" },
+    ];
+    expect(turnUserText({ messages })).toBe("short SOL 10x\nmake it 3x");
+  });
+
+  it("the model's draft_order cannot take a number from an earlier turn or reuse the leverage as size", async () => {
+    const plane: PlaneReads = {
+      strategies: async () => strategies,
+      markets: async () => markets,
+      funding: async (symbol: string) => fixtureGet(`/v1/markets/${symbol}/funding`),
+      backtest: async (id: string) => fixtureGet(`/v1/strategies/${id}/backtest`),
+      agent: async () => fixtureGet("/v1/agents/x"),
+      activity: async () => fixtureGet("/v1/agents/x/activity"),
+      validate: async (d) => fixtureValidate(d),
+      sample: true,
+    };
+    const run = async (id: string, history: Array<{ role: "user" | "assistant"; content: string }>, text: string, size: string) => {
+      const session = getSession(id);
+      session.messages.push(...history);
+      let calls = 0;
+      const llm: LlmClient = {
+        chat: async () => {
+          calls++;
+          if (calls === 1) return { content: "", toolCalls: [{ id: "c1", name: "draft_order", arguments: JSON.stringify({ symbol: "SOL", side: "long", size: { value: size, unit: "usd_margin" }, leverage: "10" }) }] };
+          return { content: "Done.", toolCalls: [] };
+        },
+      };
+      const events: CopilotEvent[] = [];
+      await userTurn(session, text, llm, plane, (e) => events.push(e));
+      const block = events.find((e) => e.type === "block" && e.blockType === "order");
+      return block && block.type === "block" ? (block.data as { status: string; errors: Array<{ code: string }> }) : null;
+    };
+    // "$100" was typed in an earlier turn: not usable now.
+    const earlier = await run("order-turn-scope-1", [{ role: "user", content: "I have $100" }, { role: "assistant", content: "Noted." }], "use leverage 10 on solana please", "100");
+    expect(earlier?.status).toBe("invalid");
+    expect(earlier?.errors[0]?.code).toBe("number_not_from_user");
+    // "10" is the leverage; the model may not reuse it as the size.
+    const reused = await run("order-turn-scope-2", [], "use leverage 10 on solana please", "10");
+    expect(reused?.status).toBe("invalid");
+    expect(reused?.errors[0]?.code).toBe("number_not_from_user");
   });
 });

@@ -1,7 +1,8 @@
 "use client";
 // Generated from the Claude Design export "GridConfigure.dc.html" (2026-12-05) by dc2jsx.
 // Hand-edited after generation: the chart and the header stats read live Phoenix data through
-// /api/market. Backtest figures, presets and agent rows are still placeholders.
+// /api/market. No Grid backtest figure is shown: the outcome distribution needs a re-run with the
+// product's stop rule, which does not exist yet. Agent rows are a front-end demo only.
 /* eslint-disable */
 import React from "react";
 import { DCLogic, css } from "./runtime";
@@ -68,26 +69,9 @@ export default class GridConfigureScreen extends DCLogic {
     this._c[key] = raw.map((r) => ({ o: r.o * k, h: r.h * k, l: r.l * k, c: r.c * k }));
     return this._c[key];
   }
-  // PLACEHOLDER outcome sample (160 windows) until GET /v1/strategies/grid/backtest returns the run with the product's stop rule.
-  sample(key) {
-    this._s = this._s || {};
-    if (this._s[key]) return this._s[key];
-    const P = { short: { seed: 11, med: 0.5, sd: 2.2, tail: 5, stop: -6.5 }, mid: { seed: 23, med: 0.4, sd: 5, tail: 11, stop: -17 }, long: { seed: 37, med: 1.5, sd: 7, tail: 14, stop: -22 } }[key];
-    let s = P.seed;
-    const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-    const xs = [];
-    for (let i = 0; i < 160; i++) {
-      let v = P.med + (r() + r() + r() - 1.5) * P.sd * 1.2;
-      if (r() < 0.13) v = -(r() * P.tail + P.tail * 0.4);
-      xs.push(Math.max(P.stop, v));
-    }
-    xs.sort((a, b) => a - b);
-    this._s[key] = xs;
-    return xs;
-  }
   renderVals() {
     const st = this.state;
-    // PLACEHOLDER: market stats and Backtest APR are stand-ins until GET /v1/markets and /v1/strategies are wired.
+    // Fallback market stats; live Phoenix values override them below.
     const MK = {
       SOL: { price: 71.06, index: 71.09, hi: 79.42, lo: 70.18, vol: '48.2M', funding: '+0.0013%' },
       BTC: { price: 51935, index: 51951, hi: 59880, lo: 51402, vol: '112.6M', funding: '+0.0013%' },
@@ -95,11 +79,11 @@ export default class GridConfigureScreen extends DCLogic {
       HYPE: { price: 59.44, index: 59.47, hi: 66.9, lo: 58.71, vol: '21.4M', funding: '-0.0004%' }
     };
     const COIN = { BTC: '/assets/design/coin-btc.svg', ETH: '/assets/design/coin-eth.svg', SOL: '/assets/design/coin-sol.svg', HYPE: '/assets/design/coin-hype.svg' };
-    // Range presets from the research grid check (window, half-width, grids). APR and runtime are PLACEHOLDER.
+    // Range presets shaped like the research grid check (window, half-width, grids). No return figure per preset.
     const PRESETS = {
-      short: { title: 'Short-term fluctuation', label: 'Short-term', sub: '14d · ±8%', r: 0.08, n: 24, days: 14, runtime: '7-20 days', apr: '+11.2%' },
-      mid: { title: 'Mid-term balanced', label: 'Mid-term', sub: '45d · ±25%', r: 0.25, n: 59, days: 45, runtime: '1-2 months', apr: '+9.7%' },
-      long: { title: 'Long-term conservative', label: 'Long-term', sub: '120d · ±37%', r: 0.37, n: 82, days: 120, runtime: '3-6 months', apr: '+7.5%' }
+      short: { title: 'Short-term fluctuation', label: 'Short-term', sub: '14d · ±8%', r: 0.08, n: 24, days: 14, runtime: '14 days' },
+      mid: { title: 'Mid-term balanced', label: 'Mid-term', sub: '45d · ±25%', r: 0.25, n: 59, days: 45, runtime: '45 days' },
+      long: { title: 'Long-term conservative', label: 'Long-term', sub: '120d · ±37%', r: 0.37, n: 82, days: 120, runtime: '120 days' }
     };
     // PLACEHOLDER: the setup the AI recommends per market. In the app the model picks one of these ids; code builds every number.
     const REC = { SOL: 'mid', BTC: 'short', ETH: 'mid', HYPE: 'long' };
@@ -214,29 +198,13 @@ export default class GridConfigureScreen extends DCLogic {
       lastTag: 'position: absolute; right: 4px; padding: 3px 5px; border-radius: 3px; font: 600 10px/1 var(--font-sans); color: var(--ink-inverse); background: var(--ink-1); top: calc(1px + (100% - 34px) * ' + frac(last.c) + ')'
     };
 
-    // Backtest outcome distribution for the chosen setup
-    const distOf = (k) => {
-      const xs = this.sample(k);
-      return { win: Math.round(xs.filter((x) => x > 0).length / xs.length * 100), med: xs[Math.floor(xs.length / 2)], w10: xs[Math.floor(xs.length * 0.1)], worst: xs[0] };
-    };
-    const dist = distOf(st.preset);
-    const xs = this.sample(st.preset);
-    const binsN = 18, bMin = -24, bW = 2;
-    const counts = Array.from({ length: binsN }, () => 0);
-    xs.forEach((x) => { const i = Math.max(0, Math.min(binsN - 1, Math.floor((x - bMin) / bW))); counts[i] += 1; });
-    const cMax = Math.max.apply(null, counts) || 1;
+    // Outcome distribution: pending. Grid shows win rate, median, worst 10 % and worst only from a backtest
+    // run with the product's stop rule; that run does not exist yet, so no figure is shown.
+    const PENDING = 'Pending';
     const bt = {
-      caption: '160 windows · ' + pk.days + 'd each · stop 2 steps out',
-      stats: [
-        { label: 'Win rate', value: dist.win + '%', color: 'var(--ink-1)' },
-        { label: 'Median', value: pctS(dist.med), color: tone(pctS(dist.med)) },
-        { label: 'Worst 10%', value: pctS(dist.w10), color: tone(pctS(dist.w10)) },
-        { label: 'Worst', value: pctS(dist.worst), color: tone(pctS(dist.worst)) }
-      ],
-      bins: counts.map((c, i) => {
-        const from = bMin + i * bW;
-        return { tip: from + '% to ' + (from + bW) + '%: ' + c + ' windows', style: 'flex: 1; min-width: 0; border-radius: 2px 2px 0 0; height: ' + (c / cMax * 100).toFixed(1) + '%; background: ' + (from >= 0 ? 'rgb(47 212 140 / 0.75)' : 'rgb(229 72 77 / 0.7)') };
-      })
+      caption: 'Outcome distribution: pending the backtest with this stop rule',
+      stats: ['Win rate', 'Median', 'Worst 10%', 'Worst'].map((label) => ({ label, value: PENDING, color: 'var(--ink-3)' })),
+      bins: []
     };
     const presetPills = Object.keys(PRESETS).map((k) => ({ label: PRESETS[k].label, cls: 'sol-pill' + (st.preset === k ? ' sol-pill--on' : ''), pick: () => this.setState({ preset: k }) }));
 
@@ -245,9 +213,9 @@ export default class GridConfigureScreen extends DCLogic {
     const chip = (on) => 'display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 4px; border-radius: 8px; cursor: pointer; font: 600 12px/1 var(--font-sans); border: 1px solid ' + (on ? 'var(--ink-1)' : 'var(--line-2)') + '; background: ' + (on ? 'var(--ink-1)' : 'transparent') + '; color: ' + (on ? 'var(--ink-inverse)' : 'var(--ink-2)');
     const presetBtns = Object.keys(PRESETS).map((k) => ({ label: PRESETS[k].label, sub: PRESETS[k].sub, on: st.preset === k ? 'true' : 'false', style: chip(st.preset === k), pick: () => this.setState({ preset: k }) }));
     const ai = {
-      apr: pk.apr, runtime: pk.runtime, runtimeLabel: 'Runtime', title: pk.title, lev: '1x', isPick: REC[id] === st.preset,
+      apr: PENDING, runtime: pk.runtime, runtimeLabel: 'Window', title: pk.title, lev: '1x', isPick: REC[id] === st.preset,
       levStyle: 'height: 18px; padding: 0 6px; font-size: 10px; background: rgb(134 220 87 / 0.14); color: #86dc57',
-      dist: [['Win rate', dist.win + '%', 'var(--ink-1)'], ['Median', pctS(dist.med), tone(pctS(dist.med))], ['Worst 10%', pctS(dist.w10), tone(pctS(dist.w10))]].map(([label, value, color], i) => ({ label, value, color, cell: 'display: flex; flex-direction: column; gap: 7px' + (i === 2 ? '; align-items: flex-end' : (i === 1 ? '; align-items: center' : '')) })),
+      dist: [['Win rate', PENDING, 'var(--ink-3)'], ['Median', PENDING, 'var(--ink-3)'], ['Worst 10%', PENDING, 'var(--ink-3)']].map(([label, value, color], i) => ({ label, value, color, cell: 'display: flex; flex-direction: column; gap: 7px' + (i === 2 ? '; align-items: flex-end' : (i === 1 ? '; align-items: center' : '')) })),
       rows: [
         { label: 'Price range', value: fmtP(aiG.lo) + ' - ' + fmtP(aiG.hi), color: 'var(--ink-1)' },
         { label: 'Grids', value: aiG.n + ' · arithmetic', color: 'var(--ink-1)' },
@@ -256,7 +224,7 @@ export default class GridConfigureScreen extends DCLogic {
         { label: 'Leverage', value: '1x', color: 'var(--ink-1)' }
       ]
     };
-    const more = Object.keys(PRESETS).filter((k) => k !== st.preset).map((k) => ({ title: PRESETS[k].title, apr: PRESETS[k].apr, runtime: PRESETS[k].runtime, runtimeLabel: 'Runtime', pick: () => this.setState({ preset: k }) }));
+    const more = Object.keys(PRESETS).filter((k) => k !== st.preset).map((k) => ({ title: PRESETS[k].title, apr: PENDING, runtime: PRESETS[k].runtime, runtimeLabel: 'Window', pick: () => this.setState({ preset: k }) }));
     const quick = [['50', 50], ['100', 100], ['200', 200], ['Max', 250]].map(([label, v]) => ({ label, pick: () => this.setState({ amount: String(v) }), style: 'height: 32px; border: none; border-radius: 8px; cursor: pointer; font: 600 12px/1 var(--font-sans); background: ' + (parseFloat(st.amount) === v ? 'var(--ink-1)' : 'var(--raised-3)') + '; color: ' + (parseFloat(st.amount) === v ? 'var(--ink-inverse)' : 'var(--ink-1)') }));
     const ask = () => {
       const q = (st.prompt || '').trim();
@@ -299,30 +267,23 @@ export default class GridConfigureScreen extends DCLogic {
     const pad2 = (x) => String(x).padStart(2, '0');
     const stamp = (ms) => { const t = new Date(ms); return t.getFullYear() + '-' + pad2(t.getMonth() + 1) + '-' + pad2(t.getDate()) + '\n' + pad2(t.getHours()) + ':' + pad2(t.getMinutes()) + ':' + pad2(t.getSeconds()); };
     const dur = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); const h = Math.floor(s / 3600), mi = Math.floor(s % 3600 / 60); return (h ? h + 'h ' : '') + mi + 'm ' + (s % 60) + 's'; };
-    const usd = (v) => (v >= 0 ? '+' : '') + v.toFixed(4) + ' USDC';
-    const col = (v) => v >= 0 ? 'var(--profit)' : 'var(--loss)';
     const runningN = st.agents.filter((a) => !a.stopped).length;
     const rows = st.kind !== 'grid' ? [] : st.agents.filter((a) => (st.pos === 'running' ? !a.stopped : !!a.stopped)).map((a) => {
       const end = a.stopped || st.now;
-      const sec = (end - a.created) / 1000;
-      const fills = Math.floor(sec / 30);
-      const gp = fills * (a.invest * a.lev / a.n) * a.pAvg;
-      const fp = a.invest * a.lev * 0.003 * Math.sin(sec / 45);
       return {
         perp: a.market + '-PERP', lev: a.lev + 'x', src: a.src, time: stamp(a.created), invest: a.invest.toFixed(2) + ' USDC',
         range: a.lo + ' -\n' + a.hi, grids: String(a.n),
-        gp: usd(gp), gpColor: col(gp), fp: usd(fp), fpColor: col(fp), tp: usd(gp + fp), tpColor: col(gp + fp),
-        fills: String(fills), duration: dur(end - a.created),
-        status: a.stopped ? 'Stopped' : 'Working', statusColor: a.stopped ? 'var(--ink-3)' : 'var(--profit)', running: !a.stopped,
+        gp: 'Demo', gpColor: 'var(--ink-3)', fp: 'Demo', fpColor: 'var(--ink-3)', tp: 'Demo', tpColor: 'var(--ink-3)',
+        fills: '0', duration: dur(end - a.created),
+        status: a.stopped ? 'Demo, stopped' : 'Demo, not running', statusColor: 'var(--ink-3)', running: !a.stopped,
         stop: () => this.setState({ agents: st.agents.map((x) => (x.uid === a.uid ? Object.assign({}, x, { stopped: Date.now() }) : x)) })
       };
     });
     const hasRunning = runningN > 0;
-    const kinds = [['carry', 'Arbitrage'], ['grid', 'Grid (' + runningN + ')'], ['regime', 'Regime'], ['dca', 'Futures DCA']].map(([k, label]) => ({ label, cls: tab(st.kind === k), pick: () => this.setState({ kind: k }) }));
+    const kinds = [['carry', 'Arbitrage'], ['grid', 'Grid (' + runningN + ')'], ['regime', 'Regime']].map(([k, label]) => ({ label, cls: tab(st.kind === k), pick: () => this.setState({ kind: k }) }));
     const posTabs = [['running', 'Running'], ['history', 'History']].map(([k, label]) => ({ label, cls: 'sol-pill' + (st.pos === k ? ' sol-pill--on' : ''), pick: () => this.setState({ pos: k }) }));
-    const discoverApr = { SOL: '+9.7%', BTC: '+8.1%', ETH: '+8.9%', HYPE: '+12.3%' };
     const discover = ['SOL', 'BTC', 'ETH', 'HYPE'].filter((k) => k !== id).slice(0, 3).map((k) => ({
-      name: k + '-PERP Grid', coin: COIN[k], apr: discoverApr[k], win: distOf('mid').win + '%', runtime: '1-2 mo',
+      name: k + '-PERP Grid', coin: COIN[k], apr: PRESETS.mid.sub.split(' · ')[1], win: PENDING, runtime: '45 days',
       pick: () => this.setState(Object.assign({ market: k, mode: 'manual', preset: 'mid', lev: 1, amount: '100' }, fillManual('mid', k)))
     }));
 
@@ -331,7 +292,7 @@ export default class GridConfigureScreen extends DCLogic {
       if (!canCreate) return;
       const now = Date.now();
       const agent = { uid: now, market: id, invest: amt, lev, n: G.n, lo: fmtP(G.lo), hi: fmtP(G.hi), pAvg: G.pAvg, src: isAi ? 'AI' : 'Manual', created: now, stopped: null };
-      this.setState({ agents: [agent].concat(st.agents), pos: 'running', kind: 'grid', now, toast: id + '-PERP Grid is running with ' + amt.toFixed(2) + ' USDC, ' + G.n + ' grids.' });
+      this.setState({ agents: [agent].concat(st.agents), pos: 'running', kind: 'grid', now, toast: 'Nothing was signed or sent and no agent is running. The row below is sample data for ' + id + '-PERP, ' + amt.toFixed(2) + ' USDC, ' + G.n + ' grids.' });
       clearTimeout(this.toastT);
       this.toastT = setTimeout(() => this.setState({ toast: '' }), 3000);
     };
@@ -700,29 +661,8 @@ export default class GridConfigureScreen extends DCLogic {
 {" "}
 <div style={{ position: "relative", flex: "1", minHeight: "0" }}>
 {" "}
-<div style={{ position: "absolute", left: "16px", right: "16px", top: "8px", bottom: "26px", display: "flex", alignItems: "flex-end", gap: "3px", borderBottom: "1px solid var(--line-2)" }}>
-{" "}
-{(v.bt.bins || []).map((b, __i0) => (<React.Fragment key={__i0}>
-{" "}
-<div title={b.tip} style={css(b.style)} />
-{" "}
-</React.Fragment>))}
-{" "}
-</div>
-{" "}
-<div style={{ position: "absolute", left: "16px", right: "16px", bottom: "6px", display: "flex", justifyContent: "space-between", fontSize: "10px", color: "var(--ink-3)" }}>
-<span>
-{"-24%"}
-</span>
-<span>
-{"-12%"}
-</span>
-<span>
-{"0%"}
-</span>
-<span>
-{"+12%"}
-</span>
+<div style={{ position: "absolute", left: "16px", right: "16px", top: "8px", bottom: "26px", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 16px", border: "1px dashed var(--line-2)", borderRadius: "8px", textAlign: "center", fontSize: "12px", lineHeight: "1.5", color: "var(--ink-3)" }}>
+{"Outcome distribution: pending the backtest with this stop rule. Win rate, median, worst 10 % and worst will show here once it has run. No single return is shown."}
 </div>
 {" "}
 </div>
@@ -938,9 +878,9 @@ export default class GridConfigureScreen extends DCLogic {
 {" "}
 <span style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
 <span style={{ fontSize: "11px", color: "var(--ink-3)" }}>
-{"Backtest APR"}
+{"Range"}
 </span>
-<span style={{ font: "600 15px/1 var(--font-sans)", color: "var(--profit)" }}>
+<span style={{ font: "600 15px/1 var(--font-sans)", color: "var(--ink-1)" }}>
 {d.apr}
 </span>
 </span>
@@ -949,7 +889,7 @@ export default class GridConfigureScreen extends DCLogic {
 <span style={{ fontSize: "11px", color: "var(--ink-3)" }}>
 {"Win rate"}
 </span>
-<span style={{ font: "600 15px/1 var(--font-sans)" }}>
+<span style={{ font: "600 15px/1 var(--font-sans)", color: "var(--ink-3)" }}>
 {d.win}
 </span>
 </span>
@@ -1089,9 +1029,9 @@ export default class GridConfigureScreen extends DCLogic {
 {" "}
 <span style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
 <span className="sol-dotted" style={{ alignSelf: "flex-start", fontSize: "11px", color: "var(--ink-3)" }}>
-{"Backtested APR"}
+{"Outcome distribution"}
 </span>
-<span style={{ font: "700 26px/1 var(--font-sans)", color: "var(--profit)" }}>
+<span style={{ font: "700 26px/1 var(--font-sans)", color: "var(--ink-3)" }}>
 {v.ai.apr}
 </span>
 </span>
@@ -1153,7 +1093,7 @@ export default class GridConfigureScreen extends DCLogic {
 </div>
 {" "}
 <span style={{ fontSize: "11px", lineHeight: "1.5", color: "var(--ink-3)" }}>
-{"Backtested on past data with this amount and setup. History, not a forecast."}
+{"Outcome distribution: pending the backtest with this stop rule. No figure is shown until it exists. Grid is a range tool, not a profit claim."}
 </span>
 {" "}
 <button type="button" onClick={v.toggleDetails} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0", border: "none", background: "none", cursor: "pointer", color: "var(--ink-1)", font: "600 13px/1 var(--font-sans)" }}>
@@ -1238,8 +1178,8 @@ export default class GridConfigureScreen extends DCLogic {
 </span>
 {" "}
 <span style={{ fontSize: "12px", color: "var(--ink-3)" }}>
-{"Backtested APR "}
-<span style={{ color: "var(--profit)", fontWeight: "600" }}>
+{"Outcome distribution "}
+<span style={{ color: "var(--ink-3)", fontWeight: "600" }}>
 {x.apr}
 </span>
 </span>
@@ -1556,7 +1496,7 @@ export default class GridConfigureScreen extends DCLogic {
 {" "}
 <div>
 <div className="fl-toast__title">
-{"Agent created"}
+{"Demo: no transaction was signed"}
 </div>
 <div className="fl-toast__detail">
 {v.toastText}

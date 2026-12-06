@@ -1,6 +1,7 @@
 "use client";
 import { Icon } from "@/components/ds/Icon";
 import type { OrderBlockData } from "@/lib/copilot/order/handler";
+import { LIVE_CAPS } from "@/lib/copilot/order/live-caps";
 import styles from "./OrderCard.module.css";
 
 type Props = {
@@ -27,13 +28,19 @@ const STATUS: Record<OrderBlockData["status"], string> = {
   invalid: "Needs a fix",
   filled: "Filled",
   rejected: "Not placed",
+  submitted: "Sent",
+  unknown: "Check status",
 };
+
+const BASE58_SIG = /^[1-9A-HJ-NP-Za-km-z]{64,90}$/;
 
 /** sigma.order@1: a chat order on the paper account. Every number comes from code, never from the model. */
 export function OrderCard({ data, pending, fullAccess, disabled, onPlace, onClose }: Props) {
   const o = data.order;
   const sideTone = o?.side === "short" ? "loss" : "profit";
   const filledPos = data.fill ? data.account?.positions.find((p) => p.id === data.fill!.positionId) : undefined;
+  const live = data.execution === "live";
+  const sig = data.signature && BASE58_SIG.test(data.signature) ? data.signature : null;
   return (
     <div className={styles.card} role="region" aria-label="Order">
       <div className={styles.head}>
@@ -44,6 +51,7 @@ export function OrderCard({ data, pending, fullAccess, disabled, onPlace, onClos
         )}
         <span className={styles.title}>{o ? `${o.symbol}-PERP` : "Order"}</span>
         {o && <span className={styles.meta}>{o.orderType === "limit" ? "Limit" : "Market"} · {o.leverage}x</span>}
+        {live && <span className={styles.liveTag}>LIVE</span>}
         <span className={`${styles.status} ${styles[`st_${data.status}`]}`}>{pending ? "Placing" : STATUS[data.status]}</span>
       </div>
 
@@ -57,7 +65,9 @@ export function OrderCard({ data, pending, fullAccess, disabled, onPlace, onClos
           <Row label="Margin" value={`${o.marginUsdc} USDC`} />
           <Row label="Liquidation (est.)" value={o.liquidationPrice} tone="loss" />
           <Row label="Fee (taker)" value={`${o.feeUsdc} USDC`} />
-          {o.stopPrice && <Row label="Stop loss" value={`${o.stopPrice} · -${o.lossAtStopUsdc} USDC`} tone="loss" />}
+          {o.stopPrice && (
+            <Row label={data.stopDefaulted ? `Stop loss (default ${LIVE_CAPS.defaultStopPct} %)` : "Stop loss"} value={`${o.stopPrice} · -${o.lossAtStopUsdc} USDC`} tone="loss" />
+          )}
           {o.takeProfitPrice && <Row label="Take profit" value={`${o.takeProfitPrice} · +${o.gainAtTakeProfitUsdc} USDC`} tone="profit" />}
         </div>
       )}
@@ -94,21 +104,27 @@ export function OrderCard({ data, pending, fullAccess, disabled, onPlace, onClos
       <div className={styles.actions}>
         {data.status === "draft" && (
           <button type="button" className="fl-btn fl-btn--primary fl-btn--sm" disabled={disabled || pending} onClick={onPlace}>
-            Place paper order
+            {live ? "Place live order" : "Place paper order"}
           </button>
         )}
-        {data.status === "draft" && fullAccess && <span className={styles.auto}>Full access: placing on the paper account</span>}
+        {data.status === "draft" && fullAccess && (
+          <span className={styles.auto}>{live ? "Full access: placing on Phoenix with real funds" : "Full access: placing on the paper account"}</span>
+        )}
+        {sig && (
+          <a className="fl-btn fl-btn--secondary fl-btn--sm" href={`https://solscan.io/tx/${sig}`} target="_blank" rel="noopener noreferrer">
+            View on Solscan
+          </a>
+        )}
         {filledPos && onClose && (
           <button type="button" className="fl-btn fl-btn--secondary fl-btn--sm" disabled={disabled} onClick={() => onClose(filledPos.id)}>
             Close position
           </button>
         )}
-        <button type="button" className="fl-btn fl-btn--ghost fl-btn--sm" disabled title="Live orders need the plane's order builder and your Solflare signature; not connected yet.">
-          Sign live in Solflare
-        </button>
       </div>
       <p className={styles.note}>
-        Paper trading: {data.sample ? "sample" : "live Phoenix"} prices, no real funds. Estimates until filled. Not financial advice.
+        {live
+          ? `Live order on Phoenix with real funds, signed by your Sigma key (it cannot withdraw). Up to ${LIVE_CAPS.maxMarginUsdc} USDC margin and ${LIVE_CAPS.maxLeverage}x per order. Estimates until filled. Not financial advice.`
+          : `Paper trading: ${data.sample ? "sample" : "live Phoenix"} prices, no real funds. Estimates until filled. Not financial advice.`}
       </p>
     </div>
   );

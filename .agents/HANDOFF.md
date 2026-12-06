@@ -2,6 +2,47 @@
 
 Every agent appends an entry before it stops, at the top, under this header. Both roles read the top entries before starting. Keep entries short and factual.
 
+## 2026-12-06 18:00 (ICT) - web - Opus (ruling 12 recorded, web side of live full access built, not committed)
+
+- Operator ruling 12 (2026-12-06): full access places real Phoenix orders with no click, signed by the user's Sigma key after one owner-signed delegation, inside caps (100 USDC margin, 5x, 4 markets, 20 orders a day, stop loss always with a 10 % default, off after a 10 % daily loss). Recorded in `CLAUDE.md` decision 12; spec `docs/specs/full-access-live-orders.md` v0.2.
+- Did (web, behind `SIGMA_LIVE_ORDERS`, off by default):
+  - `lib/copilot/order/live.ts` (server: switch, cap check, default stop, `placeLiveOrder` sends once with the order id as idempotency key and the owner's session cookie; a timeout is `unknown`, never retried) and `live-caps.ts` (browser-safe caps).
+  - `handler.ts`: drafts carry `execution: "live"` when the turn is live; statuses `submitted` and `unknown`; `signature`; `stopDefaulted`.
+  - `engine.ts`: `session.liveOrders` per turn; `executeOrder` routes live drafts to the plane, marks `sentAt` before sending, refuses a second send, clears `sentAt` only on an explicit refusal.
+  - `access.ts`: full access auto-places a live draft only with `{ live: true }` (the plane reports the delegation).
+  - Routes: `GET /api/sigma/status`; turn route reads `live`; order route forwards the cookie.
+  - UI: popup states (live on, waiting for the delegation, off), order card LIVE tag, "Place live order", default stop label, Solscan link, fine print.
+- Contract request (plane, unchanged from 17:30): `POST /v1/sigma/orders` with `{ idempotencyKey, fields, userText }` and header `idempotency-key`, answers `{ data: { status: "filled" | "submitted", signature, fillPrice? } }` or `{ error: { code, message } }`; `GET /v1/sigma/status` answers `{ data: { delegated: boolean } }`; delegate prepare and confirm; revoke prepare.
+- Tests: 529 / 529 / 0 (new `test/live-orders.test.ts`, live cases in `order.test.ts`). tsc clean.
+- Open: plane endpoints; the one-time delegation step in the web (needs the full-chain transaction check, reviewer to be named by the operator); Sign-In With Solana (the owner session cookie the plane needs does not exist yet); full-chain review of this change; live test at 20 USDC or less with the operator's go.
+
+## 2026-12-06 17:30 (ICT) - web - Opus (proposal: full access with live orders)
+
+- Did: `docs/specs/full-access-live-orders.md` v0.1 (PROPOSAL, not ruled). The user wants full access to place real Phoenix orders with no click, like Bankr. Design: one Solflare signature to delegate the account to the user's Sigma key (Privy), then the plane signs each chat order with that key under code caps. Replaces ruling 11 for live full access only; conflicts with ruling 7 (proposal: only while no strategy agent runs).
+- Contract request (plane): `POST /v1/sigma/delegate/prepare|confirm`, `POST /v1/sigma/orders`, `GET /v1/sigma/status`, `POST /v1/sigma/revoke/prepare` (spec section 6).
+- Tests: none (spec only).
+- Open: operator ruling on the spec and the caps; plane endpoint; full-chain reviewer.
+
+## 2026-12-06 17:00 (ICT) - web - Opus (fixes after the audit, not committed)
+
+- Did (security): browser-side scrub before chat items, title, localStorage and requests (`lib/copilot/scrub-core.ts`, `scrub-client.ts`, `Copilot.tsx`, `SigmaWorkspace.tsx` also scrubs old saved chats); code-built warning card when a secret is removed; detector catches numbered and comma-joined phrases. One guard for every LLM route (`lib/copilot/llm-guard.ts`: injection check, per-minute limits, guest 3 turns per session, 20 guest turns per IP per day); the `4lpha-owner` cookie no longer grants signed-in quota (TODO SIWS); rate-limit table evicts instead of clearing; session files best effort, pruned after 24 h, capped at 2000; `draft_order` numbers checked against this turn's own text, one field per number; docs search path fixed; generic errors to the browser; edit and retry no longer add the user message twice.
+- Did (honesty): Futures DCA removed (routes redirect to `/`); Marketplace and Carry figures from research "10. Carry backtest" labelled history with the 2026 figure; Grid shows "pending the backtest with this stop rule" and no number (grid fixture `status: pending`); regime fixture matches GRID-REGIME-SUMMARY; `DemoBanner` on every page except `/copilot`; fake signatures and Solscan links removed from success states; Carry shows buffer coverage; HYPE presets defined and the copilot's preset question filtered by market (`presetsForMarket`); em dashes removed from CSS comments.
+- Did (chat orders): "x3", "x 3" and "×3" now read as leverage (before, "Long $50 SOL x3" dropped the 3 and drafted at the default 5x, which full access then placed on the paper account). New `unusedUserNumbers`: a number the user wrote that no field took makes the draft invalid (`number_not_understood`), so full access never auto-places it.
+- Audit of full access (`lib/copilot/access.ts`): it auto-places only valid PAPER drafts (1,000 play USDC, balance checked), at most 3 automatic steps per message, never answers question cards, never signs, never follows external links; off by default, kept in sessionStorage, confirm dialog to turn on. A real order still needs the owner's Solflare signature (ruling 11). The user asked whether full access could place real orders with no prompt: that changes ruling 11 and is the operator's decision.
+- Did (full access popup, user's request): the inline confirm became a centred popup with a "Don't show this again" tick (`ACCESS_SKIP_CONFIRM_KEY` in localStorage). The tick only skips the popup; the mode still starts as manual in a new tab. Copy says orders typed are placed without a click on the paper account, and real Phoenix orders still need Solflare.
+- NOT done, needs the operator: the user asked that full access sign and place REAL Phoenix orders by itself. This overrides ruling 11 and the hard rule that the owner signs every manual order; it also cannot be built in `web/` (a Solflare signature always needs the user's click; signing without one means the agent's Privy key, which only the plane holds). Requires an operator ruling, a plane endpoint and a full-chain spec and review.
+- Contract: none.
+- Tests: 519 / 519 / 0. tsc clean. oxlint 0 errors, 9 warnings (none in changed files). Build exit 0. Smoke test: all pages 200, DCA routes 307 to `/`.
+- Open: the guest per-IP cap needs the host to set `x-real-ip` or `x-forwarded-for` (otherwise all guests share one key). Answers now spend a guest turn (operator decision). Legacy 03/12 routes (`/copilot/draft`, `/copilot/preview`, `/agent/paused`, `/trade/sol/running`) still show old placeholders. Interjections queued between turns cause one extra empty model run in `userTurn`. Plane branch not pushed yet.
+
+## 2026-12-06 16:35 (ICT) - web - Opus (read-only launch audit)
+
+- Did: audit only, no code changed. Ran vitest, tsc, oxlint, next build, and a local production smoke test (pages plus read-only market routes; the copilot LLM was not called).
+- Found (blockers): no plane code on any branch (deploy, agent, stop, withdraw are prototype transitions); Futures DCA still shown (ruling 4); invented single APRs on Marketplace and Grid, a Grid distribution from a random generator, a grid fixture claiming a stop-rule run that does not exist, a regime fixture that does not match research; fake success states with no demo label outside the copilot; a pasted seed phrase is saved raw in browser localStorage (`Copilot.tsx:337`, `SigmaWorkspace.tsx:36`); `/edit`, `/retry`, `/answer` run the LLM with no quota, and the guest quota resets with a new client session id; `docs/internal/` (44 files, never publish) is committed, so the repo cannot be made public as is; no root README.
+- Contract: web `plane.ts` disagrees with `docs/API.md` (agent and activity keyed by owner; candles route not in the contract; `regime` vs `regime-switch`; operation statuses).
+- Tests: 483 / 483 / 0. tsc clean. oxlint 0 errors, 9 warnings. Build exit 0 (one Turbopack tracing warning in `lib/serverEnv.ts`).
+- Open: the operator decides the plan for the plane and the submission scope. Live eval (SCORES.md) never run.
+
 ## 2026-12-07 (ICT) - web - Sonnet (Grid + Regime + live market wiring)
 
 - Did:

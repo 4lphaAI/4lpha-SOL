@@ -99,7 +99,7 @@ export default function Page() {
                 letterSpacing: "-0.02em",
               }}
             >
-              {"100.04 USDC is back in your wallet"}
+              {"Demo: no transaction was signed"}
             </span>
             <span
               style={{
@@ -111,16 +111,15 @@ export default function Page() {
             >
               <span>
                 {
-                  "The agent key no longer has any rights on your Phoenix account."
+                  "Nothing was withdrawn. In the live app, the agent key would no longer have any rights on your Phoenix account."
                 }
               </span>
             </span>
             <a
               className={"fl-activity__link fl-num"}
-              href={"https://solscan.io"}
               style={{ fontSize: "13px" }}
             >
-              {"7pXe…3mNa"}
+              {"None, demo"}
               <svg
                 aria-hidden={"true"}
                 fill={"none"}

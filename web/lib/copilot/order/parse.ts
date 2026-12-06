@@ -122,9 +122,12 @@ export function parseOrderText(text: string): ParseResult {
   if (tp.trigger) fields.takeProfit = tp.trigger;
   t = tp.rest;
 
-  const lev = t.match(new RegExp(String.raw`${NUM}\s*x\b|(?:leverage|lev|đòn\s*bẩy|don\s*bay)\s*(?:of|=|:)?\s*${NUM}`, "i"));
+  // "3x", "3 x", "x3", "x 3", "×3", "leverage 3". A letter must not touch the x ("max 3" is not leverage).
+  const lev = t.match(
+    new RegExp(String.raw`${NUM}\s*[x×](?![A-Za-z])|(?<![A-Za-z])[x×]\s*${NUM}|(?:leverage|lev|đòn\s*bẩy|don\s*bay)\s*(?:of|=|:)?\s*${NUM}`, "i"),
+  );
   if (lev) {
-    const v = normalizeNumber(lev[1] ?? lev[2]!);
+    const v = normalizeNumber(lev[1] ?? lev[2] ?? lev[3]!);
     if (v) fields.leverage = v;
     t = t.replace(lev[0], " ");
   }
@@ -169,16 +172,57 @@ export function parseOrderText(text: string): ParseResult {
   return { fields, unsupportedSymbol: sym.unsupported, isOrder };
 }
 
-/** Values in fields that do not appear in the user's own text. Empty means every number came from the user. */
+/** Each number the user wrote, in order, one entry per occurrence, with its equal forms ("10.0" and "10"). */
+function numberTokens(text: string): Array<Set<string>> {
+  const out: Array<Set<string>> = [];
+  for (const m of text.matchAll(new RegExp(NUM, "g"))) {
+    const n = normalizeNumber(m[1]!);
+    if (n) out.push(new Set([n, String(Number(n))]));
+  }
+  return out;
+}
+
+/**
+ * Values in fields that do not appear in the user's own text. Empty means every number came from
+ * the user. Each number the user wrote fills one field only: in "long SOL 10x" the 10 is the
+ * leverage and cannot also be the size.
+ */
 export function numbersNotFromUser(fields: OrderFields, userText: string): string[] {
-  const seen = numbersIn(userText);
+  const tokens = numberTokens(userText);
+  const used = new Set<number>();
   const values = [fields.size?.value, fields.leverage, fields.stopLoss?.value, fields.takeProfit?.value, fields.limitPrice].filter(
     (v): v is string => typeof v === "string",
   );
   return values.filter((v) => {
     const n = normalizeNumber(v);
-    return !n || (!seen.has(n) && !seen.has(String(Number(n))));
+    if (!n) return true;
+    const forms = [n, String(Number(n))];
+    const i = tokens.findIndex((t, idx) => !used.has(idx) && forms.some((f) => t.has(f)));
+    if (i < 0) return true;
+    used.add(i);
+    return false;
   });
+}
+
+/**
+ * Numbers the user wrote that no field took, in the order written. A number code could not place
+ * (for example a leverage form it does not know) must stop the order, never be silently dropped:
+ * dropping "x3" would place the order at the default leverage.
+ */
+export function unusedUserNumbers(fields: OrderFields, userText: string): string[] {
+  const tokens = numberTokens(userText);
+  const used = new Set<number>();
+  const values = [fields.size?.value, fields.leverage, fields.stopLoss?.value, fields.takeProfit?.value, fields.limitPrice].filter(
+    (v): v is string => typeof v === "string",
+  );
+  for (const v of values) {
+    const n = normalizeNumber(v);
+    if (!n) continue;
+    const forms = [n, String(Number(n))];
+    const i = tokens.findIndex((t, idx) => !used.has(idx) && forms.some((f) => t.has(f)));
+    if (i >= 0) used.add(i);
+  }
+  return tokens.filter((_, idx) => !used.has(idx)).map((t) => [...t][0]!);
 }
 
 /** Coerces untrusted input (for example LLM tool arguments) into OrderFields, dropping anything malformed. */

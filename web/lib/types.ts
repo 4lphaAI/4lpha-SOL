@@ -6,7 +6,8 @@ export type ApiResponse<T> = { data: T; error?: ApiError; meta?: Record<string, 
 export type PermissionKind = "allow" | "deny" | "info";
 export type Permission = { kind: PermissionKind; text: string };
 
-export type Preset = { id: string; label: string; params: Record<string, unknown> };
+/** `markets`, when set, limits the preset to those markets (HYPE has its own buffer levels). */
+export type Preset = { id: string; label: string; params: Record<string, unknown>; markets?: string[] };
 
 export type Strategy = {
   id: string;
@@ -18,6 +19,8 @@ export type Strategy = {
   minAmountMicro: string;
   maxAmountMicro: string;
   presets: Preset[];
+  /** Market-specific allowed preset ids; a market not listed gets the presets without a `markets` limit. */
+  presetsByMarket?: Record<string, string[]>;
   defaultPreset: string;
   fees: { venueTakerBps: number; venueMakerBps: number; builderBps: number | null };
   rules: string[];

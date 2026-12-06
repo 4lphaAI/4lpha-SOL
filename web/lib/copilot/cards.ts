@@ -17,7 +17,7 @@ type CarryMarket = {
 };
 type CarryBacktest = { strategyId: "neutral-carry"; markets: CarryMarket[] };
 type GridPreset = { id: string; label: string; symbol: string; stopRule: string; windows: number; winRate: string; median: string; worst10: string; worst: string };
-type GridBacktest = { strategyId: "grid"; presets: GridPreset[] };
+type GridBacktest = { strategyId: "grid"; status?: string; stopRule?: string; note?: string; presets: GridPreset[] };
 
 export const NOT_ADVICE = "Not financial advice. Information only; you decide and sign every action yourself.";
 
@@ -58,21 +58,44 @@ export function carryHistoryCard(data: unknown, symbol: string, markets: Market[
   };
 }
 
-/** Grid: the outcome distribution per range preset, with its stop rule. Never a single return. */
+/**
+ * Grid: the outcome distribution per range preset, with its stop rule. Never a single return.
+ * Figures are shown only from a run with the product's stop rule; until that run exists the card says so
+ * and shows no figures.
+ */
 export function gridHistoryCard(data: unknown): HistoryCardEvent | null {
-  const bt = data as GridBacktest;
-  if (!bt?.presets?.length) return null;
+  const bt = data as GridBacktest | null;
+  if (!bt || typeof bt !== "object") return null;
+  const presets = Array.isArray(bt.presets) ? bt.presets : [];
+  const caveat = "Grid has no stable edge in the backtests. It is a tool, not a profit claim.";
+  if (bt.status === "pending" || presets.length === 0) {
+    return {
+      cardId: "h_grid",
+      eyebrow: "Backtest pending, no figures",
+      title: "Grid outcomes",
+      subtitle: "The backtest with the product's stop rule has not been run yet",
+      columns: ["Preset", "Windows", "Win rate", "Median", "Worst 10 %", "Worst"],
+      rows: [],
+      stats: [],
+      notes: [
+        "Outcome distribution: pending the backtest with this stop rule. No win rate, median or worst case is shown until it exists.",
+        ...(bt.stopRule ? [`Stop rule: ${bt.stopRule}.`] : []),
+        caveat,
+        NOT_ADVICE,
+      ],
+    };
+  }
   return {
     cardId: "h_grid",
     eyebrow: "Backtest distribution, not a forecast",
     title: "Grid outcomes",
     subtitle: "Each row is many past windows run with the product's stop rule",
     columns: ["Preset", "Windows", "Win rate", "Median", "Worst 10 %", "Worst"],
-    rows: bt.presets.map((p) => ({
+    rows: presets.map((p) => ({
       cells: [`${p.symbol}, ${p.label}`, String(p.windows), formatRatePct(p.winRate), signedPct(p.median), signedPct(p.worst10), signedPct(p.worst)],
     })),
     stats: [],
-    notes: [...new Set(bt.presets.map((p) => `Stop rule: ${p.stopRule}.`)), "Grid has no stable edge in the backtests. It is a tool, not a profit claim.", NOT_ADVICE],
+    notes: [...new Set(presets.map((p) => `Stop rule: ${p.stopRule}.`)), caveat, NOT_ADVICE],
   };
 }
 
@@ -96,8 +119,8 @@ export function regimeHistoryCard(data: unknown): HistoryCardEvent | null {
       { label: "Time in market", value: formatRatePct(m.timeInMarket) },
     ],
     notes: [
-      m.vsCarryNote ?? "Regime Switch ran below Neutral Carry alone over 2023 to 2026.",
-      "Switching costs and time out of market explain the gap.",
+      m.vsCarryNote ?? "Regime Switch ran below Neutral Carry alone over 2023 to 2026, in the same backtest.",
+      "The Grid periods pulled it down. Neutral Carry's own funding filter already makes the useful in-or-out decision.",
       "Past figures do not predict future ones.",
       NOT_ADVICE,
     ],

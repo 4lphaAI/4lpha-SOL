@@ -1,7 +1,8 @@
 "use client";
 // Generated from the Claude Design export "CarryDetail.dc.html" (2026-12-05) by dc2jsx.
 // Hand-edited after generation: both chart legs, funding history, prices, spread and funding APRs
-// read live Phoenix and CoinGecko data through /api/market. Backtest APR and agent rows are placeholders.
+// read live Phoenix and CoinGecko data through /api/market. Backtest figures are research history
+// (4LPHA-SOL-RESEARCH.md "10. Carry backtest", rules mode); agent rows are a front-end demo only.
 /* eslint-disable */
 import React from "react";
 import { DCLogic, css } from "./runtime";
@@ -58,12 +59,13 @@ export default class CarryDetailScreen extends DCLogic {
   }
   renderVals() {
     const st = this.state;
-    // PLACEHOLDER: prices, funding APRs, spread and Backtest APR are stand-ins until GET /v1/markets, /v1/markets/:symbol/funding and /v1/strategies/neutral-carry/backtest are wired.
+    // Prices, funding and spread below are fallbacks; live() overrides them with Phoenix data. hist/y26 are the
+    // carry backtest (Hyperliquid funding, rules mode): whole-period average and 2026 so far, both history.
     const MK = {
-      SOL: { coll: 'SOL', price: 71.06, spot: 71.09, spread: '-0.04%', f3: '+8.4%', f7: '+10.9%', f30: '+6.2%', next: '+0.0013%', apr: '+12.4%' },
-      BTC: { coll: 'cbBTC', price: 51935, spot: 51951, spread: '-0.03%', f3: '+7.1%', f7: '+9.6%', f30: '+5.8%', next: '+0.0013%', apr: '+10.8%' },
-      ETH: { coll: 'wETH', price: 1529, spot: 1529.6, spread: '-0.04%', f3: '+6.3%', f7: '+8.8%', f30: '+5.1%', next: '+0.0012%', apr: '+11.6%' },
-      HYPE: { coll: 'wHYPE', price: 59.44, spot: 59.47, spread: '-0.05%', f3: '+4.2%', f7: '+5.9%', f30: '+7.4%', next: '-0.0004%', apr: '+14.2%' }
+      SOL: { coll: 'SOL', price: 71.06, spot: 71.09, spread: '-0.04%', f3: '+8.4%', f7: '+10.9%', f30: '+6.2%', next: '+0.0013%', hist: '11.3%', y26: '+1.3%' },
+      BTC: { coll: 'cbBTC', price: 51935, spot: 51951, spread: '-0.03%', f3: '+7.1%', f7: '+9.6%', f30: '+5.8%', next: '+0.0013%', hist: '11.0%', y26: '+0.5%' },
+      ETH: { coll: 'wETH', price: 1529, spot: 1529.6, spread: '-0.04%', f3: '+6.3%', f7: '+8.8%', f30: '+5.1%', next: '+0.0012%', hist: '11.2%', y26: '+2.9%' },
+      HYPE: { coll: 'wHYPE', price: 59.44, spot: 59.47, spread: '-0.05%', f3: '+4.2%', f7: '+5.9%', f30: '+7.4%', next: '-0.0004%', hist: '8.4%', y26: '+4.0%' }
     };
     const COIN = { BTC: '/assets/design/coin-btc.svg', ETH: '/assets/design/coin-eth.svg', SOL: '/assets/design/coin-sol.svg', HYPE: '/assets/design/coin-hype.svg' };
     const id = st.market;
@@ -84,12 +86,12 @@ export default class CarryDetailScreen extends DCLogic {
     const d = live(id);
     const fmtP = (v) => fmtPrice(v);
     const tone = (s) => s === '-' ? 'var(--ink-3)' : (s.charAt(0) === '-' ? 'var(--loss)' : 'var(--profit)');
-    const m = { id, coll: d.coll, coin: COIN[id], price: fmtP(d.price), spot: fmtP(d.spot), change: d.change, spread: d.spread, next: d.next, nextColor: tone(d.next), apr: d.apr };
+    const m = { id, coll: d.coll, coin: COIN[id], price: fmtP(d.price), spot: fmtP(d.spot), change: d.change, spread: d.spread, next: d.next, nextColor: tone(d.next) };
     const stats = [
       { label: 'Spread rate', value: d.spread, color: 'var(--ink-1)' },
-      { label: '3d funding APR', value: d.f3, color: tone(d.f3) },
-      { label: '7d funding APR', value: d.f7, color: tone(d.f7) },
-      { label: '30d funding APR', value: d.f30, color: tone(d.f30) },
+      { label: 'Funding 3d (annualized)', value: d.f3, color: tone(d.f3) },
+      { label: 'Funding 7d (annualized)', value: d.f7, color: tone(d.f7) },
+      { label: 'Funding 30d (annualized)', value: d.f30, color: tone(d.f30) },
       { label: 'Next funding', value: d.next, color: tone(d.next) },
       { label: 'Countdown', value: untilNextHour(st.now || Date.now()), color: 'var(--ink-1)' }
     ];
@@ -146,23 +148,24 @@ export default class CarryDetailScreen extends DCLogic {
     const yFunding = grid([25, 15, 5, -5, -15], (v) => (v > 0 ? '+' : '') + v + '%');
 
     const runningN = st.agents.filter((a) => !a.stopped).length;
-    const kinds = [['carry', 'Arbitrage (' + runningN + ')'], ['grid', 'Grid'], ['regime', 'Regime'], ['dca', 'Futures DCA']].map(([k, label]) => ({ label, cls: tab(st.kind === k), pick: () => this.setState({ kind: k }) }));
+    const kinds = [['carry', 'Arbitrage (' + runningN + ')'], ['grid', 'Grid'], ['regime', 'Regime']].map(([k, label]) => ({ label, cls: tab(st.kind === k), pick: () => this.setState({ kind: k }) }));
     const posTabs = [['running', 'Running'], ['history', 'History']].map(([k, label]) => ({ label, cls: 'sol-pill' + (st.pos === k ? ' sol-pill--on' : ''), pick: () => this.setState({ pos: k }) }));
     const discover = ['HYPE', 'BTC', 'SOL', 'ETH'].filter((k) => k !== id).slice(0, 2).map((k) => ({
-      name: k + ' Neutral Carry', apr: MK[k].apr, f7: live(k).f7, coin: COIN[k],
+      name: k + ' Neutral Carry', hist: MK[k].hist, y26: MK[k].y26, period: k === 'HYPE' ? '2024-26' : '2023-26', f7: live(k).f7, coin: COIN[k],
       pick: () => this.setState({ market: k, level: 'standard', amount: '100' })
     }));
 
-    const aprs = [['3d APR', d.f3], ['7d APR', d.f7], ['30d APR', d.f30]].map(([label, value], i) => ({ label, value, color: tone(value), cell: 'display: flex; flex-direction: column; gap: 8px' + (i === 2 ? '; align-items: flex-end' : (i === 1 ? '; align-items: center' : '')) }));
+    const aprs = [['Funding 3d', d.f3], ['Funding 7d', d.f7], ['Funding 30d', d.f30]].map(([label, value], i) => ({ label, value, color: tone(value), cell: 'display: flex; flex-direction: column; gap: 8px' + (i === 2 ? '; align-items: flex-end' : (i === 1 ? '; align-items: center' : '')) }));
 
     const lvDefs = id === 'HYPE' ? [['conservative', 'Conservative', 0.35], ['standard', 'Standard', 0.25]] : [['conservative', 'Conservative', 0.30], ['standard', 'Standard', 0.20], ['efficient', 'Efficient', 0.12]];
     const lv = lvDefs.find((x) => x[0] === st.level) || lvDefs[1];
     const b = lv[2];
     const levels = lvDefs.map(([k, label, x]) => {
       const on = k === lv[0];
-      return { label, pct: Math.round(x * 100) + '%', on: on ? 'true' : 'false', pick: () => this.setState({ level: k }),
+      return { label, pct: Math.round(x * 100) + '%', covers: 'covers +' + Math.round(x / (1 - x) * 100) + '%', on: on ? 'true' : 'false', pick: () => this.setState({ level: k }),
         style: 'display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 4px; border-radius: 8px; cursor: pointer; font: 600 12px/1 var(--font-sans); border: 1px solid ' + (on ? 'var(--ink-1)' : 'var(--line-2)') + '; background: ' + (on ? 'var(--ink-1)' : 'transparent') + '; color: ' + (on ? 'var(--ink-inverse)' : 'var(--ink-2)') };
     });
+    const coverNote = 'The buffer lasts until a price rise of about +' + Math.round(b / (1 - b) * 100) + '% (buffer / (1 - buffer)). The level is locked while the agent runs.';
     const levelGrid = 'display: grid; gap: 6px; grid-template-columns: repeat(' + lvDefs.length + ', 1fr)';
 
     const amt = parseFloat(st.amount);
@@ -188,15 +191,12 @@ export default class CarryDetailScreen extends DCLogic {
     const fq = (q) => q >= 1 ? q.toFixed(2) : q.toPrecision(3);
     const rows = st.agents.filter((a) => (st.pos === 'running' ? !a.stopped : !!a.stopped)).map((a) => {
       const end = a.stopped || st.now;
-      const hours = (end - a.created) / 3600000;
-      const fee = a.notional * 0.109 / 8760 * hours;
-      const value = a.invest - a.notional * 0.00065 + fee;
       return {
         perp: a.market + '-PERP', coll: a.coll, time: stamp(a.created), invest: a.invest.toFixed(2) + ' USDC',
         size: '-' + fq(a.qty) + ' ' + a.market + '\n' + fq(a.qty) + ' ' + a.coll,
-        fee: '+' + fee.toFixed(4) + ' USDC', feeColor: 'var(--profit)', value: value.toFixed(2) + ' USDC',
-        duration: dur(end - a.created), health: 'OK', healthColor: 'var(--profit)', alert: 'Normal',
-        status: a.stopped ? 'Stopped' : 'Working', statusColor: a.stopped ? 'var(--ink-3)' : 'var(--profit)', running: !a.stopped,
+        fee: 'Demo, none', feeColor: 'var(--ink-3)', value: 'Demo',
+        duration: dur(end - a.created), health: 'Demo', healthColor: 'var(--ink-3)', alert: 'Demo',
+        status: a.stopped ? 'Demo, stopped' : 'Demo, not running', statusColor: 'var(--ink-3)', running: !a.stopped,
         stop: () => this.setState({ agents: st.agents.map((x) => (x.uid === a.uid ? Object.assign({}, x, { stopped: Date.now() }) : x)) })
       };
     });
@@ -205,7 +205,7 @@ export default class CarryDetailScreen extends DCLogic {
       if (!ok || hasRunning) return;
       const now = Date.now();
       const agent = { uid: now, market: id, coll: d.coll, invest: amt, qty: amt * (1 - b) / d.price, notional: amt * (1 - b), created: now, stopped: null };
-      this.setState({ agents: [agent].concat(st.agents), pos: 'running', kind: 'carry', now, toast: id + '-PERP Neutral Carry is running with ' + amt.toFixed(2) + ' USDC.' });
+      this.setState({ agents: [agent].concat(st.agents), pos: 'running', kind: 'carry', now, toast: 'Nothing was signed or sent and no agent is running. The row below is sample data for ' + id + '-PERP, ' + amt.toFixed(2) + ' USDC.' });
       clearTimeout(this.toastT);
       this.toastT = setTimeout(() => this.setState({ toast: '' }), 3000);
     };
@@ -225,7 +225,7 @@ export default class CarryDetailScreen extends DCLogic {
       showToast: !!st.toast, toastText: st.toast,
       marketOpts: ['SOL', 'BTC', 'ETH', 'HYPE'].map((k) => ({ id: k })),
       setMarket: (e) => this.setState({ market: e.target.value }),
-      aprs, levels, levelGrid,
+      aprs, levels, levelGrid, coverNote,
       amount: st.amount, pct, fillStyle, knobStyle, stops, posSize,
       amtCls: 'fl-input fl-input--with-suffix' + (amtHint ? ' fl-input--invalid' : ''),
       amtBad: !!amtHint, amtHint,
@@ -620,16 +620,19 @@ export default class CarryDetailScreen extends DCLogic {
 {" "}
 <span style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
 <span style={{ fontSize: "11px", color: "var(--ink-3)" }}>
-{"Backtest APR"}
+{"Backtest " + d.period + " avg"}
 </span>
-<span style={{ font: "600 15px/1 var(--font-sans)", color: "var(--profit)" }}>
-{d.apr}
+<span style={{ font: "600 15px/1 var(--font-sans)", color: "var(--ink-1)" }}>
+{d.hist}
+</span>
+<span style={{ fontSize: "10px", color: "var(--ink-3)" }}>
+{"2026: " + d.y26 + ", history"}
 </span>
 </span>
 {" "}
 <span style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
 <span style={{ fontSize: "11px", color: "var(--ink-3)" }}>
-{"7d funding"}
+{"7d funding, now"}
 </span>
 <span style={{ font: "600 15px/1 var(--font-sans)", color: "var(--profit)" }}>
 {d.f7}
@@ -777,6 +780,10 @@ export default class CarryDetailScreen extends DCLogic {
 {" "}
 </div>
 {" "}
+<span style={{ fontSize: "11px", lineHeight: "1.4", color: "var(--ink-3)" }}>
+{"Funding 3d / 7d / 30d (annualized, now): Phoenix's rate now, not an expected return."}
+</span>
+{" "}
 <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
 {" "}
 <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px" }}>
@@ -887,11 +894,18 @@ export default class CarryDetailScreen extends DCLogic {
 <span style={{ fontSize: "11px", opacity: "0.75" }}>
 {l.pct}
 </span>
+<span style={{ fontSize: "10px", opacity: "0.75" }}>
+{l.covers}
+</span>
 </button>
 {" "}
 </React.Fragment>))}
 {" "}
 </div>
+{" "}
+<span style={{ fontSize: "12px", lineHeight: "1.45", color: "var(--ink-3)" }}>
+{v.coverNote}
+</span>
 {" "}
 </div>
 {" "}
@@ -967,7 +981,7 @@ export default class CarryDetailScreen extends DCLogic {
 {" "}
 <div>
 <div className="fl-toast__title">
-{"Agent created"}
+{"Demo: no transaction was signed"}
 </div>
 <div className="fl-toast__detail">
 {v.toastText}

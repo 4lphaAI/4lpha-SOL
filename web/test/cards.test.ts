@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentCard, carryHistoryCard, gridHistoryCard } from "@/lib/copilot/cards";
+import { agentCard, carryHistoryCard, gridHistoryCard, regimeHistoryCard } from "@/lib/copilot/cards";
 import { getSession, userTurn, type PlaneReads } from "@/lib/copilot/engine";
 import { fixtureGet, fixtureValidate } from "@/lib/fixturePlane";
 import type { LlmClient } from "@/lib/llm";
@@ -22,7 +22,7 @@ describe("carryHistoryCard", () => {
   it("labels the source, Phoenix's own figure and the rate now", () => {
     expect(card.eyebrow).toBe("Backtest, not a forecast");
     expect(card.subtitle).toContain("Hyperliquid");
-    expect(card.notes.join(" ")).toContain("1.3 % a year since 2025-11-20");
+    expect(card.notes.join(" ")).toContain("1.3 % a year since 2025-11-18");
     expect(card.notes.join(" ")).toContain("10.9 % a year");
     expect(card.notes.join(" ")).toContain("not an expected return");
   });
@@ -30,11 +30,41 @@ describe("carryHistoryCard", () => {
 });
 
 describe("gridHistoryCard", () => {
-  it("shows the distribution and stop rule, never a single return", () => {
+  it("says the stop-rule run is pending and shows no figures while the fixture has none", () => {
     const card = gridHistoryCard(fixtureGet("/v1/strategies/grid/backtest"))!;
+    expect(card.eyebrow).toBe("Backtest pending, no figures");
+    expect(card.subtitle).toContain("not been run yet");
+    expect(card.rows).toEqual([]);
+    expect(card.stats).toEqual([]);
+    expect(card.notes[0]).toContain("pending the backtest with this stop rule");
+    expect(card.notes).toContain("Stop rule: 2 steps outside the range.");
+    expect(JSON.stringify({ rows: card.rows, stats: card.stats, notes: card.notes })).not.toMatch(/\d+(\.\d+)? %/);
+  });
+  it("shows the distribution and stop rule, never a single return, once a stop-rule run exists", () => {
+    const card = gridHistoryCard({
+      strategyId: "grid",
+      status: "ready",
+      presets: [{ id: "mid", label: "45 days, about 25 % each side", symbol: "SOL", stopRule: "2 steps outside the range", windows: 10, winRate: "0.5", median: "0.001", worst10: "-0.1", worst: "-0.2" }],
+    })!;
     expect(card.columns).toEqual(["Preset", "Windows", "Win rate", "Median", "Worst 10 %", "Worst"]);
-    expect(card.rows[0]!.cells).toEqual(["SOL, 45 days, about 25 % each side", "160", "51.0 %", "+0.4 %", "-18.0 %", "-41.0 %"]);
+    expect(card.rows[0]!.cells).toEqual(["SOL, 45 days, about 25 % each side", "10", "50.0 %", "+0.1 %", "-10.0 %", "-20.0 %"]);
     expect(card.notes[0]).toBe("Stop rule: 2 steps outside the range.");
+  });
+});
+
+describe("regimeHistoryCard", () => {
+  it("matches the research run and compares with carry from the same engine", () => {
+    const card = regimeHistoryCard(fixtureGet("/v1/strategies/regime/backtest"))!;
+    expect(card.rows.map((r) => r.cells)).toEqual([
+      ["2023", "+9.3 %"],
+      ["2024", "+17.4 %"],
+      ["2025", "-2.6 %"],
+      ["2026 (to date)", "+3.2 %"],
+    ]);
+    expect(card.stats).toContainEqual({ label: "Whole period, per year", value: "7.4 %" });
+    expect(card.stats).toContainEqual({ label: "Max drawdown", value: "6.9 %" });
+    expect(card.notes[0]).toContain("12.3 % a year");
+    expect(card.notes[0]).toContain("stayed below Neutral Carry alone");
   });
 });
 

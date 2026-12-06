@@ -1,4 +1,5 @@
-// Places or closes a chat order on the session's paper account. No wallet, no real funds.
+// Places or closes a chat order: on the session's paper account, or, for a live draft (ruling 12),
+// through the plane, which signs with the user's Sigma key. This route never signs anything itself.
 // The browser sends only ids; every number is recomputed on the server from the stored draft.
 import { closePosition, executeOrder, loadSession } from "@/lib/copilot/engine";
 import { allow, clientIp, jsonError } from "@/lib/copilot/http";
@@ -20,7 +21,8 @@ export async function POST(req: Request) {
 
   if (body.action === "execute") {
     if (typeof body.orderId !== "string" || !/^ord_[A-Za-z0-9-]{8,64}$/.test(body.orderId)) return jsonError(400, "Missing orderId.");
-    const data = await executeOrder(session, body.orderId, plane);
+    // Live drafts go to the plane with the owner's session cookie (the plane identifies the owner from it).
+    const data = await executeOrder(session, body.orderId, plane, { cookie: req.headers.get("cookie") });
     if (!data) return Response.json({ error: { code: "not_found", message: "That order draft has expired. Type the order again." } }, { status: 404 });
     return Response.json({ data });
   }

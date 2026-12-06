@@ -1,7 +1,8 @@
 "use client";
 // Generated from the Claude Design export "RegimeDetail.dc.html" (2026-12-05) by dc2jsx.
 // Hand-edited after generation: the chart and the header stats read live Phoenix data through
-// /api/market. Backtest figures, presets and agent rows are still placeholders.
+// /api/market. Backtest figures are the research run (history, not a forecast); agent rows are a
+// front-end demo only.
 /* eslint-disable */
 import React from "react";
 import { DCLogic, css } from "./runtime";
@@ -94,7 +95,8 @@ export default class RegimeDetailScreen extends DCLogic {
   renderVals() {
     const st = this.state;
     // PLACEHOLDER market data. Backtest rows are the research run (docs/internal/research/backtest/results/GRID-REGIME-SUMMARY.md);
-    // swap for GET /v1/strategies/regime/backtest when the plane publishes its own figures.
+    // swap for GET /v1/strategies/regime/backtest when the plane publishes its own figures. carry is Neutral Carry
+    // alone from the SAME engine and period (same file), so the comparison is like for like.
     const MK = {
       SOL: { coll: 'SOL', price: 71.06, f7: 10.9, atrPct: 0.78, seed: 29, vol: '48.2M' },
       BTC: { coll: 'cbBTC', price: 51935, f7: 9.6, atrPct: 0.45, seed: 38, vol: '112.6M' },
@@ -102,10 +104,10 @@ export default class RegimeDetailScreen extends DCLogic {
       HYPE: { coll: 'wHYPE', price: 59.44, f7: 5.9, atrPct: 1.1, seed: 15, vol: '21.4M' }
     };
     const BT = {
-      SOL: { period: '2023-05 to 2026-12', apr: 7.4, dd: 6.9, sharpe: 1.53, sw: 172, years: [['2023', 9.3], ['2024', 17.4], ['2025', -2.6], ['2026', 3.2]], t: [30.6, 47.4, 22.0] },
-      BTC: { period: '2023-05 to 2026-12', apr: 2.8, dd: 8.7, sharpe: 1.16, sw: 158, years: [['2023', 5.6], ['2024', 11.1], ['2025', -4.6], ['2026', -1.6]], t: [30.2, 61.7, 8.1] },
-      ETH: { period: '2023-05 to 2026-12', apr: 2.0, dd: 11.5, sharpe: 0.39, sw: 169, years: [['2023', 5.0], ['2024', 7.1], ['2025', -5.3], ['2026', 0.8]], t: [33.9, 58.7, 7.5] },
-      HYPE: { period: '2025-05 to 2026-12', apr: 2.5, dd: 7.8, sharpe: 0.39, sw: 73, years: [['2025', -2.8], ['2026', 6.7]], t: [35.2, 60.4, 4.4] }
+      SOL: { period: '2023-05 to 2026-12', apr: 7.4, dd: 6.9, sharpe: 1.53, sw: 172, years: [['2023', 9.3], ['2024', 17.4], ['2025', -2.6], ['2026', 3.2]], t: [30.6, 47.4, 22.0], carry: 12.3 },
+      BTC: { period: '2023-05 to 2026-12', apr: 2.8, dd: 8.7, sharpe: 1.16, sw: 158, years: [['2023', 5.6], ['2024', 11.1], ['2025', -4.6], ['2026', -1.6]], t: [30.2, 61.7, 8.1], carry: 12.3 },
+      ETH: { period: '2023-05 to 2026-12', apr: 2.0, dd: 11.5, sharpe: 0.39, sw: 169, years: [['2023', 5.0], ['2024', 7.1], ['2025', -5.3], ['2026', 0.8]], t: [33.9, 58.7, 7.5], carry: 12.1 },
+      HYPE: { period: '2025-05 to 2026-12', apr: 2.5, dd: 7.8, sharpe: 0.39, sw: 73, years: [['2025', -2.8], ['2026', 6.7]], t: [35.2, 60.4, 4.4], carry: 5.4 }
     };
     const COIN = { BTC: '/assets/design/coin-btc.svg', ETH: '/assets/design/coin-eth.svg', SOL: '/assets/design/coin-sol.svg', HYPE: '/assets/design/coin-hype.svg' };
     const RULES = { rangeBelow: 20, trendAbove: 25, confirm: 3, gridLevels: 20, halfWidthAtr: 12, minHalf: 3, maxHalf: 25, stopSteps: 2, carryEnter7d: 5, carryExit7d: 0, minHoldDays: 7, panic24h: -30 };
@@ -154,7 +156,7 @@ export default class RegimeDetailScreen extends DCLogic {
       { label: 'Mark', value: fmtP(d.price), color: 'var(--ink-1)' },
       { label: 'ADX(14, 4h)', value: nAdx.toFixed(1), color: 'var(--ink-1)' },
       { label: 'Regime', value: regName, color: now.regColor },
-      { label: '7d funding APR', value: pctS(d.f7), color: d.f7 >= 0 ? 'var(--profit)' : 'var(--loss)' },
+      { label: 'Funding 7d (annualized, now)', value: pctS(d.f7), color: d.f7 >= 0 ? 'var(--profit)' : 'var(--loss)' },
       { label: 'ATR(14, 4h)', value: d.atrPct.toFixed(2) + '%', color: 'var(--ink-1)' },
       { label: '24h volume (USDC)', value: d.vol, color: 'var(--ink-1)' }
     ];
@@ -209,11 +211,12 @@ export default class RegimeDetailScreen extends DCLogic {
     const btv = {
       period: id + '-PERP · ' + bt.period + ' · ADX(14, 4h) 20 / 25 · 3-candle confirmation',
       stats: [
-        { label: 'APR', value: pctS(bt.apr), color: bt.apr >= 0 ? 'var(--profit)' : 'var(--loss)' },
+        { label: 'Avg per year (history)', value: pctS(bt.apr), color: bt.apr >= 0 ? 'var(--profit)' : 'var(--loss)' },
         { label: 'Max drawdown', value: bt.dd.toFixed(1) + '%', color: 'var(--ink-1)' },
         { label: 'Sharpe', value: bt.sharpe.toFixed(2), color: 'var(--ink-1)' },
         { label: 'Switches', value: String(bt.sw), color: 'var(--ink-1)' }
       ],
+      vsCarry: 'Over the same period, in the same backtest, this stayed below Neutral Carry alone (' + pctS(bt.apr) + ' vs ' + pctS(bt.carry) + ' a year). The Grid periods pulled it down; Regime Switch added nothing over Carry\'s own funding filter.',
       wGrid: 'width: ' + bt.t[0] + '%; background: ' + GRIDC, wCarry: 'width: ' + bt.t[1] + '%; background: ' + CARRYC,
       tGrid: bt.t[0].toFixed(1) + '%', tCarry: bt.t[1].toFixed(1) + '%', tFlat: bt.t[2].toFixed(1) + '%',
       years: bt.years.map(([year, v]) => {
@@ -251,7 +254,8 @@ export default class RegimeDetailScreen extends DCLogic {
       'Leaves Neutral Carry at once if 24h funding falls below -30% a year.'
     ].map((text, i) => ({ n: (i + 1) + '.', text }));
     const hist = {
-      label: 'Backtest APR, ' + bt.years[0][0] + ' to 2026', apr: pctS(bt.apr),
+      label: 'Backtest avg, ' + bt.years[0][0] + ' to 2026, history', apr: pctS(bt.apr),
+      vsCarry: 'Stayed below Neutral Carry alone (' + pctS(bt.carry) + ' a year in the same test) over ' + bt.years[0][0] + ' to 2026.',
       years: bt.years.map(([y, v]) => ({ text: y + ' ' + pctS(v), style: 'height: 20px; padding: 0 7px; font-size: 11px; background: ' + (v >= 0 ? 'rgb(47 212 140 / 0.12)' : 'rgb(229 72 77 / 0.14)') + '; color: ' + (v >= 0 ? 'var(--profit)' : 'var(--loss)') }))
     };
 
@@ -270,35 +274,22 @@ export default class RegimeDetailScreen extends DCLogic {
     const pad2 = (x) => String(x).padStart(2, '0');
     const stamp = (ms) => { const t = new Date(ms); return t.getFullYear() + '-' + pad2(t.getMonth() + 1) + '-' + pad2(t.getDate()) + '\n' + pad2(t.getHours()) + ':' + pad2(t.getMinutes()) + ':' + pad2(t.getSeconds()); };
     const dur = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); const h = Math.floor(s / 3600), mi = Math.floor(s % 3600 / 60); return (h ? h + 'h ' : '') + mi + 'm ' + (s % 60) + 's'; };
-    const usd = (v) => (v >= 0 ? '+' : '') + v.toFixed(4) + ' USDC';
-    const col = (v) => v >= 0 ? 'var(--profit)' : 'var(--loss)';
     const runningN = st.agents.filter((a) => !a.stopped).length;
     const rows = st.kind !== 'regime' ? [] : st.agents.filter((a) => (st.pos === 'running' ? !a.stopped : !!a.stopped)).map((a) => {
       const end = a.stopped || st.now;
-      const sec = (end - a.created) / 1000;
-      const switches = Math.floor(sec / 90);
-      const cycle = ['grid', 'carry'];
-      const startIdx = a.mode === 'carry' ? 1 : 0;
-      const mo = a.mode === 'flat' && switches === 0 ? 'flat' : cycle[(startIdx + switches) % 2];
-      let gp = 0, fd = 0;
-      for (let k = 0; k <= switches; k++) {
-        const segMode = a.mode === 'flat' && k === 0 ? 'flat' : cycle[(startIdx + k) % 2];
-        const segSec = Math.min(90, sec - k * 90);
-        if (segMode === 'grid') gp += Math.floor(segSec / 30) * (a.invest / 20) * 0.0094;
-        if (segMode === 'carry') fd += a.invest * (1 - a.buffer) * 0.109 / 8760 * (segSec / 3600) * 600;
-      }
+      const mo = a.mode;
       return {
         perp: a.market + '-PERP', level: a.levelName, time: stamp(a.created), invest: a.invest.toFixed(2) + ' USDC',
         mode: MODE_NAME[mo], modeStyle: modeTag(mo),
-        regime: (mo === 'grid' ? 'Range' : (mo === 'carry' ? 'Trend' : 'Trend')) + '\nADX ' + (mo === 'grid' ? '17.4' : '27.9'),
-        switches: String(switches), gp: usd(gp), gpColor: col(gp), fd: usd(fd), fdColor: col(fd), tp: usd(gp + fd), tpColor: col(gp + fd),
+        regime: 'Demo',
+        switches: '0', gp: 'Demo', gpColor: 'var(--ink-3)', fd: 'Demo', fdColor: 'var(--ink-3)', tp: 'Demo', tpColor: 'var(--ink-3)',
         duration: dur(end - a.created),
-        status: a.stopped ? 'Stopped' : 'Working', statusColor: a.stopped ? 'var(--ink-3)' : 'var(--profit)', running: !a.stopped,
+        status: a.stopped ? 'Demo, stopped' : 'Demo, not running', statusColor: 'var(--ink-3)', running: !a.stopped,
         stop: () => this.setState({ agents: st.agents.map((x) => (x.uid === a.uid ? Object.assign({}, x, { stopped: Date.now() }) : x)) })
       };
     });
     const hasRunning = runningN > 0;
-    const kinds = [['carry', 'Arbitrage'], ['grid', 'Grid'], ['regime', 'Regime (' + runningN + ')'], ['dca', 'Futures DCA']].map(([k, label]) => ({ label, cls: tab(st.kind === k), pick: () => this.setState({ kind: k }) }));
+    const kinds = [['carry', 'Arbitrage'], ['grid', 'Grid'], ['regime', 'Regime (' + runningN + ')']].map(([k, label]) => ({ label, cls: tab(st.kind === k), pick: () => this.setState({ kind: k }) }));
     const posTabs = [['running', 'Running'], ['history', 'History']].map(([k, label]) => ({ label, cls: 'sol-pill' + (st.pos === k ? ' sol-pill--on' : ''), pick: () => this.setState({ pos: k }) }));
     const discover = ['SOL', 'BTC', 'ETH', 'HYPE'].filter((k) => k !== id).slice(0, 3).map((k) => {
       const p = this.regimePath(MK[k].seed);
@@ -310,7 +301,7 @@ export default class RegimeDetailScreen extends DCLogic {
       if (!ok || hasRunning) return;
       const t = Date.now();
       const agent = { uid: t, market: id, invest: amt, buffer: lv[2], levelName: lv[1] + ' buffer', mode: nMode, created: t, stopped: null };
-      this.setState({ agents: [agent].concat(st.agents), pos: 'running', kind: 'regime', now: t, toast: id + '-PERP Regime Switch is running with ' + amt.toFixed(2) + ' USDC. Starting in ' + MODE_NAME[nMode] + '.' });
+      this.setState({ agents: [agent].concat(st.agents), pos: 'running', kind: 'regime', now: t, toast: 'Nothing was signed or sent and no agent is running. The row below is sample data for ' + id + '-PERP, ' + amt.toFixed(2) + ' USDC.' });
       clearTimeout(this.toastT);
       this.toastT = setTimeout(() => this.setState({ toast: '' }), 3500);
     };
@@ -722,7 +713,7 @@ export default class RegimeDetailScreen extends DCLogic {
 <circle cx="12" cy="8.2" r="1.1" fill="currentColor" stroke="none" />
 </svg>
 <span>
-{"Over the same period this stayed below Neutral Carry alone. It gives up some yield for spending part of the time in Grid instead of waiting in USDC."}
+{v.bt.vsCarry}
 </span>
 </div>
 {" "}
@@ -939,9 +930,9 @@ export default class RegimeDetailScreen extends DCLogic {
 {" "}
 <span style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
 <span style={{ fontSize: "11px", color: "var(--ink-3)" }}>
-{"Backtest APR"}
+{"Backtest avg, history"}
 </span>
-<span style={{ font: "600 15px/1 var(--font-sans)", color: "var(--profit)" }}>
+<span style={{ font: "600 15px/1 var(--font-sans)", color: "var(--ink-1)" }}>
 {d.apr}
 </span>
 </span>
@@ -1286,7 +1277,7 @@ export default class RegimeDetailScreen extends DCLogic {
 </div>
 {" "}
 <span style={{ fontSize: "11px", lineHeight: "1.45", color: "var(--ink-3)" }}>
-{"Stayed below Neutral Carry alone over 2023 to 2026."}
+{v.hist.vsCarry}
 </span>
 {" "}
 </div>
@@ -1320,7 +1311,7 @@ export default class RegimeDetailScreen extends DCLogic {
 {" "}
 <div>
 <div className="fl-toast__title">
-{"Agent created"}
+{"Demo: no transaction was signed"}
 </div>
 <div className="fl-toast__detail">
 {v.toastText}

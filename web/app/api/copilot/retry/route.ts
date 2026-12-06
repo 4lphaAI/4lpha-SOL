@@ -1,5 +1,6 @@
-import { getSession, retrySession, userTurn } from "@/lib/copilot/engine";
-import { allow, clientIp, jsonError, sseResponse } from "@/lib/copilot/http";
+import { loadSession, retryableUserText, retrySession, stripCodeNotes, userTurn } from "@/lib/copilot/engine";
+import { jsonError, sseResponse } from "@/lib/copilot/http";
+import { guardLlmRun, safeErrorMessage } from "@/lib/copilot/llm-guard";
 import { llmClient } from "@/lib/llm";
 import { plane } from "@/lib/plane";
 
@@ -14,16 +15,23 @@ export async function POST(req: Request) {
     return jsonError(400, "Send JSON with sessionId.");
   }
   if (typeof body.sessionId !== "string") return jsonError(400, "Missing sessionId.");
-  const session = await getSession(body.sessionId);
-  if (!allow(`ip:${clientIp(req)}`, 20) || !allow(`s:${session.id}`, 10)) return jsonError(429, "Too many messages. Wait a minute.");
+  const session = await loadSession(body.sessionId);
+  if (session.activeTurn) return jsonError(409, "Wait for the current turn to finish before retrying.");
+  const pending = retryableUserText(session);
+  if (pending === null) return jsonError(409, "There is no assistant turn to retry.");
+  // Same checks and quota as a new message, before the session is changed.
+  const blocked = await guardLlmRun(req, session, { text: stripCodeNotes(pending) });
+  if (blocked) return blocked;
   const result = await retrySession(session);
   if ("error" in result) return jsonError(409, result.error);
   const { text } = result;
+  // retrySession keeps the user message; drop it so userTurn adds it once.
+  session.messages = session.messages.slice(0, -1);
   return sseResponse(session.id, async (emit) => {
     try {
       await userTurn(session, text, llmClient(), plane, emit, undefined, req.signal);
     } catch (error) {
-      emit({ type: "error", message: error instanceof Error ? error.message : "The turn could not be retried." });
+      emit({ type: "error", message: safeErrorMessage(error, "The turn could not be retried.") });
     }
   });
 }

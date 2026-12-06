@@ -42,8 +42,15 @@ export function fixtureValidate(draft: DraftRequest): DraftResult {
   if (!s) return { ok: false, errors: [{ field: "strategyId", rule: "enabled", message: "This strategy is not available." }] };
   const errors: DraftResult["errors"] = [];
   if (!s.markets.includes(draft.market)) errors.push({ field: "market", rule: "enum", message: `Choose one of ${s.markets.join(", ")}.` });
-  const preset = s.presets.find((p) => p.id === draft.preset);
-  if (!preset) errors.push({ field: "preset", rule: "enum", message: "Choose a listed preset." });
+  // Presets can be market-specific (HYPE: Conservative 35 %, Standard 25 %). presetsByMarket lists the allowed
+  // ids for a market; a preset with its own `markets` list is offered only there.
+  const byMarket = (s as Strategy & { presetsByMarket?: Record<string, string[]> }).presetsByMarket?.[draft.market];
+  const allowed = s.presets.filter((p) => {
+    const only = (p as { markets?: string[] }).markets;
+    return byMarket ? byMarket.includes(p.id) : !only || only.includes(draft.market);
+  });
+  const preset = allowed.find((p) => p.id === draft.preset);
+  if (!preset) errors.push({ field: "preset", rule: "enum", message: `Choose one of ${allowed.map((p) => p.label).join(", ")}.` });
   let amount: bigint;
   try {
     amount = BigInt(draft.amountMicro);

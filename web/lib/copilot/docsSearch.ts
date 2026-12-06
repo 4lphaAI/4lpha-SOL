@@ -16,10 +16,11 @@ let cachedDocs: DocFile[] | null = null;
 function loadDocs(): DocFile[] {
   if (cachedDocs) return cachedDocs;
 
-  const docsDir = path.join(process.cwd(), "web", "content", "docs");
+  // The app runs from web/ (next dev, next start); scripts and tests may run from the repo root.
+  const docsDir = [path.join(process.cwd(), "content", "docs"), path.join(process.cwd(), "web", "content", "docs")].find((d) => fs.existsSync(d));
   const files: DocFile[] = [];
 
-  if (!fs.existsSync(docsDir)) {
+  if (!docsDir) {
     return [];
   }
 
@@ -46,7 +47,8 @@ function simpleScore(query: string, text: string): number {
   const words = q.split(/\s+/).filter((w) => w.length > 0);
 
   words.forEach((word) => {
-    const count = (text.match(new RegExp(word, "g")) || []).length;
+    // Count plain occurrences: the query comes from the model, so it is never used as a regex.
+    const count = text.split(word).length - 1;
     score += count * (word.length / 2);
   });
 
@@ -74,10 +76,11 @@ export function docsSearch(query: string): {
     .sort((a, b) => b.score - a.score)
     .slice(0, 3);
 
+  // No URL: the corpus has no public page yet, and a made-up link would pass the link filter.
+  // Without a URL the source shows as a label and the model cannot cite a link for it.
   const sources: SourceRef[] = scored.map((r) => ({
     provider: "phoenix-docs",
     label: r.label,
-    url: `https://4lpha.sol/docs${r.path}`,
   }));
 
   return { results: scored, sources };

@@ -22,7 +22,23 @@ export function amountOptions(s: Strategy): string[] {
   return [...picks];
 }
 
-export function buildQuestion(slot: Slot, strategies: Strategy[], strategyId: string | undefined, questionId: string): QuestionEvent | null {
+/**
+ * The presets a market may use. A market listed in presetsByMarket gets exactly those (HYPE: 35 % and 25 %);
+ * any other market gets the presets that carry no `markets` limit. With no market yet, the general presets.
+ */
+export function presetsForMarket(s: Strategy, market: string | undefined): Strategy["presets"] {
+  const listed = market ? s.presetsByMarket?.[market] : undefined;
+  if (listed) return s.presets.filter((p) => listed.includes(p.id));
+  return s.presets.filter((p) => !p.markets || (market !== undefined && p.markets.includes(market)));
+}
+
+export function buildQuestion(
+  slot: Slot,
+  strategies: Strategy[],
+  strategyId: string | undefined,
+  questionId: string,
+  market?: string,
+): QuestionEvent | null {
   const s = strategies.find((x) => x.id === strategyId) ?? (strategies.length === 1 ? strategies[0] : undefined);
   switch (slot) {
     case "strategy":
@@ -52,7 +68,7 @@ export function buildQuestion(slot: Slot, strategies: Strategy[], strategyId: st
         question: "How much of the deposit should stay as a USDC buffer?",
         multiSelect: false,
         allowOther: false,
-        options: s.presets.map((p) => {
+        options: presetsForMarket(s, market).map((p) => {
           const bps = Number(p.params.bufferBps);
           return {
             id: p.id,

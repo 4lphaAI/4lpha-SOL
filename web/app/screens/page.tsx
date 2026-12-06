@@ -20,7 +20,6 @@ const CURRENT: { group: string; screens: Screen[] }[] = [
       { href: "/hire/permissions", title: "Hire 2: Permissions", note: "HirePermissions.dc.html" },
       { href: "/hire/confirm", title: "Hire 3: Check and sign", note: "HireConfirm.dc.html" },
       { href: "/deploy/grid", title: "Grid detail", note: "GridConfigure.dc.html" },
-      { href: "/strategies/futures-dca", title: "Futures DCA detail", note: "DcaDetail.dc.html" },
       { href: "/strategies/regime-switch", title: "Regime Switch detail", note: "RegimeDetail.dc.html" },
     ],
   },
@@ -44,7 +43,6 @@ const LEGACY: Screen[] = [
   { href: "/copilot/draft", title: "Copilot order draft", note: "03/12 design" },
   { href: "/trade/sol/manual", title: "Trade, manual", note: "03/12 design" },
   { href: "/trade/sol/running", title: "Trade, agent running", note: "03/12 design" },
-  { href: "/marketplace/futures-dca", title: "Marketplace, Futures DCA", note: "03/12 design" },
 ];
 
 function List({ screens }: { screens: Screen[] }) {
@@ -82,7 +80,7 @@ export default function Page() {
         <header style={{ display: "grid", gap: "6px" }}>
           <h1 style={{ margin: 0, font: "600 26px/1.2 var(--font-sans)" }}>UI screens</h1>
           <span style={{ color: "var(--ink-2)", fontSize: "14px" }}>
-            Claude Design export of 2026-12-05. Every number is placeholder data; nothing calls a wallet or the plane yet.
+            Claude Design export of 2026-12-05. Account, agents and positions are sample data; backtest figures are research history; market prices and funding are live from Phoenix. Nothing is signed or sent.
           </span>
         </header>
         {CURRENT.map((g) => (
