@@ -1,5 +1,9 @@
 export default {
+  transpilePackages: ["@4lpha/phoenix-manual"],
+  serverExternalPackages: ["@ellipsis-labs/rise"],
   devIndicators: false,
+  // A detached Windows dev server otherwise opens a console for each short-lived Next worker.
+  experimental: process.platform === "win32" && process.env.NODE_ENV === "development" ? { workerThreads: true } : {},
   // next dev would otherwise write an AGENTS.md into web/ on every start.
   agentRules: false,
   turbopack: { root: import.meta.dirname },

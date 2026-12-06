@@ -121,45 +121,6 @@ export function MarketplaceHeader() {
         </a>
       </nav>
       <div
-        className={"sol-hide-sm fl-input-wrap"}
-        style={{ flex: "1 1 0%", maxWidth: "320px" }}
-      >
-        <svg
-          aria-hidden={"true"}
-          className={"fl-input__icon"}
-          fill={"none"}
-          height={"15"}
-          stroke={"currentColor"}
-          strokeLinecap={"round"}
-          strokeLinejoin={"round"}
-          strokeWidth={"1.75"}
-          viewBox={"0 0 24 24"}
-          width={"15"}
-        >
-          <circle cx={"10.8"} cy={"10.8"} r={"6.3"} />
-          <path d={"M15.4 15.4 20.5 20.5"} />
-        </svg>
-        <label
-          htmlFor={"q"}
-          style={{
-            position: "absolute",
-            width: "1px",
-            height: "1px",
-            overflow: "hidden",
-            clip: "rect(0px, 0px, 0px, 0px)",
-          }}
-        >
-          {"Search agents"}
-        </label>
-        <input
-          className={"fl-input fl-input--with-prefix"}
-          id={"q"}
-          placeholder={"Search agents"}
-          style={{ height: "34px" }}
-          defaultValue={""}
-        />
-      </div>
-      <div
         style={{
           display: "flex",
           alignItems: "center",

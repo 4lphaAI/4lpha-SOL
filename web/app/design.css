@@ -596,6 +596,34 @@ button { font: inherit; color: inherit; }
 .sol-term__side{border-left:1px solid var(--line-1)}
 .sol-mcard{display:flex;flex-direction:column;gap:16px;padding:20px;border:1px solid var(--border-card);border-radius:var(--radius-md);background:var(--surface-card);transition:border-color var(--dur-base) var(--ease-out),background-color var(--dur-base) var(--ease-out)}
 .sol-mcard:hover{border-color:var(--border-card-hover);background:var(--surface-card-hover)}
+
+@media (hover: hover) and (pointer: fine) {
+  .sol-mcard[data-marketplace-card]:hover {
+    border-color: color-mix(in srgb, var(--brand) 32%, var(--border-card));
+    box-shadow: 0 0 10px color-mix(in srgb, var(--brand) 9%, transparent);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .sol-mcard[data-marketplace-card]::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    padding: 1px;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(circle 52px at var(--edge-spot, 50% 0%), color-mix(in srgb, var(--brand-hover) 80%, white), var(--brand) 48%, transparent);
+    mask: linear-gradient(white, white) content-box, linear-gradient(white, white);
+    mask-composite: exclude;
+    opacity: 0;
+    transition: opacity 320ms ease-out;
+  }
+  .sol-mcard[data-marketplace-card]:hover::after {
+    opacity: 1;
+    transition-duration: 220ms;
+  }
+}
+
 .sol-tag{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:var(--radius-xs);background:var(--raised-3);font:var(--weight-medium) var(--text-xs)/1 var(--font-sans);color:var(--ink-2);white-space:nowrap}
 .sol-dotted{text-decoration:underline dotted var(--ink-4);text-underline-offset:3px}
 .sol-side{display:flex;align-items:center;justify-content:center;height:36px;border:1px solid var(--line-2);border-radius:var(--radius-sm);background:var(--surface-sunken);color:var(--text-muted);font:var(--weight-semibold) var(--text-base)/1 var(--font-sans);cursor:pointer;transition:var(--transition-control)}

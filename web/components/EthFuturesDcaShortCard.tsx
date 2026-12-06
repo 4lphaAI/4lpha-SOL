@@ -1,4 +1,12 @@
-export function EthFuturesDcaShortCard() {
+import { DcaReturnBars } from "./DcaReturnBars";
+import { cardFacts } from "../lib/backtestCards";
+import { backtestFor, pct, setupQuery, type Setup } from "../lib/backtests";
+
+export function EthFuturesDcaShortCard({ setup }: { setup: Setup }) {
+  const result = backtestFor(setup);
+  if (result?.kind !== "futures-dca") return null;
+  const report = cardFacts(setup), run = result.row;
+  const detail = "/strategies/futures-dca?" + setupQuery(setup);
   return (
     <article className={"sol-mcard"}>
       <div
@@ -64,7 +72,7 @@ export function EthFuturesDcaShortCard() {
                 letterSpacing: "-0.01em",
               }}
             >
-              <span>{"ETH Futures DCA, short"}</span>
+              <span>{run.market + " Futures DCA, " + pct(run.spacing) + " steps"}</span>
             </span>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "5px" }}>
               <span
@@ -124,7 +132,7 @@ export function EthFuturesDcaShortCard() {
               color: "var(--ink-3)",
             }}
           >
-            <span>{"Adds each order"}</span>
+            <span>{report.metric}</span>
           </span>
           <span
             style={{
@@ -133,7 +141,7 @@ export function EthFuturesDcaShortCard() {
               color: "var(--ink-1)",
             }}
           >
-            <span>{"10 USDC"}</span>
+            <span>{report.value}</span>
           </span>
           <span
             style={{
@@ -141,134 +149,10 @@ export function EthFuturesDcaShortCard() {
               color: "var(--ink-2)",
             }}
           >
-            <span>{"Every 6 hours, up to 8 orders"}</span>
+            <span>{pct(run.spacing) + " steps · TP " + pct(run.takeProfit) + " · SL " + pct(run.stopLoss)}</span>
           </span>
         </div>
-        <div style={{ position: "relative", height: "60px" }}>
-          <div
-            style={{
-              position: "absolute",
-              inset: "0px",
-              display: "flex",
-              gap: "4px",
-            }}
-          >
-            <div style={{ position: "relative", flex: "1 1 0%" }}>
-              <div
-                style={{
-                  position: "absolute",
-                  left: "1px",
-                  right: "1px",
-                  bottom: "0px",
-                  borderRadius: "2px",
-                  background: "oklch(0.7 0.1 305 / 0.45)",
-                  height: "14px",
-                }}
-              />
-            </div>
-            <div style={{ position: "relative", flex: "1 1 0%" }}>
-              <div
-                style={{
-                  position: "absolute",
-                  left: "1px",
-                  right: "1px",
-                  bottom: "0px",
-                  borderRadius: "2px",
-                  background: "oklch(0.7 0.1 305 / 0.45)",
-                  height: "21px",
-                }}
-              />
-            </div>
-            <div style={{ position: "relative", flex: "1 1 0%" }}>
-              <div
-                style={{
-                  position: "absolute",
-                  left: "1px",
-                  right: "1px",
-                  bottom: "0px",
-                  borderRadius: "2px",
-                  background: "oklch(0.7 0.1 305 / 0.45)",
-                  height: "27px",
-                }}
-              />
-            </div>
-            <div style={{ position: "relative", flex: "1 1 0%" }}>
-              <div
-                style={{
-                  position: "absolute",
-                  left: "1px",
-                  right: "1px",
-                  bottom: "0px",
-                  borderRadius: "2px",
-                  background: "oklch(0.7 0.1 305 / 0.45)",
-                  height: "33px",
-                }}
-              />
-            </div>
-            <div style={{ position: "relative", flex: "1 1 0%" }}>
-              <div
-                style={{
-                  position: "absolute",
-                  left: "1px",
-                  right: "1px",
-                  bottom: "0px",
-                  borderRadius: "2px",
-                  background: "oklch(0.7 0.1 305 / 0.45)",
-                  height: "39px",
-                }}
-              />
-            </div>
-            <div style={{ position: "relative", flex: "1 1 0%" }}>
-              <div
-                style={{
-                  position: "absolute",
-                  left: "1px",
-                  right: "1px",
-                  bottom: "0px",
-                  borderRadius: "2px",
-                  background: "oklch(0.7 0.1 305 / 0.45)",
-                  height: "46px",
-                }}
-              />
-            </div>
-            <div style={{ position: "relative", flex: "1 1 0%" }}>
-              <div
-                style={{
-                  position: "absolute",
-                  left: "1px",
-                  right: "1px",
-                  bottom: "0px",
-                  borderRadius: "2px",
-                  background: "oklch(0.7 0.1 305 / 0.45)",
-                  height: "52px",
-                }}
-              />
-            </div>
-            <div style={{ position: "relative", flex: "1 1 0%" }}>
-              <div
-                style={{
-                  position: "absolute",
-                  left: "1px",
-                  right: "1px",
-                  bottom: "0px",
-                  borderRadius: "2px",
-                  background: "var(--cat-yield)",
-                  height: "58px",
-                }}
-              />
-            </div>
-          </div>
-          <div
-            style={{
-              position: "absolute",
-              left: "0px",
-              right: "0px",
-              bottom: "0px",
-              height: "1px",
-              background: "var(--line-2)",
-            }}
-          />
-        </div>
+        <DcaReturnBars returns={run.returns} bins={8} />
       </div>
       <div
         style={{
@@ -294,7 +178,7 @@ export function EthFuturesDcaShortCard() {
               whiteSpace: "nowrap",
             }}
           >
-            <span>{"Take profit"}</span>
+            <span>{"Worst 10%"}</span>
           </span>
           <span
             style={{
@@ -303,7 +187,7 @@ export function EthFuturesDcaShortCard() {
               whiteSpace: "nowrap",
             }}
           >
-            <span>{"-3%"}</span>
+            <span>{pct(run.p10,true)}</span>
           </span>
         </div>
         <div
@@ -323,7 +207,7 @@ export function EthFuturesDcaShortCard() {
               whiteSpace: "nowrap",
             }}
           >
-            <span>{"Stop loss"}</span>
+            <span>{"Worst"}</span>
           </span>
           <span
             style={{
@@ -332,7 +216,7 @@ export function EthFuturesDcaShortCard() {
               whiteSpace: "nowrap",
             }}
           >
-            <span>{"+12%"}</span>
+            <span>{pct(run.worst,true)}</span>
           </span>
         </div>
         <div
@@ -352,7 +236,7 @@ export function EthFuturesDcaShortCard() {
               whiteSpace: "nowrap",
             }}
           >
-            <span>{"Backtest"}</span>
+            <span>{"Mean 30-day PnL"}</span>
           </span>
           <span
             style={{
@@ -361,7 +245,7 @@ export function EthFuturesDcaShortCard() {
               whiteSpace: "nowrap",
             }}
           >
-            <span>{"Not run yet"}</span>
+            <span title={report.note}>{pct(run.meanReturn,true)}</span>
           </span>
         </div>
       </div>
@@ -386,21 +270,21 @@ export function EthFuturesDcaShortCard() {
               background: "var(--live)",
             }}
           />
-          {"Phoenix · owner is your wallet"}
+          {run.windows + " test windows in 2026 · Binance / Hyperliquid"}
         </span>
         <span className={"fl-num"}>{"Min 50 USDC"}</span>
       </div>
       <div style={{ display: "flex", gap: "8px" }}>
         <a
           className={"fl-btn fl-btn--secondary fl-btn--lg"}
-          href={"/trade/sol"}
+          href={detail}
           style={{ textDecoration: "none" }}
         >
           {"Details"}
         </a>
         <a
           className={"fl-btn fl-btn--primary fl-btn--lg"}
-          href={"/hire/fund"}
+          href={detail}
           style={{ flex: "1 1 0%", textDecoration: "none" }}
         >
           {"Hire Now"}

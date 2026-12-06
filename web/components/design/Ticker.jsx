@@ -57,7 +57,11 @@ export default class TickerScreen extends React.Component {
           const up = t.change24hPct >= 0;
           const src = logo(t.symbol);
           return (
-            <a key={t.symbol} href={"/trade/" + t.symbol.toLowerCase()} style={{ display: "inline-flex", alignItems: "center", gap: "7px", fontSize: "12px", color: "var(--ink-1)", textDecoration: "none" }}>
+            <a key={t.symbol} href={"/trade/" + t.symbol.toLowerCase()} onClick={(event) => {
+              if (!this.props.onPickMarket || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              this.props.onPickMarket(t.symbol);
+            }} style={{ display: "inline-flex", alignItems: "center", gap: "7px", fontSize: "12px", color: "var(--ink-1)", textDecoration: "none" }}>
               {src ? <img src={src} alt="" width={14} height={14} style={{ width: "14px", height: "14px", borderRadius: "999px", display: "block" }} /> : null}
               <span style={{ fontWeight: 600 }}>{t.symbol}</span>
               <span>{fmtPrice(t.markPrice)}</span>

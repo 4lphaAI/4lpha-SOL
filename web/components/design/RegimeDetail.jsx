@@ -1,34 +1,71 @@
 "use client";
 // Generated from the Claude Design export "RegimeDetail.dc.html" (2026-12-05) by dc2jsx.
 // Hand-edited after generation: the chart and the header stats read live Phoenix data through
-// /api/market. Backtest figures, presets and agent rows are still placeholders.
+// /api/market. Backtest figures match the market and buffer of the selected replay.
 /* eslint-disable */
+import { TokenMark } from "../market/MarketPicker";
 import React from "react";
+import { UsdcAllocation } from "../UsdcAllocation";
+import { RelatedStrategyCards } from "../RelatedStrategyCards";
 import { DCLogic, css } from "./runtime";
+import { backtestFor, pct as reportPct, readSetup, researchPreset } from "../../lib/backtests";
+import { replayFor, replayPeriod } from "../../lib/marketplaceReplay";
 import WalletButton from "../wallet/WalletButton";
+import { availableUsdcLabel } from "../../lib/wallet/useAvailableUsdc";
+import { freshTicker, currentFunding } from "../../lib/market/live";
+import AgentModeTabs, { linkedMarket } from "../market/AgentModeTabs";
 import AgentMarketMenu from "../market/AgentMarketMenu";
-import { subscribeTickers, subscribeCandles, subscribeFunding, designTf, designBars, adx, fmtPrice, fmtUsdCompact, fmtPct, untilNextHour } from "../../lib/market/live";
+import { subscribeTickers, subscribeCandles, subscribeFunding, adx, fmtUsdCompact, fmtPct } from "../../lib/market/live";
+import PerpChart from "../market/PerpChart";
+import { historicalMode, switchColors } from "../market/switchBands";
 import TickerScreen from "./Ticker";
+
+function switchReport(market, level, archive) {
+  if (archive) {
+    const report = backtestFor({strategy:'regime',market,preset:researchPreset,leverage:1});
+    if (!report) return null;
+    const r = report.row;
+    return { period:r.period.from+' to '+r.period.to, apr:r.apr, netReturn:r.totalReturn,
+      maxDrawdown:r.maxDrawdown,switches:r.switches,timeInMode:r.timeInMode,annualHistory:r.returnByYear,
+      label:'Archived APR · 10% Carry buffer',note:'Archived 3 Dec 2026 run · Binance USDT-M 1h prices and Hyperliquid funding.' };
+  }
+  const preset = 'adx-4h-'+level+(market==='HYPE'?'-hype':'');
+  const r = replayFor({strategy:'regime',market,preset,leverage:1});
+  if (!r) return null;
+  return { ...r, period:replayPeriod.from+' to '+replayPeriod.until+' (end exclusive)', label:'2026 replay APR · '+reportPct(r.params.bufferBps/10000)+' Carry buffer',
+    note:r.source+' · '+replayPeriod.days+' days · 1x Grid · '+reportPct(r.params.bufferBps/10000)+' Carry buffer.' };
+}
 
 export default class RegimeDetailScreen extends DCLogic {
   constructor(props) {
     super(props);
-    this.state = { market: 'SOL', level: 'standard', amount: '100', chart: 'chart', kind: 'regime', pos: 'running', guide: false, rules: false, rightW: 400, topH: 540, drag: null, agents: [], now: Date.now(), toast: '' };
+    this.state = { market: 'SOL', level: 'standard', amount: '100', chart: 'chart', kind: 'regime', pos: 'running', guide: false, modesOpen: false, rules: false, rightW: 400, topH: 540, drag: null, agents: [], now: Date.now(), toast: '' };
     this.TOTAL = 880;
   }
   syncCandles() {
-    (this.unC || []).forEach((u) => u());
-    const k = this.state.market, tf = '4h';
-    const put = (key) => (bars) => this.setState((p) => ({ bars: Object.assign({}, p.bars, { [key]: bars }) }));
-    this.unC = [subscribeCandles(k, tf, put(k + ':' + tf)), subscribeCandles(k, '1h', put(k + ':1h'))];
-    this.candleKey = k + ':' + tf;
+    this.unC?.();
+    const market = this.state.market;
+    const key = market + ':4h';
+    this.unC = subscribeCandles(market, '4h', bars =>
+      this.setState(prev => ({ bars: { ...prev.bars, [key]: bars } })));
   }
-  componentDidUpdate() {
-    const k = this.state.market + ':' + ('4h');
-    if (k !== this.candleKey) this.syncCandles();
-    if (this.syncFunding && this.state.market !== this.fundKey) this.syncFunding();
+  componentDidUpdate(prevProps, prevState) {
+    if (prevState.market !== this.state.market) {
+      this.syncCandles();
+      this.syncFunding();
+    }
+  }
+  openSetup(setup) {
+    if (setup?.strategy === 'regime' && setup.leverage === 1) {
+      if (setup.preset === researchPreset) this.setState({market:setup.market,archive:true,chart:'chart'});
+      else if (replayFor(setup)) this.setState({market:setup.market,level:setup.preset.replace(/^adx-4h-/,'').replace(/-hype$/,''),archive:false,chart:'chart'});
+    }
   }
   componentDidMount() {
+    const market = linkedMarket();
+    if (market && market !== this.state.market) this.renderVals().setMarket({ target: { value: market } });
+    const setup = readSetup(new URLSearchParams(window.location.search));
+    if (setup) this.openSetup(setup);
     this.unTk = subscribeTickers((tickers) => this.setState({ tickers }));
     this.syncCandles();
     this.unF = null;
@@ -47,7 +84,7 @@ export default class RegimeDetailScreen extends DCLogic {
     this.tick = setInterval(() => { if (this.state.agents.some((a) => !a.stopped)) this.setState({ now: Date.now() }); }, 1000);
   }
   componentWillUnmount() {
-    (this.unC || []).forEach((u) => u());
+    this.unC?.();
     if (this.unTk) this.unTk();
     if (this.unF) this.unF();
     clearInterval(this.clock);
@@ -56,106 +93,86 @@ export default class RegimeDetailScreen extends DCLogic {
     window.removeEventListener('pointermove', this.onMove);
     window.removeEventListener('pointerup', this.onUp);
   }
-  series(key, seed, price) {
-    this._c = this._c || {};
-    if (this._c[key]) return this._c[key];
-    let s = seed;
-    const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-    const raw = []; let p = 100;
-    for (let i = 0; i < 90; i++) {
-      const drift = i > 52 && i < 72 ? -0.006 : (i > 80 ? 0.002 : -0.0003);
-      const o = p, c = o * (1 + drift + (rnd() - 0.5) * 0.018);
-      raw.push({ o, c, h: Math.max(o, c) * (1 + rnd() * 0.007), l: Math.min(o, c) * (1 - rnd() * 0.007) });
-      p = c;
-    }
-    const k = price / raw[raw.length - 1].c;
-    this._c[key] = raw.map((r) => ({ o: r.o * k, h: r.h * k, l: r.l * k, c: r.c * k }));
-    return this._c[key];
-  }
-  // PLACEHOLDER ADX path. The classifier below mirrors src/strategies/regime/classifier.ts (ADX < 20 range,
-  // > 25 trend, otherwise keep, 3 confirming 4h candles). In the app the series comes from the plane.
-  regimePath(seed, bars) {
-    let s = seed;
-    const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-    let v = 22; let adxS = [];
-    for (let i = 0; i < 90; i++) { v += (r() - 0.5) * 6 + (22 - v) * 0.05; v = Math.max(8, Math.min(45, v)); adxS.push(v); }
-    // Real ADX(14) on Phoenix 4h mark candles, when enough bars are loaded.
-    if (bars && bars.length >= 120) { const a = adx(bars).slice(-90); if (a.every((x) => Number.isFinite(x))) adxS = a; }
-    const adx_ = adxS;
+  regimePath(bars, funding = [], carryThreshold = 5) {
     let regime = 'unknown', pending = null, count = 0;
-    const regs = adx_.map((a) => {
-      const raw = a < 20 ? 'range' : (a > 25 ? 'trend' : regime);
+    const points = [];
+    const values = adx(bars);
+    for (let i = 0; i < bars.length; i++) {
+      const value = values[i];
+      if (!Number.isFinite(value)) continue;
+      const raw = value < 20 ? 'range' : value > 25 ? 'trend' : regime;
       if (raw === regime) { pending = null; count = 0; }
-      else { count = raw === pending ? count + 1 : 1; pending = raw; if (count === 3) { regime = raw; pending = null; count = 0; } }
-      return regime;
-    });
-    return { adx: adx_, regs, pending, count };
+      else {
+        count = raw === pending ? count + 1 : 1;
+        pending = raw;
+        if (count === 3) { regime = raw; pending = null; count = 0; }
+      }
+      const time = bars[i].time;
+      const mode = historicalMode(regime, time + 14400, funding, carryThreshold);
+      points.push({ time, value, mode, color: regime === 'range' ? switchColors.grid : regime === 'trend' ? switchColors.carry : switchColors.flat });
+    }
+    return { points, regime, pending, count };
   }
   renderVals() {
     const st = this.state;
-    // PLACEHOLDER market data. Backtest rows are the research run (docs/internal/research/backtest/results/GRID-REGIME-SUMMARY.md);
-    // swap for GET /v1/strategies/regime/backtest when the plane publishes its own figures.
-    const MK = {
-      SOL: { coll: 'SOL', price: 71.06, f7: 10.9, atrPct: 0.78, seed: 29, vol: '48.2M' },
-      BTC: { coll: 'cbBTC', price: 51935, f7: 9.6, atrPct: 0.45, seed: 38, vol: '112.6M' },
-      ETH: { coll: 'wETH', price: 1529, f7: 8.8, atrPct: 0.62, seed: 19, vol: '36.9M' },
-      HYPE: { coll: 'wHYPE', price: 59.44, f7: 5.9, atrPct: 1.1, seed: 15, vol: '21.4M' }
-    };
-    const BT = {
-      SOL: { period: '2023-05 to 2026-12', apr: 7.4, dd: 6.9, sharpe: 1.53, sw: 172, years: [['2023', 9.3], ['2024', 17.4], ['2025', -2.6], ['2026', 3.2]], t: [30.6, 47.4, 22.0] },
-      BTC: { period: '2023-05 to 2026-12', apr: 2.8, dd: 8.7, sharpe: 1.16, sw: 158, years: [['2023', 5.6], ['2024', 11.1], ['2025', -4.6], ['2026', -1.6]], t: [30.2, 61.7, 8.1] },
-      ETH: { period: '2023-05 to 2026-12', apr: 2.0, dd: 11.5, sharpe: 0.39, sw: 169, years: [['2023', 5.0], ['2024', 7.1], ['2025', -5.3], ['2026', 0.8]], t: [33.9, 58.7, 7.5] },
-      HYPE: { period: '2025-05 to 2026-12', apr: 2.5, dd: 7.8, sharpe: 0.39, sw: 73, years: [['2025', -2.8], ['2026', 6.7]], t: [35.2, 60.4, 4.4] }
-    };
+    const AVAIL = this.props.availableUsdc ?? null;
+    const availableText = availableUsdcLabel(AVAIL);
     const COIN = { BTC: '/assets/design/coin-btc.svg', ETH: '/assets/design/coin-eth.svg', SOL: '/assets/design/coin-sol.svg', HYPE: '/assets/design/coin-hype.svg' };
     const RULES = { rangeBelow: 20, trendAbove: 25, confirm: 3, gridLevels: 20, halfWidthAtr: 12, minHalf: 3, maxHalf: 25, stopSteps: 2, carryEnter7d: 5, carryExit7d: 0, minHoldDays: 7, panic24h: -30 };
-    const id = st.market, bt = BT[id];
-    let d = MK[id];
-    const CHART_TF = '4h';
+    const id = st.market;
+    const lvDefs = id === 'HYPE' ? [['conservative', 'Conservative', 0.35], ['standard', 'Standard', 0.25]] : [['conservative', 'Conservative', 0.30], ['standard', 'Standard', 0.20], ['efficient', 'Efficient', 0.12]];
+    const lv = lvDefs.find((x) => x[0] === st.level) || lvDefs[1];
+    const bt = switchReport(id,lv[0],st.archive);
+    const btYears = Object.entries(bt?.annualHistory ?? {}).map(([y,v])=>[y,v*100]);
+    const show = (value,signed=false) => Number.isFinite(value) ? reportPct(value,signed) : '--';
+    const d = { coll: { SOL: 'SOL', BTC: 'cbBTC', ETH: 'wETH', HYPE: 'wHYPE' }[id], price: NaN, f7: NaN, atrPct: NaN, vol: '--' };
+
     const bars4h = (st.bars || {})[id + ':4h'];
-    const tk = (st.tickers || []).find((t) => t.symbol === id);
-    const fu = (st.fund || {})[id];
-    if (tk) d = Object.assign({}, d, { price: tk.markPrice, vol: fmtUsdCompact(tk.volume24hUsd) });
-    if (fu && fu.apr7d !== null) d = Object.assign({}, d, { f7: fu.apr7d });
-    if (bars4h && bars4h.length > 15) {
+    const tk = freshTicker(st.tickers, id);
+    const fu = currentFunding(st.fund?.[id]);
+    if (tk) Object.assign(d, { price: tk.markPrice, vol: fmtUsdCompact(tk.volume24hUsd) });
+    if (fu && fu.apr7d !== null) Object.assign(d, { f7: fu.apr7d });
+    if (bars4h && bars4h.length > 15 && tk) {
       const b = bars4h.slice(-15);
       let trs = 0; for (let i = 1; i < b.length; i++) trs += Math.max(b[i].high - b[i].low, Math.abs(b[i].high - b[i - 1].close), Math.abs(b[i].low - b[i - 1].close));
-      d = Object.assign({}, d, { atrPct: trs / 14 / b[b.length - 1].close * 100 });
+      Object.assign(d, { atrPct: trs / 14 / b[b.length - 1].close * 100 });
     }
-    const fmtP = (v) => v >= 1000 ? Math.round(v).toLocaleString('en-US') : v.toFixed(2);
-    const pctS = (v) => (v > 0 ? '+' : '') + v.toFixed(1) + '%';
+    const fmtP = (v) => !Number.isFinite(v) ? '--' : v >= 1000 ? Math.round(v).toLocaleString('en-US') : v.toFixed(2);
+    const pctS = (v) => !Number.isFinite(v) ? '--' : (v > 0 ? '+' : '') + v.toFixed(1) + '%';
     const GRIDC = '#86dc57', CARRYC = '#6EA0FF';
     const modeOf = (reg, fundOk) => reg === 'range' ? 'grid' : (reg === 'trend' ? (fundOk ? 'carry' : 'flat') : 'flat');
     const MODE_NAME = { grid: 'Grid', carry: 'Neutral Carry', flat: 'USDC (waiting)' };
     const modeTag = (mo) => 'height: 20px; padding: 0 8px; font-size: 11px; font-weight: 600; ' + (mo === 'grid' ? 'background: rgb(134 220 87 / 0.16); color: ' + GRIDC : (mo === 'carry' ? 'background: rgb(110 160 255 / 0.18); color: ' + CARRYC : 'background: var(--raised-3); color: var(--ink-2)'));
 
-    const path = this.regimePath(d.seed, bars4h);
-    const nAdx = path.adx[89], nReg = path.regs[89];
+    const nowMs = st.clock ?? st.now;
+    const closed = (bars4h || []).filter((bar) => (bar.time + 14400) * 1000 <= nowMs);
+    const path = this.regimePath(closed, fu?.points, RULES.carryEnter7d);
+    const nAdx = path.points.at(-1)?.value, nReg = path.regime;
     const fundOkNow = d.f7 > RULES.carryEnter7d;
-    const nMode = modeOf(nReg, fundOkNow);
+    const nMode = tk && closed.at(-1)?.time >= nowMs / 1000 - 28800 && nReg !== 'unknown' && (nReg === 'range' || Number.isFinite(d.f7)) ? modeOf(nReg, fundOkNow) : null;
     const halfPct = Math.max(RULES.minHalf, Math.min(RULES.maxHalf, RULES.halfWidthAtr * d.atrPct));
     const gLo = d.price * (1 - halfPct / 100), gHi = d.price * (1 + halfPct / 100);
-    const regName = nReg === 'range' ? 'Range' : (nReg === 'trend' ? 'Trend' : 'Undecided');
-    const confirmTxt = path.pending ? path.count + ' / 3 toward ' + (path.pending === 'range' ? 'Range' : 'Trend') : '3 / 3, confirmed';
+    const regName = !Number.isFinite(nAdx) ? '--' : nReg === 'range' ? 'Range' : (nReg === 'trend' ? 'Trend' : 'Undecided');
+    const confirmTxt = !path.pending && nReg === 'unknown' ? 'Waiting for confirmation' : path.pending ? path.count + ' / 3 toward ' + (path.pending === 'range' ? 'Range' : 'Trend') : '3 / 3, confirmed';
     const now = {
-      adx: nAdx.toFixed(1), regime: regName,
+      adx: (nAdx?.toFixed(1) ?? '--'), regime: regName,
       regColor: nReg === 'range' ? GRIDC : (nReg === 'trend' ? CARRYC : 'var(--ink-1)'),
-      mode: MODE_NAME[nMode], modeStyle: modeTag(nMode),
-      marker: 'position: absolute; top: 0; width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 8px solid var(--ink-1); margin-left: -6px; left: ' + Math.min(100, nAdx / 50 * 100).toFixed(1) + '%',
+      mode: MODE_NAME[nMode] ?? '--', modeStyle: modeTag(nMode),
+      marker: 'position: absolute; top: 0; width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 8px solid var(--ink-1); margin-left: -6px; left: ' + Math.min(100, (nAdx ?? 0) / 50 * 100).toFixed(1) + '%',
       rows: [
-        { label: 'ADX(14, 4h)', value: nAdx.toFixed(1), color: 'var(--ink-1)' },
+        { label: 'ADX(14, 4h)', value: (nAdx?.toFixed(1) ?? '--'), color: 'var(--ink-1)' },
         { label: 'Confirmations', value: confirmTxt, color: path.pending ? 'var(--warn, #f5b941)' : 'var(--ink-1)' },
-        { label: '7d funding', value: pctS(d.f7) + (fundOkNow ? '  (above 5%)' : '  (below 5%)'), color: fundOkNow ? 'var(--profit)' : 'var(--loss)' },
-        { label: 'Next check', value: '4h close in 01:42:10', color: 'var(--ink-1)' }
+        { label: '7d funding', value: !Number.isFinite(d.f7) ? '--' : pctS(d.f7) + (fundOkNow ? '  (above 5%)' : '  (below 5%)'), color: fundOkNow ? 'var(--profit)' : 'var(--loss)' },
+        { label: 'Next check', value: '4h close in ' + new Date(14400000 - nowMs % 14400000).toISOString().slice(11, 19), color: 'var(--ink-1)' }
       ]
     };
-    const m = { id, coin: COIN[id], price: fmtP(d.price), change: tk ? fmtPct(tk.change24hPct) : '-10.42%' };
+    const m = { id, coin: COIN[id], price: fmtP(d.price), change: tk ? fmtPct(tk.change24hPct) : '--' };
     const stats = [
       { label: 'Mark', value: fmtP(d.price), color: 'var(--ink-1)' },
-      { label: 'ADX(14, 4h)', value: nAdx.toFixed(1), color: 'var(--ink-1)' },
+      { label: 'ADX(14, 4h)', value: (nAdx?.toFixed(1) ?? '--'), color: 'var(--ink-1)' },
       { label: 'Regime', value: regName, color: now.regColor },
       { label: '7d funding APR', value: pctS(d.f7), color: d.f7 >= 0 ? 'var(--profit)' : 'var(--loss)' },
-      { label: 'ATR(14, 4h)', value: d.atrPct.toFixed(2) + '%', color: 'var(--ink-1)' },
+      { label: 'ATR(14, 4h)', value: Number.isFinite(d.atrPct) ? d.atrPct.toFixed(2) + '%' : '--', color: 'var(--ink-1)' },
       { label: '24h volume (USDC)', value: d.vol, color: 'var(--ink-1)' }
     ];
 
@@ -167,56 +184,23 @@ export default class RegimeDetailScreen extends DCLogic {
     const termStyle = 'display: grid; grid-template-columns: minmax(0, 1fr) 6px ' + st.rightW + 'px; min-width: 0; border-bottom: 1px solid var(--line-1)';
     const chartStyle = 'display: flex; flex-direction: column; height: ' + topH + 'px; min-height: 0';
     const posStyle = 'display: flex; flex-direction: column; height: ' + (totalH - 6 - topH) + 'px; min-height: 0';
-    const sideStyle = 'height: ' + totalH + 'px; overflow-y: auto; border-left: 1px solid var(--line-1); min-width: 0';
+    const sideStyle = 'border-left: 1px solid var(--line-1); min-width: 0';
     const tab = (on) => 'sol-tab' + (on ? ' sol-tab--on' : '');
     const chartTabs = [['chart', 'Chart and regime'], ['backtest', 'Backtest']].map(([k, label]) => ({ label, cls: tab(st.chart === k), pick: () => this.setState({ chart: k }) }));
 
-    // Chart: candles with the mode the agent would have run behind them, ADX panel below
-    const cs = designBars(bars4h, 90) || this.series('reg' + id, d.seed, d.price);
-    let top = -Infinity, bot = Infinity;
-    cs.forEach((c) => { top = Math.max(top, c.h); bot = Math.min(bot, c.l); });
-    const padR = (top - bot) * 0.06; top += padR; bot -= padR;
-    const R = top - bot;
-    const at = (v) => ((top - v) / R * 100).toFixed(2) + '%';
-    const frac = ((top - cs[89].c) / R).toFixed(4);
-    const fundOkAt = (i) => !(i >= 34 && i <= 44);
-    const modes = path.regs.map((rg, i) => modeOf(rg, i === 89 ? fundOkNow : fundOkAt(i)));
-    const bands = [];
-    modes.forEach((mo, i) => { if (bands.length && bands[bands.length - 1].mo === mo) bands[bands.length - 1].n += 1; else bands.push({ mo, n: 1 }); });
-    const ch = {
-      y: [0, 1, 2, 3].map((i) => { const fr = i / 3; return { line: 'position: absolute; left: 10px; right: 66px; height: 1px; background: rgb(255 255 255 / 0.05); top: calc(8px + (100% - 16px) * ' + fr + ')', label: 'position: absolute; right: 8px; font-size: 10px; color: var(--ink-3); top: calc(2px + (100% - 16px) * ' + fr + ')', text: fmtP(top - R * fr) }; }),
-      bands: bands.map((b) => ({ tip: MODE_NAME[b.mo] + ', ' + b.n + ' candles', style: 'flex: ' + b.n + ' 1 0; min-width: 0; ' + (b.mo === 'grid' ? 'background: rgb(134 220 87 / 0.10); border-top: 2px solid rgb(134 220 87 / 0.6)' : (b.mo === 'carry' ? 'background: rgb(110 160 255 / 0.10); border-top: 2px solid rgb(110 160 255 / 0.6)' : 'border-top: 2px solid var(--line-2)')) })),
-      candles: cs.map((c) => {
-        const col = c.c >= c.o ? 'var(--profit)' : 'var(--loss)';
-        return {
-          wick: 'position: absolute; left: 50%; width: 1px; margin-left: -0.5px; background: ' + col + '; top: ' + at(c.h) + '; height: ' + ((c.h - c.l) / R * 100).toFixed(2) + '%',
-          body: 'position: absolute; left: 10%; right: 10%; border-radius: 1px; background: ' + col + '; top: ' + at(Math.max(c.o, c.c)) + '; height: max(1px, ' + (Math.abs(c.o - c.c) / R * 100).toFixed(2) + '%)'
-        };
-      }),
-      lastLine: 'position: absolute; left: 10px; right: 66px; height: 0; border-top: 1px dashed var(--ink-2); top: calc(8px + (100% - 16px) * ' + frac + ')',
-      lastTag: 'position: absolute; right: 4px; padding: 3px 5px; border-radius: 3px; font: 600 10px/1 var(--font-sans); color: var(--ink-inverse); background: var(--ink-1); top: calc(1px + (100% - 16px) * ' + frac + ')'
-    };
-    const aTop = 50, aY = (v) => ((aTop - v) / aTop * 100);
-    ch.adxPts = path.adx.map((v, i) => (i * 900 / 89).toFixed(1) + ',' + aY(v).toFixed(1)).join(' ');
-    ch.line20 = 'position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed rgb(134 220 87 / 0.7); top: ' + aY(20) + '%';
-    ch.line25 = 'position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed rgb(110 160 255 / 0.8); top: ' + aY(25) + '%';
-    ch.band20 = 'position: absolute; left: 0; right: 0; background: rgb(255 255 255 / 0.03); top: ' + aY(25) + '%; height: ' + (aY(20) - aY(25)) + '%';
-    ch.tag25 = 'position: absolute; right: 4px; font-size: 10px; color: ' + CARRYC + '; top: calc(22px + (100% - 44px) * ' + (aY(25) / 100) + ' - 12px)';
-    ch.tag20 = 'position: absolute; right: 4px; font-size: 10px; color: ' + GRIDC + '; top: calc(22px + (100% - 44px) * ' + (aY(20) / 100) + ' + 1px)';
-
     // Backtest tab (research run, labelled as history)
-    const yMax = Math.max.apply(null, bt.years.map((y) => Math.abs(y[1]))) || 1;
+    const yMax = Math.max(1,...btYears.map((y) => Math.abs(y[1])));
     const btv = {
-      period: id + '-PERP · ' + bt.period + ' · ADX(14, 4h) 20 / 25 · 3-candle confirmation',
+      period: id + '-PERP · ' + (bt?.period ?? 'Backtest unavailable') + ' · ADX(14, 4h) 20 / 25 · 3-candle confirmation',source:bt?.note,
       stats: [
-        { label: 'APR', value: pctS(bt.apr), color: bt.apr >= 0 ? 'var(--profit)' : 'var(--loss)' },
-        { label: 'Max drawdown', value: bt.dd.toFixed(1) + '%', color: 'var(--ink-1)' },
-        { label: 'Sharpe', value: bt.sharpe.toFixed(2), color: 'var(--ink-1)' },
-        { label: 'Switches', value: String(bt.sw), color: 'var(--ink-1)' }
+        { label: 'APR', value: show(bt?.apr,true), color: bt?.apr < 0 ? 'var(--loss)' : 'var(--profit)' },
+        { label: 'Max drawdown', value: show(bt?.maxDrawdown), color: 'var(--ink-1)' },
+        { label: 'Net PnL', value: show(bt?.netReturn,true), color: 'var(--ink-1)' },
+        { label: 'Switches', value: bt?.switches ?? '--', color: 'var(--ink-1)' }
       ],
-      wGrid: 'width: ' + bt.t[0] + '%; background: ' + GRIDC, wCarry: 'width: ' + bt.t[1] + '%; background: ' + CARRYC,
-      tGrid: bt.t[0].toFixed(1) + '%', tCarry: bt.t[1].toFixed(1) + '%', tFlat: bt.t[2].toFixed(1) + '%',
-      years: bt.years.map(([year, v]) => {
+      wGrid: 'width: ' + (bt?.timeInMode?.grid ?? 0)*100 + '%; background: ' + GRIDC, wCarry: 'width: ' + (bt?.timeInMode?.carry ?? 0)*100 + '%; background: ' + CARRYC,
+      tGrid: show(bt?.timeInMode?.grid), tCarry: show(bt?.timeInMode?.carry), tFlat: show(bt?.timeInMode?.flat),
+      years: btYears.map(([year, v]) => {
         const h = Math.abs(v) / yMax * (v >= 0 ? 62 : 30);
         return {
           year, value: pctS(v),
@@ -227,17 +211,15 @@ export default class RegimeDetailScreen extends DCLogic {
     };
 
     // Settings
-    const lvDefs = id === 'HYPE' ? [['conservative', 'Conservative', 0.35], ['standard', 'Standard', 0.25]] : [['conservative', 'Conservative', 0.30], ['standard', 'Standard', 0.20], ['efficient', 'Efficient', 0.12]];
-    const lv = lvDefs.find((x) => x[0] === st.level) || lvDefs[1];
     const levels = lvDefs.map(([k, label, x]) => {
       const on = k === lv[0];
-      return { label, pct: Math.round(x * 100) + '%', on: on ? 'true' : 'false', pick: () => this.setState({ level: k }),
+      return { label, pct: Math.round(x * 100) + '%', on: on ? 'true' : 'false', pick: () => this.setState({ level: k, archive:false }),
         style: 'display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 4px; border-radius: 8px; cursor: pointer; font: 600 12px/1 var(--font-sans); border: 1px solid ' + (on ? 'var(--ink-1)' : 'var(--line-2)') + '; background: ' + (on ? 'var(--ink-1)' : 'transparent') + '; color: ' + (on ? 'var(--ink-inverse)' : 'var(--ink-2)') };
     });
     const covers = '+' + Math.round(lv[2] / (1 - lv[2]) * 100) + '%';
     const modesInfo = [
       { name: 'Grid', when: 'ADX below 20', dot: 'flex: 0 0 auto; width: 8px; height: 8px; margin-top: 4px; border-radius: 2px; background: ' + GRIDC,
-        what: RULES.gridLevels + ' grids, ' + fmtP(gLo) + ' to ' + fmtP(gHi) + ' (±' + halfPct.toFixed(1) + '%, 12 x ATR). Stop ' + RULES.stopSteps + ' steps outside. 1x.' },
+        what: !Number.isFinite(gLo) ? 'Waiting for current price and ATR.' : RULES.gridLevels + ' grids, ' + fmtP(gLo) + ' to ' + fmtP(gHi) + ' (±' + halfPct.toFixed(1) + '%, 12 x ATR). Stop ' + RULES.stopSteps + ' steps outside. 1x.' },
       { name: 'Neutral Carry', when: 'ADX above 25', dot: 'flex: 0 0 auto; width: 8px; height: 8px; margin-top: 4px; border-radius: 2px; background: ' + CARRYC,
         what: 'Holds ' + d.coll + ' and shorts the same size. Enters only when 7d funding is above 5%. Stays at least 7 days.' },
       { name: 'USDC (waiting)', when: 'trend, no funding', dot: 'flex: 0 0 auto; width: 8px; height: 8px; margin-top: 4px; border-radius: 2px; border: 1px solid var(--ink-3)',
@@ -251,20 +233,17 @@ export default class RegimeDetailScreen extends DCLogic {
       'Leaves Neutral Carry at once if 24h funding falls below -30% a year.'
     ].map((text, i) => ({ n: (i + 1) + '.', text }));
     const hist = {
-      label: 'Backtest APR, ' + bt.years[0][0] + ' to 2026', apr: pctS(bt.apr),
-      years: bt.years.map(([y, v]) => ({ text: y + ' ' + pctS(v), style: 'height: 20px; padding: 0 7px; font-size: 11px; background: ' + (v >= 0 ? 'rgb(47 212 140 / 0.12)' : 'rgb(229 72 77 / 0.14)') + '; color: ' + (v >= 0 ? 'var(--profit)' : 'var(--loss)') }))
+      label: bt?.label ?? 'Backtest unavailable', apr: show(bt?.apr,true), color:bt?.apr < 0 ? 'var(--loss)' : 'var(--profit)',
+      years: btYears.map(([y, v]) => ({ text: y + ' ' + pctS(v), style: 'height: 20px; padding: 0 7px; font-size: 11px; background: ' + (v >= 0 ? 'rgb(47 212 140 / 0.12)' : 'rgb(229 72 77 / 0.14)') + '; color: ' + (v >= 0 ? 'var(--profit)' : 'var(--loss)') }))
     };
 
     const amt = parseFloat(st.amount);
-    const ok = isFinite(amt) && amt >= 50 && amt <= 250;
+    const ok = isFinite(amt) && amt >= 50 && (AVAIL === null || amt <= AVAIL);
     let amtHint = '';
     if (st.amount !== '' && !isFinite(amt)) amtHint = 'Enter an amount in USDC';
     else if (isFinite(amt) && amt < 50) amtHint = 'Minimum 50 USDC';
-    else if (amt > 250) amtHint = 'Above your available balance';
-    const pct = isFinite(amt) ? Math.max(0, Math.min(100, Math.round(amt / 250 * 100))) : 0;
-    const fillStyle = 'position: absolute; left: 0; top: 10px; height: 2px; border-radius: 2px; background: var(--ink-1); width: ' + pct + '%';
-    const knobStyle = 'position: absolute; top: 4px; width: 14px; height: 14px; margin-left: -7px; border-radius: 3px; transform: rotate(45deg); box-sizing: border-box; border: 2px solid var(--ink-1); background: var(--void); pointer-events: none; left: ' + pct + '%';
-    const stops = [0, 25, 50, 75, 100].map((p) => ({ style: 'position: absolute; top: 7px; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg); box-sizing: border-box; pointer-events: none; left: ' + p + '%; border: 1.5px solid ' + (p <= pct ? 'var(--ink-1)' : 'var(--ink-4)') + '; background: ' + (p <= pct ? 'var(--ink-1)' : 'var(--void)') }));
+    else if (AVAIL !== null && amt > AVAIL) amtHint = 'Above your available balance';
+    const pct = AVAIL > 0 && isFinite(amt) ? Math.max(0, Math.min(100, Math.round(amt / AVAIL * 100))) : 0;
 
     // Simulated agent rows (front-end only). In the app they come from GET /v1/owners/:owner/agents.
     const pad2 = (x) => String(x).padStart(2, '0');
@@ -293,24 +272,18 @@ export default class RegimeDetailScreen extends DCLogic {
         regime: (mo === 'grid' ? 'Range' : (mo === 'carry' ? 'Trend' : 'Trend')) + '\nADX ' + (mo === 'grid' ? '17.4' : '27.9'),
         switches: String(switches), gp: usd(gp), gpColor: col(gp), fd: usd(fd), fdColor: col(fd), tp: usd(gp + fd), tpColor: col(gp + fd),
         duration: dur(end - a.created),
-        status: a.stopped ? 'Stopped' : 'Working', statusColor: a.stopped ? 'var(--ink-3)' : 'var(--profit)', running: !a.stopped,
+        status: a.stopped ? 'Simulation stopped' : 'Simulated', statusColor: a.stopped ? 'var(--ink-3)' : 'var(--profit)', running: !a.stopped,
         stop: () => this.setState({ agents: st.agents.map((x) => (x.uid === a.uid ? Object.assign({}, x, { stopped: Date.now() }) : x)) })
       };
     });
     const hasRunning = runningN > 0;
-    const kinds = [['carry', 'Arbitrage'], ['grid', 'Grid'], ['regime', 'Regime (' + runningN + ')'], ['dca', 'Futures DCA']].map(([k, label]) => ({ label, cls: tab(st.kind === k), pick: () => this.setState({ kind: k }) }));
     const posTabs = [['running', 'Running'], ['history', 'History']].map(([k, label]) => ({ label, cls: 'sol-pill' + (st.pos === k ? ' sol-pill--on' : ''), pick: () => this.setState({ pos: k }) }));
-    const discover = ['SOL', 'BTC', 'ETH', 'HYPE'].filter((k) => k !== id).slice(0, 3).map((k) => {
-      const p = this.regimePath(MK[k].seed);
-      const mo = modeOf(p.regs[89], MK[k].f7 > RULES.carryEnter7d);
-      return { name: k + '-PERP Regime', coin: COIN[k], now: MODE_NAME[mo], apr: pctS(BT[k].apr), dd: BT[k].dd.toFixed(1) + '%', sw: String(BT[k].sw), pick: () => this.setState({ market: k, level: 'standard', amount: '100' }) };
-    });
 
     const create = () => {
-      if (!ok || hasRunning) return;
+      if (!ok || !nMode || hasRunning) return;
       const t = Date.now();
       const agent = { uid: t, market: id, invest: amt, buffer: lv[2], levelName: lv[1] + ' buffer', mode: nMode, created: t, stopped: null };
-      this.setState({ agents: [agent].concat(st.agents), pos: 'running', kind: 'regime', now: t, toast: id + '-PERP Regime Switch is running with ' + amt.toFixed(2) + ' USDC. Starting in ' + MODE_NAME[nMode] + '.' });
+      this.setState({ agents: [agent].concat(st.agents), pos: 'running', kind: 'regime', now: t, toast: id + '-PERP Smart Switch simulation started with ' + amt.toFixed(2) + ' USDC. Starting in ' + MODE_NAME[nMode] + '.' });
       clearTimeout(this.toastT);
       this.toastT = setTimeout(() => this.setState({ toast: '' }), 3500);
     };
@@ -319,19 +292,19 @@ export default class RegimeDetailScreen extends DCLogic {
     const clampH = (h) => Math.max(320, Math.min(totalH - 220, h));
     return {
       m, stats, now, rootStyle, termStyle, chartStyle, posStyle, sideStyle,
-      chartTabs, ch, bt: btv, isChart: st.chart === 'chart', isBacktest: st.chart === 'backtest',
-      kinds, posTabs, discover,
+      chartTabs, indicator: path.points, bt: btv, isChart: st.chart === 'chart', isBacktest: st.chart === 'backtest',
+      availableText, sliderDisabled: !(AVAIL > 0), runningN, posTabs,
       rows, hasRows: rows.length > 0, noRows: rows.length === 0, hasRunning,
       marketOpts: ['SOL', 'BTC', 'ETH', 'HYPE'].map((k) => ({ id: k })),
-      setMarket: (e) => this.setState({ market: e.target.value }),
+      setMarket: (e) => this.setState({ market: e.target.value, archive:false }),
       levels, levelGrid: 'display: grid; gap: 6px; grid-template-columns: repeat(' + lvDefs.length + ', 1fr)', covers,
       modes: modesInfo, rules, hist,
       showRules: st.rules, toggleRules: () => this.setState({ rules: !st.rules }), rulesChevron: st.rules ? 'transform: rotate(180deg)' : '',
-      amount: st.amount, pct, fillStyle, knobStyle, stops,
+      amount: st.amount, pct,
       amtCls: 'fl-input fl-input--with-suffix' + (amtHint ? ' fl-input--invalid' : ''), amtBad: !!amtHint, amtHint,
       setAmount: (e) => this.setState({ amount: e.target.value }),
-      setPct: (e) => this.setState({ amount: String(Math.round(250 * Number(e.target.value) / 100)) }),
-      create, createOff: !ok || hasRunning, createLabel: hasRunning ? 'Agent running' : 'Create',
+      setPct: (e) => AVAIL > 0 && this.setState({ amount: String(Math.floor(AVAIL * Number(e.target.value) * 10000) / 1e6) }),
+      create, createOff: !ok || !nMode || hasRunning, createLabel: hasRunning ? 'Simulation running' : 'Start simulation',
       showToast: !!st.toast, toastText: st.toast,
       showGuide: st.guide, toggleGuide: () => this.setState({ guide: !st.guide }),
       startV: (e) => { this.dragInfo = { kind: 'v', x: e.clientX, w: st.rightW }; this.setState({ drag: 'v' }); e.preventDefault(); },
@@ -348,7 +321,7 @@ export default class RegimeDetailScreen extends DCLogic {
 <style dangerouslySetInnerHTML={{ __html: "\nbody{margin:0;background:#15191d}\na:not(.fl-btn){color:#86dc57}a:not(.fl-btn):hover{color:#9ce676}\n.fl-btn{transition:background-color 140ms,box-shadow 160ms,transform 160ms,filter 140ms,color 140ms}\na.fl-btn--primary,a.fl-btn--primary:hover,a.fl-btn--primary:visited{color:var(--action-primary-fg)}\n.fl-btn--primary:hover:not(:disabled){background:#9ce676;box-shadow:0 0 0 3px rgb(134 220 87 / 0.18),0 8px 22px -8px rgb(134 220 87 / 0.65);transform:translateY(-1px)}\n.fl-btn--lg.fl-btn--block:not(.fl-btn--primary):not(.fl-btn--secondary):hover:not(:disabled){filter:brightness(1.1);box-shadow:0 8px 22px -10px rgb(0 0 0 / 0.7);transform:translateY(-1px)}\n.fl-btn:active:not(:disabled){transform:none;box-shadow:none;filter:none}\n.fl-btn--secondary:hover:not(:disabled){border-color:var(--ink-3)}\n.cd-split{background:transparent;border:none;padding:0;transition:background-color 130ms}\n.cd-split:hover,.cd-split:focus-visible{background:rgb(134 220 87 / 0.35);outline:none}\n@media (max-width:960px){.cd-term{grid-template-columns:1fr !important}.cd-split{display:none}.cd-side{border-left:none !important;border-top:1px solid rgb(255 255 255 / 0.07)}}\n" }} />
 {" "}
 {" "}
-<div style={css(v.rootStyle)}>
+<div className="sol-agent-root" style={css(v.rootStyle)}>
 {" "}
 <header className="fl-header">
 {" "}
@@ -387,7 +360,7 @@ export default class RegimeDetailScreen extends DCLogic {
 <div style={{ display: "flex", alignItems: "center", gap: "8px", marginLeft: "auto" }}>
 {" "}
 <button type="button" className="fl-netbtn" aria-label="Network: Solana">
-<span style={{ width: "8px", height: "8px", borderRadius: "999px", background: "var(--live)" }} />
+<img src="/assets/design/coin-sol.svg" alt="" width="16" height="16" />
 <span>
 {"SOLANA"}
 </span>
@@ -412,7 +385,7 @@ export default class RegimeDetailScreen extends DCLogic {
 </svg>
 </a>
 {" "}
-<img src={v.m.coin} alt="" style={{ width: "28px", height: "28px", borderRadius: "999px", display: "block" }} />
+<TokenMark symbol={v.m.id} logo={v.m.coin} size={28} />
 {" "}
 <div style={{ position: "relative", display: "flex", flexDirection: "column", gap: "5px" }}>
 {" "}
@@ -429,7 +402,7 @@ export default class RegimeDetailScreen extends DCLogic {
 </span>
 {" "}
 <span style={{ fontSize: "11px", color: "var(--ink-3)" }}>
-{"Regime Switch · Phoenix"}
+{"Smart Switch · Phoenix"}
 </span>
 {" "}
 <AgentMarketMenu current={v.m.id} onPick={(k) => v.setMarket({ target: { value: k } })} />
@@ -486,132 +459,16 @@ export default class RegimeDetailScreen extends DCLogic {
 {" "}
 </div>
 {" "}
-{v.isChart ? (<>
-{" "}
-<div style={{ display: "flex", flexDirection: "column", flex: "1", minHeight: "0" }}>
-{" "}
-<div style={{ display: "flex", alignItems: "center", gap: "14px", padding: "8px 12px", fontSize: "11px", color: "var(--ink-3)" }}>
-{" "}
-<span style={{ font: "600 11px/1 var(--font-sans)", color: "var(--ink-1)" }}>
-{"4H"}
-</span>
-{" "}
-<span>
-{"Last 90 four-hour candles"}
-</span>
-{" "}
-<span style={{ flex: "1" }} />
-{" "}
-<span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-<span style={{ width: "12px", height: "10px", borderRadius: "2px", background: "rgb(134 220 87 / 0.22)" }} />
-{"Grid (range)"}
-</span>
-{" "}
-<span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-<span style={{ width: "12px", height: "10px", borderRadius: "2px", background: "rgb(110 160 255 / 0.25)" }} />
-{"Neutral Carry (trend)"}
-</span>
-{" "}
-<span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-<span style={{ width: "12px", height: "10px", borderRadius: "2px", border: "1px solid var(--line-2)" }} />
-{"USDC (waiting)"}
-</span>
-{" "}
+{v.isChart && <>
+<div className="sol-chart-key sol-switch-key" aria-label="Historical signals on closed four-hour candles">
+  <b>4H</b>
+  <span title="Signals at candle close. Unshaded candles have insufficient data.">Historical signals</span>
+  <span><i style={{ color: switchColors.grid }} />Grid (range)</span>
+  <span><i style={{ color: switchColors.carry }} />Neutral Carry (trend)</span>
+  <span><i style={{ color: switchColors.flat }} />USDC (waiting)</span>
 </div>
-{" "}
-<div style={{ position: "relative", flex: "1", minHeight: "0" }}>
-{" "}
-{(v.ch.y || []).map((y, __i0) => (<React.Fragment key={__i0}>
-{" "}
-<div style={css(y.line)} />
-{" "}
-<span style={css(y.label)}>
-{y.text}
-</span>
-{" "}
-</React.Fragment>))}
-{" "}
-<div style={{ position: "absolute", left: "10px", right: "66px", top: "8px", bottom: "8px", display: "flex" }}>
-{" "}
-{(v.ch.bands || []).map((b, __i0) => (<React.Fragment key={__i0}>
-<div title={b.tip} style={css(b.style)} />
-</React.Fragment>))}
-{" "}
-</div>
-{" "}
-<div style={{ position: "absolute", left: "10px", right: "66px", top: "8px", bottom: "8px", display: "flex", gap: "1px" }}>
-{" "}
-{(v.ch.candles || []).map((c, __i0) => (<React.Fragment key={__i0}>
-{" "}
-<div style={{ position: "relative", flex: "1", minWidth: "0" }}>
-<div style={css(c.wick)} />
-<div style={css(c.body)} />
-</div>
-{" "}
-</React.Fragment>))}
-{" "}
-</div>
-{" "}
-<div style={css(v.ch.lastLine)} />
-{" "}
-<span style={css(v.ch.lastTag)}>
-{v.m.price}
-</span>
-{" "}
-</div>
-{" "}
-<div style={{ position: "relative", height: "110px", flex: "0 0 auto", borderTop: "1px solid var(--line-1)" }}>
-{" "}
-<span style={{ position: "absolute", left: "12px", top: "6px", fontSize: "11px", color: "var(--ink-3)" }}>
-{"ADX(14, 4h) "}
-<span style={{ fontWeight: "600", color: "var(--ink-1)" }}>
-{v.now.adx}
-</span>
-</span>
-{" "}
-<div style={{ position: "absolute", left: "10px", right: "66px", top: "22px", bottom: "22px" }}>
-{" "}
-<div style={css(v.ch.band20)} />
-{" "}
-<div style={css(v.ch.line20)} />
-{" "}
-<div style={css(v.ch.line25)} />
-{" "}
-<svg viewBox="0 0 900 100" preserveAspectRatio="none" aria-hidden="true" style={{ position: "absolute", inset: "0", width: "100%", height: "100%", overflow: "visible" }}>
-<polyline points={v.ch.adxPts} fill="none" stroke="#E8EAEC" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-</svg>
-{" "}
-</div>
-{" "}
-<span style={css(v.ch.tag25)}>
-{"25 trend"}
-</span>
-{" "}
-<span style={css(v.ch.tag20)}>
-{"20 range"}
-</span>
-{" "}
-<div style={{ position: "absolute", left: "10px", right: "66px", bottom: "4px", display: "flex", justifyContent: "space-between", fontSize: "10px", color: "var(--ink-3)" }}>
-<span>
-{"Nov 20"}
-</span>
-<span>
-{"Nov 25"}
-</span>
-<span>
-{"Nov 30"}
-</span>
-<span>
-{"Dec 5"}
-</span>
-</div>
-{" "}
-</div>
-{" "}
-</div>
-{" "}
-</>) : null}
-{" "}
+<PerpChart key={v.m.id} symbol={v.m.id} timeframe="4h" indicator={v.indicator} fill />
+</>}
 {v.isBacktest ? (<>
 {" "}
 <div style={{ display: "flex", flexDirection: "column", gap: "16px", flex: "1", minHeight: "0", overflow: "auto", padding: "14px 16px" }}>
@@ -622,7 +479,7 @@ export default class RegimeDetailScreen extends DCLogic {
 </span>
 <span style={{ flex: "1" }} />
 <span>
-{"Backtest, not live results"}
+{v.bt.source}
 </span>
 </div>
 {" "}
@@ -682,7 +539,7 @@ export default class RegimeDetailScreen extends DCLogic {
 <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
 {" "}
 <span style={{ fontSize: "12px", color: "var(--ink-3)" }}>
-{"By year"}
+{"Calendar-year returns on available history"}
 </span>
 {" "}
 <div style={{ display: "flex", alignItems: "stretch", gap: "10px", height: "150px" }}>
@@ -736,17 +593,7 @@ export default class RegimeDetailScreen extends DCLogic {
 {" "}
 <section aria-label="Your agents" style={css(v.posStyle)}>
 {" "}
-<div style={{ display: "flex", alignItems: "center", gap: "22px", padding: "0 16px", borderBottom: "1px solid var(--line-1)", overflowX: "auto" }}>
-{" "}
-{(v.kinds || []).map((k, __i0) => (<React.Fragment key={__i0}>
-{" "}
-<button type="button" className={k.cls} onClick={k.pick}>
-{k.label}
-</button>
-{" "}
-</React.Fragment>))}
-{" "}
-</div>
+<AgentModeTabs active="regime" market={v.m.id} running={v.runningN} />
 {" "}
 <div style={{ display: "flex", alignItems: "center", gap: "4px", padding: "8px 14px" }}>
 {" "}
@@ -831,7 +678,7 @@ export default class RegimeDetailScreen extends DCLogic {
 </span>
 {" "}
 <span style={{ fontSize: "11px", color: "var(--ink-3)" }}>
-{"Regime Switch · "}{r.level}
+{"Smart Switch · "}{r.level}
 </span>
 {" "}
 </div>
@@ -903,74 +750,10 @@ export default class RegimeDetailScreen extends DCLogic {
 <div style={{ flex: "1", minHeight: "0", overflow: "auto", display: "flex", flexDirection: "column", alignItems: "center", padding: "12px 16px 20px" }}>
 {" "}
 <span style={{ fontSize: "12px", color: "var(--ink-3)" }}>
-{"No bots found"}
+{"No agents found"}
 </span>
 {" "}
-<span style={{ font: "600 14px/1.3 var(--font-sans)", marginTop: "14px" }}>
-{"You may be interested in"}
-</span>
-{" "}
-<div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "12px", marginTop: "14px" }}>
-{" "}
-{(v.discover || []).map((d, __i0) => (<React.Fragment key={__i0}>
-{" "}
-<div style={{ display: "flex", flexDirection: "column", gap: "12px", width: "260px", padding: "14px", border: "1px solid var(--line-2)", borderRadius: "10px", background: "var(--raised)" }}>
-{" "}
-<div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-{" "}
-<img src={d.coin} alt="" style={{ width: "22px", height: "22px", borderRadius: "999px", display: "block" }} />
-{" "}
-<span style={{ display: "flex", flexDirection: "column", gap: "4px", flex: "1", minWidth: "0" }}>
-<span style={{ font: "600 14px/1.2 var(--font-sans)" }}>
-{d.name}
-</span>
-<span style={{ fontSize: "11px", color: "var(--ink-3)" }}>
-{"Now: "}{d.now}
-</span>
-</span>
-{" "}
-<button type="button" className="fl-btn fl-btn--primary fl-btn--sm" onClick={d.pick}>
-{"Hire"}
-</button>
-{" "}
-</div>
-{" "}
-<div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "8px" }}>
-{" "}
-<span style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-<span style={{ fontSize: "11px", color: "var(--ink-3)" }}>
-{"Backtest APR"}
-</span>
-<span style={{ font: "600 15px/1 var(--font-sans)", color: "var(--profit)" }}>
-{d.apr}
-</span>
-</span>
-{" "}
-<span style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-<span style={{ fontSize: "11px", color: "var(--ink-3)" }}>
-{"Max DD"}
-</span>
-<span style={{ font: "600 15px/1 var(--font-sans)" }}>
-{d.dd}
-</span>
-</span>
-{" "}
-<span style={{ display: "flex", flexDirection: "column", gap: "5px", alignItems: "flex-end" }}>
-<span style={{ fontSize: "11px", color: "var(--ink-3)" }}>
-{"Switches"}
-</span>
-<span style={{ font: "600 15px/1 var(--font-sans)" }}>
-{d.sw}
-</span>
-</span>
-{" "}
-</div>
-{" "}
-</div>
-{" "}
-</React.Fragment>))}
-{" "}
-</div>
+<RelatedStrategyCards strategy="regime" market={v.m.id} onSelect={setup => this.openSetup(setup)} />
 {" "}
 </div>
 {" "}
@@ -982,13 +765,13 @@ export default class RegimeDetailScreen extends DCLogic {
 {" "}
 <button type="button" className="cd-split" role="separator" aria-orientation="vertical" aria-label="Resize settings panel" onPointerDown={v.startV} onKeyDown={v.keyV} style={{ width: "6px", height: "100%", cursor: "col-resize", borderLeft: "1px solid var(--line-1)" }} />
 {" "}
-<aside className="cd-side" aria-label="Regime Switch settings" style={css(v.sideStyle)}>
+<aside className="cd-side sol-switch-settings" aria-label="Smart Switch settings" style={css(v.sideStyle)}>
 {" "}
 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "14px 18px", borderBottom: "1px solid var(--line-1)" }}>
 {" "}
 <span style={{ display: "flex", alignItems: "center", gap: "8px", font: "700 16px/1 var(--font-sans)" }}>
 <img src="/assets/design/icon-regime.png" alt="" style={{ width: "20px", height: "20px", display: "block" }} />
-{"Regime Switch"}
+{"Smart Switch"}
 </span>
 {" "}
 <button type="button" className="fl-btn fl-btn--secondary fl-btn--sm" style={{ borderRadius: "999px", backgroundColor: "#3A3F43" }} onClick={v.toggleGuide}>
@@ -1065,7 +848,7 @@ export default class RegimeDetailScreen extends DCLogic {
 {" "}
 <div style={{ position: "relative", height: "12px" }}>
 {" "}
-<span style={css(v.now.marker)} />
+{v.now.adx !== '--' && <span style={css(v.now.marker)} />}
 {" "}
 </div>
 {" "}
@@ -1113,31 +896,7 @@ export default class RegimeDetailScreen extends DCLogic {
 {"1. Investment"}
 </label>
 {" "}
-<div className="fl-input-wrap">
-{" "}
-<input id="amt" className={v.amtCls} inputMode="decimal" placeholder="> 50" value={v.amount} onChange={v.setAmount} style={{ borderColor: "transparent", background: "var(--raised-3)" }} />
-{" "}
-<span className="fl-input__affix fl-input__affix--suffix" style={{ color: "var(--ink-1)", fontWeight: "600" }}>
-{"USDC"}
-</span>
-{" "}
-</div>
-{" "}
-<div style={{ position: "relative", height: "22px", margin: "2px 6px 0" }}>
-{" "}
-<div style={{ position: "absolute", left: "0", right: "0", top: "10px", height: "2px", borderRadius: "2px", background: "var(--line-2)" }} />
-{" "}
-<div style={css(v.fillStyle)} />
-{" "}
-{(v.stops || []).map((t, __i0) => (<React.Fragment key={__i0}>
-<div style={css(t.style)} />
-</React.Fragment>))}
-{" "}
-<div style={css(v.knobStyle)} />
-{" "}
-<input type="range" min="0" max="100" step="1" value={v.pct} onChange={v.setPct} aria-label="Share of available USDC" style={{ position: "absolute", inset: "0", width: "100%", height: "22px", margin: "0", opacity: "0", cursor: "pointer" }} />
-{" "}
-</div>
+<UsdcAllocation id="amt" inputClass={v.amtCls} placeholder="> 50" value={v.amount} onChange={v.setAmount} percent={v.pct} onPercentChange={v.setPct} disabled={v.sliderDisabled}/>
 {" "}
 {v.amtBad ? (<>
 <span className="fl-field__hint fl-field__hint--error">
@@ -1150,7 +909,7 @@ export default class RegimeDetailScreen extends DCLogic {
 {"Available"}
 </span>
 <span style={{ fontWeight: "600" }}>
-{"250.00 USDC"}
+{v.availableText}
 </span>
 </div>
 {" "}
@@ -1196,15 +955,13 @@ export default class RegimeDetailScreen extends DCLogic {
 {" "}
 <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
 {" "}
-<span style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
-<span style={{ font: "600 14px/1 var(--font-sans)" }}>
-{"What each mode does"}
-</span>
-<span style={{ fontSize: "11px", color: "var(--ink-3)" }}>
-{"set by code"}
-</span>
-</span>
-{" "}
+<button type="button" aria-expanded={this.state.modesOpen} aria-controls="switch-mode-descriptions"
+  onClick={() => this.setState(prev => ({ modesOpen: !prev.modesOpen }))}
+  style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: 0, border: 0, background: "none", cursor: "pointer", color: "var(--ink-1)", font: "600 14px/1.3 var(--font-sans)" }}>
+  What each mode does
+  <span style={{ fontSize: "11px", color: "var(--ink-3)" }}>{this.state.modesOpen ? "Hide" : "Expand"}</span>
+</button>
+<div id="switch-mode-descriptions" hidden={!this.state.modesOpen} style={{ display: this.state.modesOpen ? "grid" : "none", gap: "10px" }}>
 {(v.modes || []).map((x, __i0) => (<React.Fragment key={__i0}>
 {" "}
 <div style={{ display: "flex", gap: "10px", padding: "10px 12px", borderRadius: "8px", border: "1px solid var(--line-2)" }}>
@@ -1231,6 +988,7 @@ export default class RegimeDetailScreen extends DCLogic {
 </div>
 {" "}
 </React.Fragment>))}
+</div>
 {" "}
 </div>
 {" "}
@@ -1270,7 +1028,7 @@ export default class RegimeDetailScreen extends DCLogic {
 <span className="sol-dotted" style={{ fontSize: "12px", color: "var(--ink-3)" }}>
 {v.hist.label}
 </span>
-<span style={{ font: "700 16px/1 var(--font-sans)", color: "var(--profit)" }}>
+<span style={{ font: "700 16px/1 var(--font-sans)", color: v.hist.color }}>
 {v.hist.apr}
 </span>
 </div>
@@ -1285,10 +1043,6 @@ export default class RegimeDetailScreen extends DCLogic {
 {" "}
 </div>
 {" "}
-<span style={{ fontSize: "11px", lineHeight: "1.45", color: "var(--ink-3)" }}>
-{"Stayed below Neutral Carry alone over 2023 to 2026."}
-</span>
-{" "}
 </div>
 {" "}
 <button type="button" className="fl-btn fl-btn--lg fl-btn--block" disabled={!!(v.createOff) && v.createOff !== 'false'} onClick={v.create} style={{ height: "44px", background: "var(--brand)", color: "var(--ink-inverse)", fontWeight: "600" }}>
@@ -1297,7 +1051,7 @@ export default class RegimeDetailScreen extends DCLogic {
 {" "}
 {v.hasRunning ? (<>
 <span style={{ textAlign: "center", fontSize: "12px", color: "var(--ink-3)" }}>
-{"One agent per wallet. Stop it to create another."}
+{"Stop this simulation before starting another."}
 </span>
 </>) : null}
 {" "}
@@ -1320,7 +1074,7 @@ export default class RegimeDetailScreen extends DCLogic {
 {" "}
 <div>
 <div className="fl-toast__title">
-{"Agent created"}
+{"Simulation started"}
 </div>
 <div className="fl-toast__detail">
 {v.toastText}

@@ -3,6 +3,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { findPowerShell } from "./lib/windows-powershell.mjs";
+import { join } from "node:path";
+import { followLocalLogs, localLogCursors } from "./lib/local-console.mjs";
 
 const directory = fileURLToPath(new URL(".", import.meta.url));
 const require = createRequire(import.meta.url);
@@ -14,7 +17,7 @@ const title = "<title>4lpha SOL: Marketplace</title>";
 
 function run(command, args, stdio) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd: directory, stdio });
+    const child = spawn(command, args, { cwd: directory, stdio, windowsHide: windows });
     child.once("error", reject);
     child.once("exit", (code) => {
       if (code === 0) resolve();
@@ -23,11 +26,21 @@ function run(command, args, stdio) {
   });
 }
 
-function openBrowser() {
-  console.log(`Open 4lpha SOL at ${url}`);
+// When the app is already running, this window has nothing left to do: say so and stay
+// open for a few seconds so a double-click does not just flash a window and vanish.
+async function explainReuse(message) {
+  console.log("");
+  console.log(message);
+  console.log("The server runs in the window that started it. Close that window or press Ctrl+C there to stop it.");
+  console.log("This window closes in 8 seconds.");
+  await new Promise((resolve) => setTimeout(resolve, 8000));
+}
+
+function openBrowser(destination = url) {
+  console.log(`Open 4lpha SOL at ${destination}`);
   const opening = windows
-    ? run("cmd.exe", ["/d", "/c", "start", '""', url], "ignore")
-    : run("/usr/bin/open", [url], "ignore");
+    ? run("cmd.exe", ["/d", "/c", "start", '""', destination], "ignore")
+    : run("/usr/bin/open", [destination], "ignore");
   return opening.catch(() => console.log("Open the link above in your browser."));
 }
 
@@ -51,6 +64,26 @@ async function launch() {
     throw new Error("Install Node.js 22.12 or newer from https://nodejs.org/ and try again.");
   }
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid PORT.");
+  if (windows && existsSync(new URL("../dist/manual-live/active-release", import.meta.url))) {
+    const resume = fileURLToPath(new URL("../scripts/resume-manual-local.ps1", import.meta.url));
+    const logs = join(process.env.LOCALAPPDATA, "4lpha", "SOL", "Manual");
+    try {
+      await run(await findPowerShell(), ["-NoProfile", "-NonInteractive", "-File", resume], "inherit");
+    } catch (e) {
+      await localLogCursors(logs);
+      throw e;
+    }
+    await openBrowser("https://localhost:3443/");
+    const consoleSession = new AbortController();
+    const stop = () => consoleSession.abort();
+    process.once("SIGINT", stop);
+    try {
+      await followLocalLogs(logs, consoleSession.signal);
+    } finally {
+      process.removeListener("SIGINT", stop);
+    }
+    return;
+  }
   // Claim the port before installing so two clicks cannot start concurrent installs.
   let handle;
   const server = createServer((req, res) => {
@@ -64,10 +97,12 @@ async function launch() {
     if (error.code !== "EADDRINUSE") throw error;
     const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(15000) });
     if (response.headers.get("X-4lpha-Preview") === "starting") {
-      console.log("4lpha SOL is already starting. Its window will open the browser.");
-      return;
+      return explainReuse("4lpha SOL is already starting in another window. That window will open the browser.");
     }
-    if (response.ok && (await response.text()).includes(title)) return openBrowser();
+    if (response.ok && (await response.text()).includes(title)) {
+      await openBrowser();
+      return explainReuse(`4lpha SOL is already running at ${url}`);
+    }
     throw new Error(`Another app is using port ${port}. Close it or choose another PORT.`);
   }
 

@@ -1,6 +1,7 @@
 "use client";
 // One leg of the Neutral Carry terminal: Phoenix perp (mark) or the collateral's spot
 // price from CoinGecko. Fills its parent's height. Read-only polling of /api/market.
+import CoinGeckoCredit from "./CoinGeckoCredit";
 import { useEffect, useRef, useState } from "react";
 import { CandlestickSeries, ColorType, CrosshairMode, LineStyle, createChart, type IChartApi, type ISeriesApi, type UTCTimestamp } from "lightweight-charts";
 import type { ApiEnvelope, Bar, CandlesResponse, Market, SpotSeries, Timeframe } from "../../lib/market/types";
@@ -78,7 +79,7 @@ export default function LegChart({ symbol, kind, timeframe, title, timeframes, b
         if (!alive) return;
         if (!res.ok || !body.data) {
           setNote({ key: k, text: body.error?.message ?? "Market data is unavailable right now." });
-          if (first) onLastRef.current?.(null);
+          onLastRef.current?.(null);
         } else {
           const next = body.data.bars;
           barsRef.current = next;
@@ -91,7 +92,7 @@ export default function LegChart({ symbol, kind, timeframe, title, timeframes, b
           onLastRef.current?.(next[next.length - 1]?.close ?? null);
         }
       } catch {
-        if (alive) setNote({ key: k, text: "Market data is unavailable right now." });
+        if (alive) { setNote({ key: k, text: "Market data is unavailable right now." }); onLastRef.current?.(null); }
       }
       if (alive) timer = setTimeout(load, POLL_MS[timeframe]);
     };
@@ -157,7 +158,7 @@ export default function LegChart({ symbol, kind, timeframe, title, timeframes, b
         {kind === "perp" ? "Phoenix mark price" : (
           <>
             {"Spot: "}
-            <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer" style={{ color: "var(--ink-2)" }}>{"CoinGecko"}</a>
+            <CoinGeckoCredit />
             {" on-chain pool"}
           </>
         )}

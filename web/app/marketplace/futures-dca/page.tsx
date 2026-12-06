@@ -1,13 +1,15 @@
-import { BtcFuturesDcaDipsCard } from "../../../components/BtcFuturesDcaDipsCard";
-import { EthFuturesDcaShortCard } from "../../../components/EthFuturesDcaShortCard";
+import { MarketplaceGrid } from "../../../components/design/MarketplaceGrid";
+import { MarketplacePager } from "../../../components/MarketplacePager";
+import { marketplaceCardPages } from "../../../lib/backtestCards";
 import { MarketplaceHeader } from "../../../components/MarketplaceHeader";
 import { PriceTicker } from "../../../components/PriceTicker";
 import { ScreenButton } from "../../../components/ScreenButton";
-import { SolFuturesDcaCard } from "../../../components/SolFuturesDcaCard";
 export const metadata = {
   title: "4lpha SOL: Marketplace, filtered to Futures DCA",
 };
-export default function Page() {
+export default async function Page({searchParams}: {searchParams: Promise<{page?:string}>}) {
+  const pages = marketplaceCardPages("dca");
+  const page = Math.min(pages.length, Math.max(1, Number.parseInt((await searchParams).page ?? "1",10) || 1));
   return (
     <>
       <style>
@@ -156,7 +158,7 @@ export default function Page() {
                     style={{ background: "var(--cat-health)" }}
                   />
                   <span>
-                    <span>{"Regime"}</span>
+                    <span>{"Smart Switch"}</span>
                   </span>
                   <span className={"fl-chip__count"}>
                     <span>{"1"}</span>
@@ -206,30 +208,8 @@ export default function Page() {
                   </svg>
                 </div>
               </div>
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))",
-                  gap: "16px",
-                }}
-              >
-                <SolFuturesDcaCard />
-                <BtcFuturesDcaDipsCard />
-                <EthFuturesDcaShortCard />
-              </div>
-              <p
-                style={{
-                  margin: "28px 0px 0px",
-                  fontSize: "12px",
-                  lineHeight: "1.5",
-                  color: "var(--ink-3)",
-                  maxWidth: "80ch",
-                }}
-              >
-                {
-                  "Backtest figures use Hyperliquid funding as a long-history proxy and are shown by year; they are not expected returns. Grid shows a spread of past outcomes with its stop rule. Futures DCA has no backtest yet. Funding can fall or turn negative."
-                }
-              </p>
+              <MarketplaceGrid cards={pages[page-1]} />
+              <MarketplacePager page={page} count={pages.length} family="dca" path="/marketplace/futures-dca" />
             </div>
           </main>
         </div>
