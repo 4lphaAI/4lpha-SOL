@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import type React from "react";
 import { Copilot } from "./Copilot";
 import { Icon } from "@/components/ds/Icon";
+import type { PetState } from "@/lib/copilot/pet";
+import { SigmaPet } from "./SigmaPet";
 import styles from "./CopilotPanel.module.css";
 
 export type CopilotPanelContext = {
@@ -52,9 +54,15 @@ type Props = {
   context: CopilotPanelContext;
   onClose: () => void;
   triggerRef?: React.RefObject<HTMLElement | null>;
+  onBusyChange?: (busy: boolean) => void;
+  petState?: PetState;
+  /** Override panel position when the launcher has been dragged. */
+  anchor?: { left: number; bottom: number } | null;
+  /** True on narrow screens: render as a bottom sheet instead of a floating panel. */
+  mobile?: boolean;
 };
 
-export function CopilotPanel({ open, context, onClose, triggerRef }: Props) {
+export function CopilotPanel({ open, context, onClose, triggerRef, onBusyChange, petState = "idle", anchor, mobile }: Props) {
   const [sessionId] = useState(() => crypto.randomUUID());
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -75,7 +83,7 @@ export function CopilotPanel({ open, context, onClose, triggerRef }: Props) {
     // Only animate close when transitioning from open to closed.
     if (!wasOpen) return;
     setPanelClosing(true);
-    closeTimer.current = setTimeout(() => setPanelClosing(false), 160);
+    closeTimer.current = setTimeout(() => setPanelClosing(false), 200);
     return () => clearTimeout(closeTimer.current);
   }, [open]);
 
@@ -104,22 +112,44 @@ export function CopilotPanel({ open, context, onClose, triggerRef }: Props) {
     return () => document.removeEventListener("mousedown", handleDown);
   }, [panelVisible, onClose, triggerRef]);
 
-  if (!panelVisible) return null;
+  // Mounted on first open and kept after closing, so the chat and a running turn survive.
+  const [mounted, setMounted] = useState(open);
+  if (open && !mounted) setMounted(true);
+  if (!mounted) return null;
+
+  const panelStyle: React.CSSProperties | undefined =
+    !mobile && anchor ? { left: `${anchor.left}px`, bottom: `${anchor.bottom}px`, right: "auto" } : undefined;
 
   return (
+    <>
+      {mobile && panelVisible && (
+        <div className={styles.scrim} onClick={onClose} aria-hidden="true" />
+      )}
     <div
       ref={panelRef}
-      className={`${styles.panel}${panelClosing ? ` ${styles.panelClosing}` : ""}`}
+      className={`${styles.panel}${mobile ? ` ${styles.panelMobile}` : ""}${panelClosing ? ` ${styles.panelClosing}` : ""}${panelVisible ? "" : ` ${styles.panelHidden}`}`}
+      style={panelStyle}
+      aria-hidden={!panelVisible}
+      inert={!panelVisible}
       role="complementary"
       aria-label="Sigma copilot panel"
       tabIndex={-1}
       data-testid="copilot-panel"
     >
       <div className={styles.header}>
-        <span className={styles.title}>
-          <Icon name="spark" size={14} />
-          Sigma
+        <span className={styles.avatar}>
+          <SigmaPet state={petState === "waving" ? "idle" : petState} size={40} />
         </span>
+        <span className={styles.titleWrap}>
+          <span className={styles.title}>Sigma</span>
+          <span className={styles.status}>
+            <span className={`${styles.dot}${petState === "review" ? ` ${styles.dotBusy}` : ""}`} aria-hidden="true" />
+            {petState === "review" ? "Working on it" : "Your perps copilot"}
+          </span>
+        </span>
+        <a className="sw-iconbtn" href="/copilot" aria-label="Open Sigma full screen" title="Open full screen">
+          <Icon name="external" size={15} />
+        </a>
         <button
           type="button"
           className="sw-iconbtn"
@@ -135,8 +165,10 @@ export function CopilotPanel({ open, context, onClose, triggerRef }: Props) {
           sessionId={sessionId}
           initialQuestion={buildInitialQuestion(context)}
           sample
+          onBusyChange={onBusyChange}
         />
       </div>
     </div>
+    </>
   );
 }
