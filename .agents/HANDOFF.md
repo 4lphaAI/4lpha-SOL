@@ -2,6 +2,18 @@
 
 Every agent appends an entry before it stops, at the top, under this header. Both roles read the top entries before starting. Keep entries short and factual.
 
+## 2026-12-06 (ICT) - web - Sonnet (global launcher + merge + nav fix)
+
+- Did:
+  - Merged `origin/main` (live Phoenix data, wallet connect, 13 design screens) into `web/copilot`. Conflict resolutions: `layout.tsx` kept copilot.css + globals.css; copilot/page.tsx kept SigmaWorkspace; package.json took main's version + @scure/bip39; scrub.ts fixed @scure/bip39 import path.
+  - `web/components/copilot/GlobalLauncher.tsx` (new): client component that derives `CopilotPanelContext` from the current route and renders `AskSigmaButton`. Skips rendering on /copilot and /screens.
+  - `web/app/layout.tsx`: GlobalLauncher added inside WalletProvider so the floating launcher appears on every page.
+  - `web/app/chat/page.tsx`: redirect /chat -> /copilot (placeholder Chat.jsx is no longer served).
+  - `web/components/design/` (8 files): all `href="/chat"` nav links updated to `href="/copilot"` so the Chat nav item goes to the working copilot.
+- Contract: none.
+- Tests: 483 / 483 / 0.
+- Open: plane API not live yet (PLANE_URL unset; copilot runs with fixtures). When the plane deploys, set PLANE_URL in .env.local - no code change needed. Dec 7 items: Grid outcome distribution, Regime Switch, honesty labels.
+
 Format:
 
 ```
