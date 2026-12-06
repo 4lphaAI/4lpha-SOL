@@ -1,5 +1,5 @@
 import { CarryHistoryValue, FundingNow } from "../../../components/CarryHistoryValue";
-export const metadata = { title: "4lpha SOL: Copilot panel: validated draft" };
+export const metadata = { title: "Copilot panel: validated draft" };
 export default function Page() {
   return (
     <>

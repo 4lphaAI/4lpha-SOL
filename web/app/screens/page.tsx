@@ -1,4 +1,4 @@
-export const metadata = { title: "4lpha SOL: UI screens" };
+export const metadata = { title: "UI screens" };
 
 type Screen = { href: string; title: string; note: string };
 

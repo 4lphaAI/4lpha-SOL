@@ -87,7 +87,7 @@ export default class TradeScreen extends DCLogic {
     clearTimeout(this.t);
     this.mk = symbol;
     this.setState({ ticker: null, book: null, suggestedSide: null, analysis: 'idle' });
-    document.title = '4lpha SOL: Trade ' + symbol;
+    document.title = '4lpha | AI Trading Agent | Trade ' + symbol;
     this.subscribeMarket();
   }
   restoreMarket = () => {

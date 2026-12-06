@@ -5,7 +5,7 @@ import { MarketplaceHeader } from "../../../components/MarketplaceHeader";
 import { PriceTicker } from "../../../components/PriceTicker";
 import { ScreenButton } from "../../../components/ScreenButton";
 export const metadata = {
-  title: "4lpha SOL: Marketplace, filtered to Futures DCA",
+  title: "Marketplace, filtered to Futures DCA",
 };
 export default async function Page({searchParams}: {searchParams: Promise<{page?:string}>}) {
   const pages = marketplaceCardPages("dca");

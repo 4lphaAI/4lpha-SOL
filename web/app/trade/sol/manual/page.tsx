@@ -1,5 +1,5 @@
 import ManualEntry from '../../../../components/manual/ManualEntry';
-export const metadata = { title: '4lpha SOL: Manual trade' };
+export const metadata = { title: 'Manual trade' };
 export default function Page() {
   return <ManualEntry />;
 }
