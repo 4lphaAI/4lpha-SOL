@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { BACKGROUNDS, type BackgroundId } from "@/lib/copilot/backgrounds";
 import { SigmaBackdrop } from "./SigmaBackdrop";
 import styles from "./BackgroundPicker.module.css";
@@ -42,7 +42,7 @@ export function BackgroundPicker({ value, onChange }: { value: BackgroundId; onC
   }, [open]);
 
   // Arrow keys move the choice, as a radio group does; the focus follows it.
-  const onGroupKey = (e: React.KeyboardEvent) => {
+  const onGroupKey = (e: ReactKeyboardEvent) => {
     const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
     if (!step) return;
     e.preventDefault();

@@ -148,3 +148,9 @@
     transition: none;
   }
 }
+
+/* The tooltip floats beside the launcher instead of sitting in the dock's flow. In flow it made the
+   dock wider than the mascot, so a dragged dock (positioned by its left edge) put the mascot to the
+   right of the cursor by the tooltip's width. */
+.tip { position: absolute; top: 0; bottom: 0; margin: auto 0; height: fit-content; right: calc(100% + 10px); }
+.tipLeft { right: auto; left: calc(100% + 10px); }
