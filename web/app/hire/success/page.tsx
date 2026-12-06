@@ -1,5 +1,5 @@
 import { Hire3ConfirmHeading } from "../../../components/Hire3ConfirmHeading";
-export const metadata = { title: "4lpha SOL: Hire: agent running" };
+export const metadata = { title: "Hire: agent running" };
 export default function Page() {
   return (
     <>

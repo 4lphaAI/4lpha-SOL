@@ -4,6 +4,13 @@ import "./design.css";
 import "./overlay.css";
 import { WalletProvider } from "../lib/wallet/WalletProvider";
 
+export const metadata = {
+  title: {
+    default: '4lpha | AI Trading Agent',
+    template: '4lpha | AI Trading Agent | %s',
+  },
+};
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">

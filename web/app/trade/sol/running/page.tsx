@@ -4,7 +4,7 @@ import { PriceTicker } from "../../../../components/PriceTicker";
 import { ScreenButton } from "../../../../components/ScreenButton";
 import { TradeHeader } from "../../../../components/TradeHeader";
 export const metadata = {
-  title: "4lpha SOL: Trade: Manual while an agent runs (blocked)",
+  title: "Trade: Manual while an agent runs (blocked)",
 };
 export default function Page() {
   return (

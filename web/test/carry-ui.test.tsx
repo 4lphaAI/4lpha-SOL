@@ -108,6 +108,8 @@ describe('Arbitrage form and review', () => {
     expect(rows.map((r) => r[0])).toEqual(['Spot to buy', 'Short', 'USDC buffer', 'Funding, 7-day average', 'Entry rule now']);
     expect(rows[2]![1]).toContain('covers +25.00%');
     expect(rows[3]![1]).toBe('+7.50% a year, history');
+    const missingFunding = { ...v, estimate: { ...v.estimate, fundingApr7d: null } };
+    expect(carryRows(missingFunding)[3]).toEqual(['Funding, 7-day average', '--']);
     expect(carryBlock(v)).toBeNull();
     const out = { ...v, estimate: { ...v.estimate, fundingRuleNow: 'stay_out' as const, fundingApr7d: '0.012' } };
     expect(carryBlock(out)).toMatch(/below the entry rule .*\+1\.20% a year.*hiring is off/);

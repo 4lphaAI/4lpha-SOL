@@ -1,4 +1,4 @@
-export const metadata = { title: "4lpha SOL: Withdrawn" };
+export const metadata = { title: "Withdrawn" };
 export default function Page() {
   return (
     <>
