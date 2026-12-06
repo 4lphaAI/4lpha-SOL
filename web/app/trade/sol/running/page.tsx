@@ -523,7 +523,7 @@ export default function Page() {
                     <span>{"Phoenix fee"}</span>
                   </span>
                   <span className={"fl-num"}>
-                    <span>{"0.0350 USDC (3.5 bps)"}</span>
+                    <span>{"0.0350 USDC (0.035%)"}</span>
                   </span>
                 </div>
               </div>

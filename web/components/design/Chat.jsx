@@ -58,7 +58,7 @@ export default class ChatScreen extends DCLogic {
 <div style={{ display: "flex", alignItems: "center", gap: "8px", marginLeft: "auto" }}>
 {" "}
 <button type="button" className="fl-netbtn" aria-label="Network: Solana">
-<span style={{ width: "8px", height: "8px", borderRadius: "999px", background: "var(--live)" }} />
+<img src="/assets/design/coin-sol.svg" alt="" width="16" height="16" />
 <span>
 {"SOLANA"}
 </span>

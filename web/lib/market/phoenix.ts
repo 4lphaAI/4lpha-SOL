@@ -155,6 +155,8 @@ export async function phoenixFunding(symbol: Market, nowMs: number): Promise<Fun
 }
 
 interface MarketMeta {
+  readonly maxOrderFeeBps: number | null;
+  readonly takerFeeBps: number | null;
   readonly symbol: string;
   readonly name: string;
   readonly logo: string | null;
@@ -177,6 +179,9 @@ export async function phoenixMarketMeta(): Promise<MarketMeta[]> {
       symbol: String(r.symbol ?? ""),
       name: typeof md.name === "string" ? md.name : String(r.symbol ?? ""),
       logo,
+      takerFeeBps: r.takerFee != null && Number.isFinite(num(r.takerFee)) ? num(r.takerFee) * 10000 : null,
+      maxOrderFeeBps: r.takerFee != null && r.makerFee != null && Number.isFinite(num(r.takerFee)) && Number.isFinite(num(r.makerFee))
+        ? Math.ceil(Math.max(0,num(r.takerFee),num(r.makerFee))*1_000_000)/100 : null,
       assetClass: String(md.assetClass ?? ""),
       active: r.marketStatus === "active",
       maxLeverage: num(record(tiers[0]).maxLeverage),
@@ -211,6 +216,8 @@ export async function phoenixTradeMarkets(limit: number): Promise<TradeMarket[]>
       name: m.name,
       logo: m.logo,
       maxLeverage: m.maxLeverage,
+      takerFeeBps: m.takerFeeBps,
+      maxOrderFeeBps: m.maxOrderFeeBps,
       lotDecimals: Number.isFinite(m.lotDecimals) ? m.lotDecimals : 2,
       price,
       change24hPct: Number.isFinite(prev) && prev > 0 ? ((price - prev) / prev) * 100 : 0,

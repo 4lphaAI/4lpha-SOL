@@ -21,7 +21,7 @@ const CURRENT: { group: string; screens: Screen[] }[] = [
       { href: "/hire/confirm", title: "Hire 3: Check and sign", note: "HireConfirm.dc.html" },
       { href: "/deploy/grid", title: "Grid detail", note: "GridConfigure.dc.html" },
       { href: "/strategies/futures-dca", title: "Futures DCA detail", note: "DcaDetail.dc.html" },
-      { href: "/strategies/regime-switch", title: "Regime Switch detail", note: "RegimeDetail.dc.html" },
+      { href: "/strategies/regime-switch", title: "Smart Switch detail", note: "RegimeDetail.dc.html" },
     ],
   },
   {

@@ -8,7 +8,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-export const WEB_KEYS = ["COINGECKO_API", "COINGECKO_DEMO_API", "WEB_SOLANA_RPC_URL"] as const;
+export const WEB_KEYS = ["COINGECKO_API", "COINGECKO_DEMO_API", "WEB_SOLANA_RPC_URL", "PLANE_URL"] as const;
 export type WebKey = (typeof WEB_KEYS)[number];
 
 let cache: { path: string; mtimeMs: number; values: Partial<Record<WebKey, string>> } | null = null;

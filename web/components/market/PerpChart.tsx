@@ -1,6 +1,7 @@
 "use client";
-// Phoenix mark-price candles with volume, plus CoinGecko spot (close) as a line when available.
+// Phoenix mark-price candles with volume, plus CoinGecko spot (close) on the price axis when available.
 // Read-only: polls the web app's own /api/market routes.
+import CoinGeckoCredit from "./CoinGeckoCredit";
 import { useEffect, useRef, useState } from "react";
 import {
   CandlestickSeries,
@@ -10,12 +11,19 @@ import {
   LineSeries,
   LineStyle,
   createChart,
+  createSeriesMarkers,
   type IChartApi,
+  type IPriceLine,
   type ISeriesApi,
+  type ISeriesMarkersPluginApi,
+  type SeriesMarker,
+  type Time,
   type UTCTimestamp,
 } from "lightweight-charts";
 import type { ApiEnvelope, Bar, CandlesResponse, Timeframe } from "../../lib/market/types";
 import { mergeBar, subscribeLiveCandle } from "../../lib/market/live";
+import { setupZoneWidth, setupZones, type AnalysisSetup } from "./setupZones";
+import { switchBands, type SwitchMode } from "./switchBands";
 
 // Lightweight Charts parses colours itself on a canvas: it cannot read CSS variables or
 // lab() colours, so resolve each token to plain sRGB through a 1px canvas first.
@@ -35,7 +43,7 @@ function resolveColor(el: HTMLElement, color: string): string {
   return a === 255 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${(a / 255).toFixed(3)})`;
 }
 
-// History and the CoinGecko spot line refresh slowly; the open candle streams live.
+// History and the CoinGecko spot prices refresh slowly; the open candle streams live.
 const POLL_MS: Record<Timeframe, number> = { "1m": 30000, "5m": 30000, "15m": 60000, "1h": 60000, "4h": 120000, "1d": 120000, "1w": 120000 };
 
 function fmt(v: number): string {
@@ -50,7 +58,62 @@ interface Legend {
   readonly spot: number | null;
 }
 
+interface PriceLevel {
+  price: number;
+  title?: string;
+  color: string;
+}
+
+interface IndicatorPoint {
+  time: number;
+  value: number;
+  color: string;
+  mode?: SwitchMode | null;
+}
+
+/** One fill to mark on the chart: B below a buy, S above a sell, at the fill price. */
+export interface FillMark {
+  /** Seconds since the Unix epoch. */
+  readonly time: number;
+  readonly side: "buy" | "sell";
+  readonly price: number;
+}
+
+/** Fills placed on the bar that contains them; one marker per bar and side, at the average fill price. */
+export function fillMarkers(bars: readonly Bar[], marks: readonly FillMark[], up: string, down: string): SeriesMarker<Time>[] {
+  if (!bars.length) return [];
+  const groups = new Map<string, { time: number; side: "buy" | "sell"; value: number; qty: number }>();
+  for (const m of marks) {
+    if (!(m.price > 0) || !(m.time >= bars[0]!.time)) continue;
+    let lo = 0, hi = bars.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (bars[mid]!.time <= m.time) lo = mid;
+      else hi = mid - 1;
+    }
+    const time = bars[lo]!.time, k = time + ":" + m.side;
+    const g = groups.get(k) ?? { time, side: m.side, value: 0, qty: 0 };
+    g.value += m.price;
+    g.qty += 1;
+    groups.set(k, g);
+  }
+  return [...groups.values()].sort((a, b) => a.time - b.time).map((g) => ({
+    time: g.time as UTCTimestamp,
+    position: g.side === "buy" ? "atPriceBottom" : "atPriceTop",
+    price: g.value / g.qty,
+    shape: g.side === "buy" ? "arrowUp" : "arrowDown",
+    color: g.side === "buy" ? up : down,
+    text: g.side === "buy" ? "B" : "S",
+    size: 1,
+  }));
+}
+
 export interface PerpChartProps {
+  readonly setup?: AnalysisSetup;
+  readonly levels?: readonly PriceLevel[];
+  /** The owner's fills on this market, marked B or S. */
+  readonly marks?: readonly FillMark[];
+  readonly indicator?: readonly IndicatorPoint[];
   readonly symbol: string;
   readonly timeframe: Timeframe;
   readonly height?: number;
@@ -58,13 +121,14 @@ export interface PerpChartProps {
   readonly fill?: boolean;
 }
 
-export default function PerpChart({ symbol, timeframe, height = 480, fill = false }: PerpChartProps) {
+export default function PerpChart({ symbol, timeframe, height = 480, fill = false, setup, levels, indicator, marks }: PerpChartProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candleRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const volRef = useRef<ISeriesApi<"Histogram"> | null>(null);
-  const spotRef = useRef<ISeriesApi<"Line"> | null>(null);
   const barsRef = useRef<readonly Bar[]>([]);
+  const markerRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  const marksRef = useRef<readonly FillMark[]>([]);
   const hoverRef = useRef(false);
   const spotMapRef = useRef<Map<number, number>>(new Map());
   const colorsRef = useRef({ up: "#2fd48c", down: "#e5484d" });
@@ -110,15 +174,6 @@ export default function PerpChart({ symbol, timeframe, height = 480, fill = fals
     });
     const vol = chart.addSeries(HistogramSeries, { priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
     chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
-    const spot = chart.addSeries(LineSeries, {
-      color: c("var(--cat-info, #6aa9ff)"),
-      lineWidth: 1,
-      lineStyle: LineStyle.Solid,
-      priceLineVisible: false,
-      lastValueVisible: true,
-      crosshairMarkerVisible: false,
-      title: "spot",
-    });
     chart.subscribeCrosshairMove((param) => {
       hoverRef.current = !!param.time;
       const bars = barsRef.current;
@@ -131,15 +186,81 @@ export default function PerpChart({ symbol, timeframe, height = 480, fill = fals
       const bar = bars.find((b) => b.time === t);
       if (bar) setLegend({ bar, spot: spotMapRef.current.get(t) ?? null });
     });
+    markerRef.current = createSeriesMarkers(candles, []);
     chartRef.current = chart;
     candleRef.current = candles;
     volRef.current = vol;
-    spotRef.current = spot;
     return () => {
       chart.remove();
       chartRef.current = null;
+      markerRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    const candles = candleRef.current;
+    const last = barsRef.current.at(-1);
+    if (!setup || !last || !chart || !candles || loadedKey !== key) return;
+    const scale = chart.timeScale();
+    const previousOffset = scale.options().rightOffset;
+    const offset = Math.ceil(setupZoneWidth(scale.width()) / scale.options().barSpacing) + 2;
+    scale.applyOptions({ rightOffset: offset });
+    scale.scrollToPosition(offset, false);
+    const zones = setupZones(chart, candles, setup, last.time);
+    candles.attachPrimitive(zones);
+    return () => {
+      if (!chartRef.current) return;
+      candles.detachPrimitive(zones);
+      scale.applyOptions({ rightOffset: previousOffset });
+    };
+  }, [setup, loadedKey, key]);
+
+  useEffect(() => {
+    const series = candleRef.current;
+    if (!series || !levels) return;
+    const lines = levels.filter(level => Number.isFinite(level.price)).map(level =>
+      series.createPriceLine({
+        ...level, title: level.title ?? "", lineWidth: 1, lineStyle: LineStyle.Dashed,
+        axisLabelVisible: Boolean(level.title),
+      }),
+    );
+    return () => { if (chartRef.current) lines.forEach(line => series.removePriceLine(line)); };
+  }, [levels]);
+
+  useEffect(() => {
+    marksRef.current = marks ?? [];
+    const { up, down } = colorsRef.current;
+    markerRef.current?.setMarkers(fillMarkers(barsRef.current, marksRef.current, up, down));
+  }, [marks, loadedKey]);
+
+  const indicatorRef = useRef<ISeriesApi<"Line"> | null>(null);
+  const bandPoints = useRef<readonly IndicatorPoint[]>([]);
+  const hasIndicator = indicator !== undefined;
+  useEffect(() => {
+    const chart = chartRef.current;
+    const candles = candleRef.current;
+    if (!chart || !candles || !hasIndicator) return;
+    const bands = switchBands(chart, () => bandPoints.current);
+    candles.attachPrimitive(bands);
+    const series = chart.addSeries(LineSeries, { title: "ADX", lineWidth: 2, priceLineVisible: false }, 1);
+    chart.panes()[1]?.setStretchFactor(0.3);
+    for (const price of [20, 25]) {
+      series.createPriceLine({ price, color: "#7a828c", lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: "" });
+    }
+    indicatorRef.current = series;
+    return () => {
+      indicatorRef.current = null;
+      if (chartRef.current === chart) {
+        candles.detachPrimitive(bands);
+        chart.removeSeries(series);
+      }
+    };
+  }, [hasIndicator]);
+  useEffect(() => {
+    bandPoints.current = indicator ?? [];
+    indicatorRef.current?.setData((indicator ?? []).map(point => ({ ...point, time: point.time as UTCTimestamp })));
+  }, [indicator]);
 
   // Load and poll data whenever the market or timeframe changes.
   useEffect(() => {
@@ -147,6 +268,8 @@ export default function PerpChart({ symbol, timeframe, height = 480, fill = fals
     let first = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const k = symbol + ":" + timeframe;
+    const candles = candleRef.current;
+    let spotLabel: IPriceLine | undefined;
     const load = async () => {
       try {
         const res = await fetch("/api/market/candles/" + symbol + "?tf=" + timeframe, { cache: "no-store" });
@@ -164,15 +287,29 @@ export default function PerpChart({ symbol, timeframe, height = 480, fill = fals
             color: (b.close >= b.open ? up : down).replace(/^rgb\((.*)\)$/, "rgba($1, 0.35)"),
           })),
         );
+        markerRef.current?.setMarkers(fillMarkers(bars, marksRef.current, up, down));
         const first0 = bars[0]?.time ?? 0;
         const spotBars = spot ? spot.bars.filter((b) => b.time >= first0) : [];
         spotMapRef.current = new Map(spotBars.map((b) => [b.time, b.close]));
-        spotRef.current?.setData(spotBars.map((b) => ({ time: b.time as UTCTimestamp, value: b.close })));
+        const spotPrice = spotBars.at(-1)?.close;
+        if (spotPrice !== undefined && Number.isFinite(spotPrice) && spotPrice > 0) {
+          if (spotLabel) spotLabel.applyOptions({ price: spotPrice });
+          else spotLabel = candles?.createPriceLine({
+            price: spotPrice, title: "Spot", color: "#6aa9ff",
+            lineVisible: false, axisLabelVisible: true,
+          });
+        } else if (spotLabel) {
+          candles?.removePriceLine(spotLabel);
+          spotLabel = undefined;
+        }
         setSpotInfo(spot ? { pool: spot.poolName } : spotMissing ? { missing: spotMissing } : null);
         const last = bars[bars.length - 1];
         if (last) setLegend({ bar: last, spot: spotMapRef.current.get(last.time) ?? null });
         if (first) {
-          chartRef.current?.timeScale().fitContent();
+          const scale = chartRef.current?.timeScale();
+          if (hasIndicator && bars.length > 90) {
+            scale?.setVisibleRange({ from: bars[bars.length - 90]!.time as UTCTimestamp, to: bars[bars.length - 1]!.time as UTCTimestamp });
+          } else scale?.fitContent();
           first = false;
         }
         setLoadedKey(k);
@@ -194,10 +331,11 @@ export default function PerpChart({ symbol, timeframe, height = 480, fill = fals
     });
     return () => {
       alive = false;
+      if (chartRef.current && spotLabel) candles?.removePriceLine(spotLabel);
       unLive();
       if (timer) clearTimeout(timer);
     };
-  }, [symbol, timeframe]);
+  }, [symbol, timeframe, hasIndicator]);
 
   const bar = legend?.bar;
   const tone = bar && bar.close >= bar.open ? "var(--profit)" : "var(--loss)";
@@ -226,14 +364,12 @@ export default function PerpChart({ symbol, timeframe, height = 480, fill = fals
         <span>
           {spotInfo && "pool" in spotInfo ? (
             <>
-              {"Spot line: "}
-              <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer" style={{ color: "var(--ink-2)" }}>
-                {"CoinGecko"}
-              </a>
+              {"Spot: "}
+              <CoinGeckoCredit />
               {" · " + spotInfo.pool}
             </>
           ) : spotInfo && "missing" in spotInfo ? (
-            spotInfo.missing
+            <><CoinGeckoCredit /> · {spotInfo.missing}</>
           ) : null}
         </span>
       </div>

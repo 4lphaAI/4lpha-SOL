@@ -34,3 +34,17 @@
    100vh measures 110 % of the window, which left a blank strip under the footer. */
 :root{--app-zoom:1.1}
 [style*="min-height: 100vh"]{min-height:calc(100vh / var(--app-zoom)) !important}
+
+.sol-agent-root > .cd-term { flex: 1 0 auto; }
+.sol-agent-root > .sol-ticker { margin-top: auto; flex-shrink: 0; }
+.sol-chart-key { display: flex; align-items: center; gap: 12px; padding: 6px 12px; font-size: 11px; }
+.sol-switch-key { flex-wrap: wrap; color: var(--ink-2); }
+.sol-switch-key span { display: inline-flex; align-items: center; gap: 5px; }
+.sol-switch-key i { width: 11px; height: 9px; border-top: 2px solid currentColor; background: color-mix(in srgb, currentColor 22%, transparent); }
+@media (min-width: 961px) {
+  .sol-switch-settings { contain: size; align-self: stretch; min-height: 0; overflow-y: auto; }
+}
+.sol-mode-tabs { display: flex; gap: 22px; padding: 0 16px; overflow-x: auto; border-bottom: 1px solid var(--line-1); }
+.sol-mode-tabs .sol-tab { flex-shrink: 0; white-space: nowrap; text-decoration: none; }
+.sol-mode-tabs a.sol-tab:not(.fl-btn) { color: var(--text-muted); }
+.sol-mode-tabs a.sol-tab:not(.fl-btn):hover { color: var(--ink-1); }

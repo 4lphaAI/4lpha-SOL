@@ -3,6 +3,7 @@
 // Every number here is design placeholder data; no API is wired yet.
 // Hand-edited after generation: the panel artboard became a right-side drawer (app/overlay.css).
 /* eslint-disable */
+import { CarryHistoryValue, FundingNow } from "../CarryHistoryValue";
 import React from "react";
 import { DCLogic, css } from "./runtime";
 
@@ -96,7 +97,7 @@ export default class CopilotScreen extends DCLogic {
 <div style={{ display: "flex", flexDirection: "column", gap: "10px", fontSize: "14px", lineHeight: "1.5", color: "var(--ink-1)" }}>
 {" "}
 <p style={{ margin: "0" }}>
-{"It pays something, but less than the current rate suggests."}
+{"The historical return depends on the buffer and the funding source."}
 </p>
 {" "}
 <p style={{ margin: "0", color: "var(--ink-2)" }}>
@@ -109,7 +110,7 @@ export default class CopilotScreen extends DCLogic {
 {" "}
 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", borderBottom: "1px solid var(--line-1)" }}>
 <span className="fl-eyebrow">
-{"Backtest on Hyperliquid funding, SOL"}
+{"SOL Standard 1x · Hyperliquid funding proxy"}
 </span>
 <span className="fl-tier fl-tier--registry" style={{ height: "18px" }}>
 {"Backtest"}
@@ -123,7 +124,7 @@ export default class CopilotScreen extends DCLogic {
 {"2023"}
 </span>
 <span className="fl-num fl-num--profit" style={{ fontSize: "13px" }}>
-{"+9.6%"}
+<CarryHistoryValue field="2023" />
 </span>
 </div>
 {" "}
@@ -132,7 +133,7 @@ export default class CopilotScreen extends DCLogic {
 {"2024"}
 </span>
 <span className="fl-num fl-num--profit" style={{ fontSize: "13px" }}>
-{"+27.6%"}
+<CarryHistoryValue field="2024" />
 </span>
 </div>
 {" "}
@@ -141,7 +142,7 @@ export default class CopilotScreen extends DCLogic {
 {"2025"}
 </span>
 <span className="fl-num fl-num--profit" style={{ fontSize: "13px" }}>
-{"+3.4%"}
+<CarryHistoryValue field="2025" />
 </span>
 </div>
 {" "}
@@ -150,7 +151,7 @@ export default class CopilotScreen extends DCLogic {
 {"2026"}
 </span>
 <span className="fl-num fl-num--profit" style={{ fontSize: "13px" }}>
-{"+1.3%"}
+<CarryHistoryValue field="2026" />
 </span>
 </div>
 {" "}
@@ -158,10 +159,10 @@ export default class CopilotScreen extends DCLogic {
 {" "}
 <div style={{ display: "flex", justifyContent: "space-between", gap: "8px", padding: "10px 12px", borderTop: "1px solid var(--line-1)", fontSize: "12px", color: "var(--ink-2)" }}>
 <span>
-{"Phoenix, Nov 2025 to Nov 2026"}
+<CarryHistoryValue field="period" />
 </span>
 <span className="fl-num fl-num--profit">
-{"+1.3% a year"}
+<CarryHistoryValue field="phoenix" />
 </span>
 </div>
 {" "}
@@ -170,14 +171,14 @@ export default class CopilotScreen extends DCLogic {
 {"Funding now, can change"}
 </span>
 <span className="fl-num" style={{ color: "var(--ink-1)" }}>
-{"10.9% a year"}
+<FundingNow />
 </span>
 </div>
 {" "}
 </div>
 {" "}
 <p style={{ margin: "0", fontSize: "14px", lineHeight: "1.5", color: "var(--ink-2)" }}>
-{"2026 has been a low year. If you want to try it, I can draft one for you."}
+{"The 2026 figure covers the available history through 3 December."}
 </p>
 {" "}
 <div style={{ display: "flex", flexDirection: "column", gap: "10px", padding: "14px", border: "1px solid var(--line-2)", borderRadius: "10px", background: "var(--raised-2)" }}>
