@@ -29,7 +29,7 @@ export default class ChatScreen extends DCLogic {
 {" "}
 <nav className="sol-hide-sm" style={{ display: "flex", alignItems: "center", gap: "2px" }}>
 {" "}
-<a href="/chat" className="fl-navlink fl-navlink--active" style={{ display: "flex", alignItems: "center", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--brand)", textDecoration: "none" }}>
+<a href="/copilot" className="fl-navlink fl-navlink--active" style={{ display: "flex", alignItems: "center", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--brand)", textDecoration: "none" }}>
 {"Chat"}
 </a>
 {" "}

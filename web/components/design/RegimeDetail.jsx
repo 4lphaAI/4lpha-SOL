@@ -358,7 +358,7 @@ export default class RegimeDetailScreen extends DCLogic {
 {" "}
 <nav className="sol-hide-sm" style={{ display: "flex", alignItems: "center", gap: "2px" }}>
 {" "}
-<a href="/chat" className="fl-navlink" style={{ display: "flex", alignItems: "center", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--text-muted)", textDecoration: "none" }}>
+<a href="/copilot" className="fl-navlink" style={{ display: "flex", alignItems: "center", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--text-muted)", textDecoration: "none" }}>
 {"Chat"}
 </a>
 {" "}

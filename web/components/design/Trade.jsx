@@ -176,7 +176,7 @@ export default class TradeScreen extends DCLogic {
 {" "}
 <nav className="sol-hide-sm" style={{ display: "flex", alignItems: "center", gap: "2px" }}>
 {" "}
-<a href="/chat" className="fl-navlink" style={{ display: "flex", alignItems: "center", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--text-muted)", textDecoration: "none" }}>
+<a href="/copilot" className="fl-navlink" style={{ display: "flex", alignItems: "center", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--text-muted)", textDecoration: "none" }}>
 {"Chat"}
 </a>
 {" "}
@@ -649,7 +649,7 @@ export default class TradeScreen extends DCLogic {
 {" "}
 <div style={{ flex: "1", minHeight: "360px", border: "1px dashed var(--line-2)", borderRadius: "10px", display: "flex", alignItems: "center", justifyContent: "center" }}>
 {" "}
-<a href="/chat" style={{ font: "400 11px/1 var(--font-mono)", color: "var(--ink-3)" }}>
+<a href="/copilot" style={{ font: "400 11px/1 var(--font-mono)", color: "var(--ink-3)" }}>
 {"OPENS THE CHAT TAB"}
 </a>
 {" "}

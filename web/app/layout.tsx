@@ -5,6 +5,7 @@ import "./globals.css";
 import "./overlay.css";
 import "./copilot/copilot.css";
 import { WalletProvider } from "../lib/wallet/WalletProvider";
+import { GlobalLauncher } from "../components/copilot/GlobalLauncher";
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
@@ -17,7 +18,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         />
       </head>
       <body>
-        <WalletProvider>{children}</WalletProvider>
+        <WalletProvider>
+          {children}
+          <GlobalLauncher />
+        </WalletProvider>
       </body>
     </html>
   );
