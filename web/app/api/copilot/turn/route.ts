@@ -1,6 +1,6 @@
 import { loadSession, userTurn } from "@/lib/copilot/engine";
 import { jsonError, sseResponse } from "@/lib/copilot/http";
-import { guardLlmRun, safeErrorMessage } from "@/lib/copilot/llm-guard";
+import { guardLlmRun, safeErrorMessage, quotaEvent } from "@/lib/copilot/llm-guard";
 import { llmClient } from "@/lib/llm";
 import { plane } from "@/lib/plane";
 import { scrub } from "@/lib/scrub";
@@ -35,6 +35,7 @@ export async function POST(req: Request) {
   const sel = body.select as { strategyId?: unknown; market?: unknown } | undefined;
   const select = sel && typeof sel.strategyId === "string" && typeof sel.market === "string" ? { strategyId: sel.strategyId, market: sel.market } : undefined;
   return sseResponse(session.id, async (emit) => {
+    emit(quotaEvent(session));
     try {
       await userTurn(session, text, llmClient(), plane, emit, select, req.signal);
     } catch (error) {

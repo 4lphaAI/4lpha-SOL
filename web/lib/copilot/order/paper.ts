@@ -130,5 +130,5 @@ export function closePaper(acct: PaperAccount, positionId: string, mark: string,
 /** Rejects stored state that is not a well-formed paper account (file store is user-writable in dev). */
 export function isPaperAccount(x: unknown): x is PaperAccount {
   const a = x as Partial<PaperAccount> | null;
-  return !!a && typeof a.cashUsdc === "string" && toFixed(a.cashUsdc) !== null && Array.isArray(a.positions) && Array.isArray(a.fills) && typeof a.realizedPnlUsdc === "string";
+  return !!a && typeof a.cashUsdc === "string" && (toFixed(a.cashUsdc) ?? -1n) >= 0n && Array.isArray(a.positions) && Array.isArray(a.fills) && typeof a.realizedPnlUsdc === "string";
 }

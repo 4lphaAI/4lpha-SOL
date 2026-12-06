@@ -4,6 +4,7 @@
 // Phoenix data (and CoinGecko spot) through /api/market. Account, orders and copilot are still placeholders.
 /* eslint-disable */
 import React from "react";
+import TradeChat from "../copilot/TradeChat";
 import { DCLogic, css } from "./runtime";
 import WalletButton from "../wallet/WalletButton";
 import TickerScreen from "./Ticker";
@@ -646,15 +647,7 @@ export default class TradeScreen extends DCLogic {
 </>) : null}
 {" "}
 {v.isChat ? (<>
-{" "}
-<div style={{ flex: "1", minHeight: "360px", border: "1px dashed var(--line-2)", borderRadius: "10px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-{" "}
-<a href="/copilot" style={{ font: "400 11px/1 var(--font-mono)", color: "var(--ink-3)" }}>
-{"OPENS THE CHAT TAB"}
-</a>
-{" "}
-</div>
-{" "}
+<TradeChat market={v.mk} />
 </>) : null}
 {" "}
 </div>

@@ -1,6 +1,7 @@
 // One gate for every copilot route that can start an LLM run (turn, edit, retry, answer, interject):
 // input check, per-minute rate limits, the guest turn quota and a per-IP daily guest cap.
 import { consumeTurn, type Session } from "./engine";
+import type { CopilotEvent } from "../types";
 import { allow, clientIp, dailyRemaining, jsonError, nextDailyReset, spendDaily } from "./http";
 import { sanitizeUserInput } from "./security";
 
@@ -45,7 +46,11 @@ export async function guardLlmRun(req: Request, session: Session, opts: GuardOpt
     return jsonError(429, "Too many messages. Wait a minute.");
   }
   if (opts.startsRun === false) return null;
-  if (!(opts.enforceQuota ?? process.env.NODE_ENV === "production")) return null;
+  if (!(opts.enforceQuota ?? quotaEnforced())) {
+    // Not enforced (local development): still counted, so the screen can show the free-message counter.
+    await consumeTurn(session, Number.MAX_SAFE_INTEGER, false, undefined, now);
+    return null;
+  }
 
   // TODO(SIWS): signed-in owners get 10 turns per 30 minutes (consumeTurn rolling window) once
   // Sign-In With Solana verifies the wallet on the server. Until then every caller is a guest:
@@ -60,6 +65,19 @@ export async function guardLlmRun(req: Request, session: Session, opts: GuardOpt
   }
   spendDaily(ipKey, now);
   return null;
+}
+
+/** The guest quota blocks only in production, so local development and tests are not capped. */
+export function quotaEnforced(): boolean {
+  return process.env.NODE_ENV === "production";
+}
+
+/**
+ * Free messages left for this guest session, for the counter under the composer. Signed-in owners will
+ * get 10 more once Sign-In With Solana exists (TODO(SIWS)); until then everyone is a guest.
+ */
+export function quotaEvent(session: Pick<Session, "turns">, enforced = quotaEnforced()): CopilotEvent {
+  return { type: "quota", limit: GUEST_TURNS_PER_SESSION, remaining: Math.max(0, GUEST_TURNS_PER_SESSION - session.turns), enforced, signedIn: false };
 }
 
 /** Error text safe for the browser: code-written LLM errors pass, anything else becomes generic. */

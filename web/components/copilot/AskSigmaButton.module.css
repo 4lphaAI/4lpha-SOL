@@ -2,12 +2,16 @@
 .dock {
   position: fixed;
   right: 20px;
-  bottom: 56px;
+  bottom: 28px;
   z-index: 210;
   display: flex;
   align-items: center;
   gap: 10px;
   touch-action: none;
+}
+
+@media (max-width: 640px) {
+  .dock { right: 12px; bottom: 16px; }
 }
 
 /* When drag positions the dock on the left half, reverse so tooltip shows to the right */

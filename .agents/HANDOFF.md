@@ -2,6 +2,33 @@
 
 Every agent appends an entry before it stops, at the top, under this header. Both roles read the top entries before starting. Keep entries short and factual.
 
+## 2026-12-06 22:50 (ICT) - web - Opus (copilot answers as research notes, trade chat, Ask Copilot, free-message counter; not committed)
+
+- Did (operator's requests):
+  - Answers: new tool `market_brief` (`lib/copilot/brief.ts`, block `sigma.brief@1`, `MarketBriefCard`): price, 24h and 7-day change, 7-day 4h price chart (SVG), trend pill, carry-entry pill, ADX, EMAs, funding now and 7-day average, volume, OI; all code-built. Prompt and playbooks now ask for a fixed shape: bold reading line, markdown table, why, risks, next step (new playbook `market_view` for long, short, analysis). Instructions are terse so an answer does not trip the 8-word prompt-leak filter.
+  - Engine: `next_steps` are held until the answer is written; a turn that loaded data but wrote nothing gets one more model step (before, "Should I run Neutral Carry..." ended with cards and no text). Chips are skipped when a brief is on screen.
+  - Honesty: market tools are no longer tagged "sample" when prices, funding and candles are live (`plane.liveMarkets`); backtest and agent data still are. Verdict row renamed "Funding at this size, last 30 days (Phoenix, settled)" (it said "backtest"). The 7-day funding in the brief and in `carrySignalCard` now reads hourly points as 168 h (before, the carry signal averaged the last 7 hourly points, i.e. 7 hours, with live data).
+  - Cards: compact signal cards (rule and notes folded), history cards draw by-year bars, agent card shows avg a year, max drawdown, the latest year and bars per market (`agentHistory`), next steps are chips, tool steps start collapsed, `.cp__list > *` no longer shrinks (cards were collapsing to a 2 px line).
+  - Trade: Chat mode embeds the copilot (`components/copilot/TradeChat.tsx`), no extra click.
+  - Marketplace: "Ask Copilot" on every strategy card opens the floating Sigma and sends a question (`askSigma()` event in `AskSigmaButton.tsx`, `ask` prop on `CopilotPanel`, `sendRef` on `Copilot`).
+  - `/copilot` keeps the header again (`MarketplaceHeader active="chat"`); the sidebar logo became "Sigma copilot".
+  - Free messages: SSE event `quota` (`quotaEvent` in `llm-guard.ts`) on turn, edit, retry, answer; the composer shows "N of 3 free messages left" and "Connect your wallet to get 10 more messages when sign-in launches". Operator ruled (2026-12-06): counter and hint only, no extra messages until SIWS exists. Turns are now counted in development too (not blocked).
+- Contract: none. SIWS (`/v1/auth/*`) is still needed for the signed-in quota.
+- Tests: 562 / 558 / 0 skipped, 4 failures, all in `test/backgrounds.test.ts` from another session working in the same tree at the same time (`BackgroundPicker.tsx`, `SigmaBackdrop.tsx`, also their tsc errors; mine are tsc clean). New `test/brief.test.ts` (10) and 2 hourly-funding cases in `test/signal.test.ts`. Live LLM checks (dev server, port 3000): "Analyze SOL now", "Should I long ETH?", the Vietnamese market question, "Should I run Neutral Carry on SOL with 500 USDC now?" and the Marketplace overview question all answer in the new shape. Screenshots checked with Playwright: /copilot, trade Chat mode, Marketplace Ask Copilot.
+- Note: the 8-word prompt-leak filter rejected two good answers because the model reused a natural phrase from the rules ("figures are sample data, not the live market"); that rule is reworded. Keep rule wording terse and unlike answer prose.
+- Open: build level for the engine change is "short plan, build, one review" (reviewer to be named).
+
+## 2026-12-06 18:40 (ICT) - web - Opus (web aligned to docs/API.md, not committed)
+
+- Did:
+  - `app/api/plane/[...path]/route.ts` + `lib/planeProxy.ts`: the same-origin proxy from "Transport". GET and POST under `/v1/` only, safe segments, forwards `cookie`, `content-type`, `idempotency-key`, `accept`, passes `Set-Cookie` back, 64 KB body cap, 15 s timeout (504, never resent), 503 `venue_unavailable` when `PLANE_URL` is unset.
+  - `lib/plane.ts`: agents through `GET /v1/owners/:owner/agents` (active one, else newest), activity through `GET /v1/agents/:agentId/activity`. Fixture agent gains `agentId` and `account`.
+  - Strategy id `regime` everywhere it is an id (`CopilotPanel`, `GlobalLauncher`, `DeployCard`); `regime-switch` stays only as the page URL.
+  - `DeployCard`: operation statuses from the contract (`awaiting_signatures`, `submitted`, `partially_landed`, `confirmed`, `failed`, `expired`), signature from the landed transaction. `fixtures/operations-op1.json` in the contract shape.
+- Contract: none changed. Still web-side only: `/v1/markets/:symbol/candles` is called but not in `docs/API.md` (plane: add it or tell web to drop it). Live Hyperliquid funding is not served without the plane.
+- Tests: 536 / 536 / 0 (new `test/plane-contract.test.ts`: proxy paths, headers, 503, forward with cookie and Set-Cookie, 504 not retried; owner agents). tsc clean. The dev server on port 3017 did not answer during this session, so the proxy was tested by calling the route handler, not through the browser.
+- Note: another session has uncommitted UI edits in `CopilotPanel.tsx`, `Copilot.tsx`, `copilot.css`, `SigmaWorkspace.tsx`, `AskSigmaButton.*`, headers. My one-line edit in `CopilotPanel.tsx` (the id set) sits among them.
+
 ## 2026-12-06 18:00 (ICT) - web - Opus (ruling 12 recorded, web side of live full access built, not committed)
 
 - Operator ruling 12 (2026-12-06): full access places real Phoenix orders with no click, signed by the user's Sigma key after one owner-signed delegation, inside caps (100 USDC margin, 5x, 4 markets, 20 orders a day, stop loss always with a 10 % default, off after a 10 % daily loss). Recorded in `CLAUDE.md` decision 12; spec `docs/specs/full-access-live-orders.md` v0.2.

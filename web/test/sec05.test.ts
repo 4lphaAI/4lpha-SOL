@@ -64,8 +64,9 @@ describe("sanitizeContext: URL param allowlist", () => {
     expect(sanitizeContext({ strategyId: "grid" }).strategyId).toBe("grid");
   });
 
-  it("allowed strategyId regime-switch passes through", () => {
-    expect(sanitizeContext({ strategyId: "regime-switch" }).strategyId).toBe("regime-switch");
+  it("allowed strategyId regime passes through; the page slug regime-switch is not an id", () => {
+    expect(sanitizeContext({ strategyId: "regime" }).strategyId).toBe("regime");
+    expect(sanitizeContext({ strategyId: "regime-switch" }).strategyId).toBeUndefined();
   });
 
   it("unknown strategyId is dropped silently", () => {

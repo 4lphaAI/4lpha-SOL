@@ -6,6 +6,7 @@ import React from "react";
 import { DCLogic, css } from "./runtime";
 import WalletButton from "../wallet/WalletButton";
 import TickerScreen from "./Ticker";
+import { askSigma } from "../copilot/AskSigmaButton";
 
 export default class MainScreen extends DCLogic {
   constructor(props) {
@@ -31,7 +32,13 @@ export default class MainScreen extends DCLogic {
     const card = (o) => Object.assign({
       cat: CAT[o.kind], hasSide: false, side: '', sideColor: '', sideBg: '', levStyle: 'color: #FFFFFF; background-color: #3A3F43', coin: COIN[o.market],
       isCarry: o.kind === 'carry', isGrid: o.kind === 'grid', isRegime: o.kind === 'regime',
-      aprColor: 'var(--ink-1)', bars: o.byYear ? yearBars(o.byYear) : [], hasChart: !!o.byYear, noChart: !o.byYear, noChartText: 'PENDING'
+      aprColor: 'var(--ink-1)', bars: o.byYear ? yearBars(o.byYear) : [], hasChart: !!o.byYear, noChart: !o.byYear, noChartText: 'PENDING',
+      // "Ask Copilot": opens Sigma with a question about this card (history, risks, the signal now).
+      ask: () => askSigma(o.kind === 'carry'
+        ? 'Give me an overview of ' + o.market + ' Neutral Carry: history by year, funding now and the main risks.'
+        : o.kind === 'grid'
+          ? 'Explain ' + o.market + ' Grid: how it works, its risks and its outcome distribution.'
+          : 'How is ' + o.market + ' Regime Switch reading the market now, and how did it do against Neutral Carry?')
     }, o);
     const carry = (m, avg, byYear, dd, tim, buf, period) => card({ kind: 'carry', name: m + ' Neutral Carry', market: m, t2: 'Delta-neutral', t3: '1x',
       aprLabel: 'Backtest ' + period + ' avg, history', apr: pct(avg), sub: '2026 so far: ' + pct(byYear[byYear.length - 1][1]) + ' a year', byYear,
@@ -357,6 +364,10 @@ export default class MainScreen extends DCLogic {
 {" "}
 <div style={{ display: "flex", gap: "8px" }}>
 {" "}
+<button type="button" className="fl-btn fl-btn--secondary fl-btn--lg" onClick={item.ask} style={{ position: "relative", zIndex: "2", flex: "1", gap: "6px" }}>
+<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c.4 3.2 1.4 5.6 3 7.2 1.6 1.6 4 2.6 7.2 3-3.2.4-5.6 1.4-7.2 3-1.6 1.6-2.6 4-3 7.2-.4-3.2-1.4-5.6-3-7.2-1.6-1.6-4-2.6-7.2-3 3.2-.4 5.6-1.4 7.2-3 1.6-1.6 2.6-4 3-7.2z" fill="currentColor" /></svg>
+{"Ask Copilot"}
+</button>
 <a href={item.href} className="fl-btn fl-btn--primary fl-btn--lg" style={{ position: "relative", zIndex: "2", flex: "1", textDecoration: "none" }}>
 {"Hire Now"}
 </a>

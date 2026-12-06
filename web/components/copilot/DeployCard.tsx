@@ -10,32 +10,41 @@ export type DeployBlockData = {
   operationId?: string | null;
 };
 
-type OperationStatus = "pending" | "confirming" | "confirmed" | "failed" | "unknown";
+/** Operation status from docs/API.md (deploy, withdraw, revoke), plus "unknown" when it cannot be read. */
+export const OPERATION_STATUSES = ["awaiting_signatures", "submitted", "partially_landed", "confirmed", "failed", "expired"] as const;
+export type OperationStatus = (typeof OPERATION_STATUSES)[number] | "unknown";
 
 type OperationState = {
   status: OperationStatus;
+  /** The first landed transaction's signature, for the Solscan link. */
   txSignature?: string | null;
-  note?: string;
 };
 
 const STATUS_LABEL: Record<OperationStatus, string> = {
-  pending: "Waiting",
-  confirming: "Confirming on-chain",
+  awaiting_signatures: "Waiting for your signature",
+  submitted: "Confirming on-chain",
+  partially_landed: "One of two transactions went through",
   confirmed: "Deployed",
   failed: "Failed",
-  unknown: "Unknown",
+  expired: "Expired",
+  unknown: "Status unknown",
 };
+
+/** Reads `GET /v1/operations/:id` (`{ kind, status, transactions: [{ id, signature, landed, error? }], updatedAt }`). */
+export function parseOperation(json: unknown): OperationState {
+  const d = (json as { data?: { status?: unknown; transactions?: unknown } } | null)?.data;
+  const raw = typeof d?.status === "string" ? d.status : "";
+  const status: OperationStatus = (OPERATION_STATUSES as readonly string[]).includes(raw) ? (raw as OperationStatus) : "unknown";
+  const txs = Array.isArray(d?.transactions) ? (d.transactions as Array<{ signature?: unknown; landed?: unknown }>) : [];
+  const landed = txs.find((t) => t && t.landed === true && typeof t.signature === "string");
+  return { status, txSignature: landed ? (landed.signature as string) : null };
+}
 
 async function fetchOperationStatus(operationId: string): Promise<OperationState> {
   try {
     const res = await fetch(`/api/plane/v1/operations/${encodeURIComponent(operationId)}`);
     if (!res.ok) return { status: "unknown" };
-    const json = (await res.json()) as { data?: { status?: string; txSignature?: string | null; note?: string } };
-    const raw = json.data?.status ?? "unknown";
-    const status: OperationStatus = ["pending", "confirming", "confirmed", "failed"].includes(raw)
-      ? (raw as OperationStatus)
-      : "unknown";
-    return { status, txSignature: json.data?.txSignature, note: json.data?.note };
+    return parseOperation(await res.json());
   } catch {
     return { status: "unknown" };
   }
@@ -43,7 +52,7 @@ async function fetchOperationStatus(operationId: string): Promise<OperationState
 
 function statusIcon(s: OperationStatus): string {
   if (s === "confirmed") return "success";
-  if (s === "failed") return "warning";
+  if (s === "failed" || s === "expired" || s === "partially_landed" || s === "unknown") return "warning";
   return "refresh";
 }
 
@@ -61,13 +70,13 @@ export function DeployCard({ data }: { data: DeployBlockData }) {
     });
   }, [data.operationId]);
 
-  const deployHref = data.strategyId === "neutral-carry" || data.strategyId === "grid" || data.strategyId === "regime-switch"
+  const deployHref = data.strategyId === "neutral-carry" || data.strategyId === "grid" || data.strategyId === "regime"
     ? `/deploy/${encodeURIComponent(data.strategyId)}`
     : `/hire/fund`;
 
   const loading = !!data.operationId && !fetchState.loaded;
   const op = fetchState.loaded ? fetchState.op : null;
-  const spin = loading || op?.status === "pending" || op?.status === "confirming";
+  const spin = loading || op?.status === "awaiting_signatures" || op?.status === "submitted";
   const statusLabel = loading ? "Checking status" : (op ? STATUS_LABEL[op.status] : null);
 
   return (
@@ -81,8 +90,8 @@ export function DeployCard({ data }: { data: DeployBlockData }) {
           <span className={styles.market}>{data.market}-PERP</span>
         </div>
         {statusLabel && (
-          <span className={`${styles.badge} ${op?.status === "confirmed" ? styles.badgeOk : op?.status === "failed" ? styles.badgeErr : styles.badgePending}`} aria-live="polite">
-            <Icon name={statusIcon(op?.status ?? "pending")} size={12} className={spin ? styles.spin : undefined} />
+          <span className={`${styles.badge} ${op?.status === "confirmed" ? styles.badgeOk : op?.status === "failed" || op?.status === "expired" ? styles.badgeErr : styles.badgePending}`} aria-live="polite">
+            <Icon name={statusIcon(op?.status ?? "submitted")} size={12} className={spin ? styles.spin : undefined} />
             {statusLabel}
           </span>
         )}

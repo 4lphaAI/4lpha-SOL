@@ -16,6 +16,22 @@ type Props = {
 
 type DragPos = { left: number; bottom: number };
 
+/** Event a page button dispatches to open Sigma with a question: `sigma:ask` with `{ text }`. */
+export const SIGMA_ASK_EVENT = "sigma:ask";
+
+/** Opens the floating Sigma panel and sends the question (used by "Ask Copilot" buttons). */
+export function askSigma(text: string): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(SIGMA_ASK_EVENT, { detail: { text } }));
+}
+
+/** The app runs at html{zoom:1.1}: CSS px are drawn that many times larger than window/pointer px. */
+function appZoom(): number {
+  if (typeof window === "undefined") return 1;
+  const z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--app-zoom"));
+  return Number.isFinite(z) && z > 0 ? z : 1;
+}
+
 /** True for Cmd+K (Mac) or Ctrl+K (others), without other modifiers. */
 export function isLauncherShortcut(e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">): boolean {
   return e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
@@ -30,13 +46,17 @@ export function AskSigmaButton({ context, label = "Ask Sigma" }: Props) {
   const [hover, setHover] = useState(false);
   const [busy, setBusy] = useState(false);
   const [justFinished, setJustFinished] = useState(false);
+  const [poked, setPoked] = useState(false);
   const [dragPos, setDragPos] = useState<DragPos | null>(null);
   const [dragging, setDragging] = useState(false);
   const [mobile, setMobile] = useState(false);
+  // A question from a page button, sent once the panel is open.
+  const [ask, setAsk] = useState<{ id: number; text: string } | null>(null);
 
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
   const finishTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pokeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const wasBusy = useRef(false);
   const dragRef = useRef<{ px: number; py: number; ox: number; ob: number; moved: boolean } | null>(null);
 
@@ -44,7 +64,12 @@ export function AskSigmaButton({ context, label = "Ask Sigma" }: Props) {
   useEffect(() => {
     try {
       const s = localStorage.getItem("sigma-dock-pos");
-      if (s) setDragPos(JSON.parse(s) as DragPos);
+      if (s) {
+        const p = JSON.parse(s) as Partial<DragPos> | null;
+        // Ignore a saved position that is not two finite numbers (it would hide the mascot).
+        if (p && Number.isFinite(p.left) && Number.isFinite(p.bottom)) setDragPos({ left: p.left as number, bottom: p.bottom as number });
+        else localStorage.removeItem("sigma-dock-pos");
+      }
     } catch {}
   }, []);
 
@@ -54,6 +79,18 @@ export function AskSigmaButton({ context, label = "Ask Sigma" }: Props) {
     check();
     window.addEventListener("resize", check);
     return () => window.removeEventListener("resize", check);
+  }, []);
+
+  // "Ask Copilot" buttons on the page: open the panel and send their question.
+  useEffect(() => {
+    const onAsk = (e: Event) => {
+      const text = (e as CustomEvent<{ text?: unknown }>).detail?.text;
+      if (typeof text !== "string" || !text.trim()) return;
+      setAsk({ id: Date.now(), text: text.trim().slice(0, 500) });
+      setOpen(true);
+    };
+    window.addEventListener(SIGMA_ASK_EVENT, onAsk);
+    return () => window.removeEventListener(SIGMA_ASK_EVENT, onAsk);
   }, []);
 
   // Keyboard shortcut Cmd/Ctrl+K.
@@ -79,7 +116,13 @@ export function AskSigmaButton({ context, label = "Ask Sigma" }: Props) {
     return () => document.removeEventListener("mousemove", onMouse);
   }, [open]);
 
-  useEffect(() => () => clearTimeout(finishTimer.current), []);
+  useEffect(() => () => { clearTimeout(finishTimer.current); clearTimeout(pokeTimer.current); }, []);
+
+  const onPoke = useCallback(() => {
+    clearTimeout(pokeTimer.current);
+    setPoked(true);
+    pokeTimer.current = setTimeout(() => setPoked(false), 900);
+  }, []);
 
   const onBusyChange = useCallback((b: boolean) => {
     setBusy(b);
@@ -94,7 +137,7 @@ export function AskSigmaButton({ context, label = "Ask Sigma" }: Props) {
   const close = useCallback(() => setOpen(false), []);
   const size = mobile ? 60 : 72;
   const box = size + 4;
-  const pet = petStateFor({ busy, justFinished, hover: hover && !open });
+  const pet = poked ? "jumping" : petStateFor({ busy, justFinished, hover: hover && !open });
 
   // --- Drag handlers ---
 
@@ -123,8 +166,9 @@ export function AskSigmaButton({ context, label = "Ask Sigma" }: Props) {
       setDragging(true);
       setOpen(false);
     }
-    const left = Math.max(0, Math.min(window.innerWidth - box, s.ox + dx));
-    const bottom = Math.max(0, Math.min(window.innerHeight - box, s.ob - dy));
+    const z = appZoom();
+    const left = Math.max(0, Math.min(window.innerWidth - box * z, s.ox + dx));
+    const bottom = Math.max(0, Math.min(window.innerHeight - box * z, s.ob - dy));
     setDragPos({ left, bottom });
   };
 
@@ -136,7 +180,12 @@ export function AskSigmaButton({ context, label = "Ask Sigma" }: Props) {
       setOpen((v) => !v);
     } else {
       setDragging(false);
-      try { localStorage.setItem("sigma-dock-pos", JSON.stringify(dragRef.current ? { left: Math.max(0, Math.min(window.innerWidth - box, s.ox + (e.clientX - s.px))), bottom: Math.max(0, Math.min(window.innerHeight - box, s.ob - (e.clientY - s.py))) } : dragPos)); } catch {}
+      try {
+        const z = appZoom();
+        const left = Math.max(0, Math.min(window.innerWidth - box * z, s.ox + (e.clientX - s.px)));
+        const bottom = Math.max(0, Math.min(window.innerHeight - box * z, s.ob - (e.clientY - s.py)));
+        localStorage.setItem("sigma-dock-pos", JSON.stringify({ left, bottom }));
+      } catch {}
     }
     dragRef.current = null;
   };
@@ -144,21 +193,19 @@ export function AskSigmaButton({ context, label = "Ask Sigma" }: Props) {
   // Dock position: use dragPos when set, otherwise default bottom-right.
   const dockOnLeft = !!dragPos && dragPos.left < (typeof window !== "undefined" ? window.innerWidth : 1280) / 2;
 
+  // Positions are stored in window px. Inside the zoomed page a CSS px is --app-zoom window px
+  // (and 100vw/100dvh measure that much more than the window), so divide by it. The clamp is
+  // CSS, so the mascot also stays on screen when the window shrinks later (devtools, resize).
   const dockStyle: React.CSSProperties = dragPos
     ? {
-        left: `${Math.min(dragPos.left, (typeof window !== "undefined" ? window.innerWidth : 1280) - box)}px`,
-        bottom: `${Math.min(dragPos.bottom, (typeof window !== "undefined" ? window.innerHeight : 800) - box)}px`,
+        left: `max(0px, min(calc(${dragPos.left}px / var(--app-zoom, 1)), calc(100vw / var(--app-zoom, 1) - ${box}px)))`,
+        bottom: `max(0px, min(calc(${dragPos.bottom}px / var(--app-zoom, 1)), calc(100dvh / var(--app-zoom, 1) - ${box}px)))`,
         right: "auto",
       }
     : {};
 
-  // Anchor for the panel: when dragged, position panel next to the dock.
-  const anchor = dragPos
-    ? {
-        left: Math.max(16, Math.min(dragPos.left, (typeof window !== "undefined" ? window.innerWidth : 1280) - 436)),
-        bottom: dragPos.bottom + box + 12,
-      }
-    : null;
+  // The panel never follows the mascot: it always opens at one fixed spot (bottom right),
+  // so dragging the launcher anywhere cannot push the panel off screen.
 
   return (
     <>
@@ -206,8 +253,9 @@ export function AskSigmaButton({ context, label = "Ask Sigma" }: Props) {
         triggerRef={triggerRef}
         onBusyChange={onBusyChange}
         petState={pet}
-        anchor={anchor}
+        onPoke={onPoke}
         mobile={mobile}
+        ask={ask}
       />
     </>
   );

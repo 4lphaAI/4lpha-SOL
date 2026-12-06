@@ -42,6 +42,7 @@ import grid_setup from "./grid_setup";
 import regime_status from "./regime_status";
 import my_agent from "./my_agent";
 import deploy_setup from "./deploy_setup";
+import market_view from "./market_view";
 
 export const PLAYBOOKS: Record<string, Playbook> = {
   explain,
@@ -50,12 +51,15 @@ export const PLAYBOOKS: Record<string, Playbook> = {
   regime_status,
   my_agent,
   deploy_setup,
+  market_view,
 };
 
 // Guard runs at import time so a future bad edit is caught immediately.
 validatePlaybooks(PLAYBOOKS);
 
 const INTENT_RULES: Array<{ pattern: RegExp; playbook: string }> = [
+  // Market reading (long, short, analysis) unless the question is about one of the agents.
+  { pattern: /^(?![\s\S]*\b(carry|grid|regime|agent|deploy|deposit)\b)[\s\S]*(\b(long|short|buy|sell|analy[sz]e|analysis|outlook|trend|chart|bullish|bearish)\b|phân tích|thị trường|xu hướng|\bmua\b|\bbán\b)/i, playbook: "market_view" },
   // Carry worth-it check comes before generic "worth" to avoid false matches
   { pattern: /\b(worth\s*it|is\s*it\s*(good|worth|right)|should\s*i|profit|apy|apr|expected\s*return|how\s*much\s*(can|will|do)|earn|yield|funding\s*rate|make\s*money)\b/i, playbook: "carry_worth_it" },
   { pattern: /\bgrid\b/i, playbook: "grid_setup" },

@@ -82,9 +82,11 @@ function symbolOf(t: string): { symbol?: OrderSymbol; unsupported?: string } {
 
 /** Pulls one trigger (stop loss or take profit) and removes its words from the text. */
 function takeTrigger(t: string, words: string): { trigger?: { value: string; unit: TriggerUnit }; rest: string } {
+  // "sl 2%" (word first) wins over "5% sl", and "5% sl" may not take a number that follows another
+  // trigger word: in "tp 5% sl 2%" the 5 is the take profit, not the stop.
   const patterns: Array<[RegExp, TriggerUnit, number]> = [
-    [new RegExp(String.raw`${NUM}\s*%\s*(?:${words})`, "i"), "pct", 1],
     [new RegExp(String.raw`(?:${words})\s*(?:of|at|=|:)?\s*${NUM}\s*%`, "i"), "pct", 1],
+    [new RegExp(String.raw`(?<!(?:${TRIGGER_WORDS})\s*(?:of|at|=|:)?\s*)${NUM}\s*%\s*(?:${words})`, "i"), "pct", 1],
     [new RegExp(String.raw`(?:${words})\s*(?:of|at|=|:)?\s*\$\s*${NUM}\s*(?:loss|usd|usdc)\b`, "i"), "usd_loss", 1],
     [new RegExp(String.raw`(?:${words})\s*(?:at|@|=|:)?\s*\$?\s*${NUM}(?!\s*%)`, "i"), "price", 1],
   ];
@@ -100,10 +102,20 @@ function takeTrigger(t: string, words: string): { trigger?: { value: string; uni
 
 const STOP_WORDS = String.raw`stop[\s-]*loss|stoploss|stop|sl|cắt\s*lỗ|cat\s*lo`;
 const TP_WORDS = String.raw`take[\s-]*profit|takeprofit|tp|chốt\s*lời|chot\s*loi`;
+const TRIGGER_WORDS = `${STOP_WORDS}|${TP_WORDS}`;
+
+/** Orders are short. Longer text is not read as an order (it goes to the model), which also bounds regex work. */
+export const MAX_ORDER_TEXT = 400;
 
 /** Reads order fields from one message. Pure; no I/O. */
 export function parseOrderText(text: string): ParseResult {
+  if (text.length > MAX_ORDER_TEXT) return { fields: {}, isOrder: false };
   let t = ` ${text.replace(/\s+/g, " ")} `;
+  // "8 percent" / "8 pct" / "8 phần trăm" mean 8 %, never a price of 8.
+  t = t.replace(/(\d)\s*(?:percent|per\s*cent|pct|phần\s*trăm|phan\s*tram)(?![\p{L}])/giu, "$1%");
+  // Shorthand like "$1k" or "2.5m" is not read: dropping only the "k" would turn $1k into $1. The number
+  // stays in the user's text, so the unused-number check stops the order and the card asks.
+  t = t.replace(new RegExp(String.raw`\$?\s*${NUM}\s*[kKmMbB](?![\p{L}])`, "gu"), " ");
   const fields: OrderFields = {};
 
   // "lose at most $10" / "risk $10": a USDC loss at the stop.
@@ -178,6 +190,8 @@ function numberTokens(text: string): Array<Set<string>> {
   for (const m of text.matchAll(new RegExp(NUM, "g"))) {
     const n = normalizeNumber(m[1]!);
     if (n) out.push(new Set([n, String(Number(n))]));
+    // A zero is still a number the user wrote ("0x", "$0"): no field can take it, so the order stops.
+    else out.push(new Set(["0"]));
   }
   return out;
 }

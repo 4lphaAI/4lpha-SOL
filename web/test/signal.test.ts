@@ -89,3 +89,21 @@ describe("no invented data", () => {
     expect(String(tool?.content)).toContain('"dataSource":"sample"');
   });
 });
+
+describe("carry signal on hourly funding", () => {
+  const s = { id: "neutral-carry", name: "Neutral Carry", markets: ["SOL"], defaultMarket: "SOL" } as unknown as import("@/lib/types").Strategy;
+  const hourly = (rate: string, n: number) => ({ symbol: "SOL", interval: "1h", points: Array.from({ length: n }, (_, i) => ({ t: String(i), rate })) });
+  it("averages the last 168 hours, not the last 7 points", () => {
+    const pts = hourly("0.000001", 168);
+    pts.points.splice(-7, 7, ...Array.from({ length: 7 }, (_, i) => ({ t: `x${i}`, rate: "0.001" })));
+    const c = carrySignalCard(pts, "SOL", s);
+    expect(c.rows.find((r) => r.label === "Days of data")?.value).toBe("7 of 7");
+    expect(c.rows.find((r) => r.label === "Source")?.value).toBe("Phoenix funding, hourly");
+    // 7 hot hours out of 168 move the average, but it is not the hot rate itself.
+    expect(c.rows[0]?.value).not.toBe("876.0 % a year");
+  });
+  it("needs six days of hourly data", () => {
+    expect(carrySignalCard(hourly("0.00001", 100), "SOL", s).state).toBe("unknown");
+    expect(carrySignalCard(hourly("0.00001", 150), "SOL", s).state).toBe("met");
+  });
+});

@@ -84,7 +84,7 @@ export function buildVerdictBlock(
       value: `${formatMicro(economics.bufferMicro)} USDC`,
     },
     {
-      label: "30-day funding received (backtest)",
+      label: "Funding at this size, last 30 days (Phoenix, settled)",
       value: maybeFormatMicro(d30.earnedMicro.value),
       ...(d30.earnedMicro.value !== null
         ? { tone: BigInt(d30.earnedMicro.value) >= 0n ? ("profit" as const) : ("loss" as const) }

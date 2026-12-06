@@ -56,6 +56,13 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
   return json.data;
 }
 
+/** Contract: at most one active agent, plus stopped ones for history. Picks the active one, else the newest. */
+export function ownerAgent(list: unknown): ({ agentId: string; state?: string } & Record<string, unknown>) | null {
+  if (!Array.isArray(list)) return null;
+  const agents = list.filter((x): x is { agentId: string; state?: string } & Record<string, unknown> => !!x && typeof (x as { agentId?: unknown }).agentId === "string");
+  return agents.find((x) => x.state !== "stopped") ?? agents[0] ?? null;
+}
+
 export const plane = {
   /**
    * True when strategy, backtest and agent data are fixtures, not live.
@@ -64,6 +71,8 @@ export const plane = {
   get sample() {
     return usingFixtures();
   },
+  /** Markets, funding and candles are live: from the plane, or from Phoenix when there is no plane. */
+  liveMarkets: true,
   strategies: async () => (await call<Strategy[]>("GET", "/v1/strategies")).filter((s) => s.enabled),
   markets: () => call<Market[]>("GET", "/v1/markets"),
   funding: (symbol: string, source: string) =>
@@ -72,7 +81,14 @@ export const plane = {
   candles: (symbol: string) =>
     call<unknown>("GET", `/v1/markets/${encodeURIComponent(symbol)}/candles?interval=4h&limit=120`),
   backtest: (strategyId: string) => call<unknown>("GET", `/v1/strategies/${encodeURIComponent(strategyId)}/backtest`),
-  agent: (owner: string) => call<unknown>("GET", `/v1/agents/${encodeURIComponent(owner)}`),
-  activity: (owner: string) => call<unknown>("GET", `/v1/agents/${encodeURIComponent(owner)}/activity`),
+  /** The owner's agents, newest first (docs/API.md `GET /v1/owners/:owner/agents`). */
+  ownerAgents: (owner: string) => call<unknown[]>("GET", `/v1/owners/${encodeURIComponent(owner)}/agents`),
+  /** The owner's active agent (or the newest one), or null when there is none. */
+  agent: async (owner: string) => ownerAgent(await call<unknown[]>("GET", `/v1/owners/${encodeURIComponent(owner)}/agents`)),
+  /** Activity of the owner's active agent (docs/API.md `GET /v1/agents/:agentId/activity`), or null. */
+  activity: async (owner: string) => {
+    const a = ownerAgent(await call<unknown[]>("GET", `/v1/owners/${encodeURIComponent(owner)}/agents`));
+    return a ? call<unknown>("GET", `/v1/agents/${encodeURIComponent(a.agentId)}/activity`) : null;
+  },
   validate: (draft: DraftRequest) => call<DraftResult>("POST", "/v1/drafts/validate", draft),
 };

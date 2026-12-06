@@ -11,7 +11,7 @@ export default async function CopilotPage({ searchParams }: { searchParams: Prom
   const initial = (Array.isArray(q) ? q[0] : q)?.slice(0, 500) ?? "";
   return (
     <div className="fl-page sw-page">
-      <MarketplaceHeader />
+      <MarketplaceHeader active="chat" />
       <SigmaWorkspace initialQuestion={initial} sample={usingFixtures()} />
     </div>
   );

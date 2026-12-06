@@ -612,3 +612,20 @@ html{zoom:1.1}
 .sol-pill{display:inline-flex;align-items:center;height:32px;padding:0 14px;border:none;border-radius:8px;background:transparent;color:var(--ink-2);font:500 14px/1 var(--font-sans);cursor:pointer;transition:var(--transition-control)}
 .sol-pill:hover{color:var(--ink-1)}
 .sol-pill--on{background:var(--raised-3);color:var(--ink-1)}
+/* Phone width fixes: header, steps and large buttons stay inside the viewport */
+@media (max-width:520px){
+.fl-header{min-width:0}
+.fl-header .fl-netbtn span{display:none}
+.fl-header .fl-netbtn{padding:0 var(--space-4)}
+.fl-header .fl-btn{padding:0 var(--space-4)}
+.fl-btn{max-width:100%}
+.fl-btn--lg{white-space:normal;text-align:center;height:auto;min-height:var(--control-h-lg);padding-top:var(--space-3);padding-bottom:var(--space-3)}
+.fl-steps{flex-wrap:wrap;row-gap:var(--space-3)}
+}
+/* Tablet width fixes: header drops the search box and compacts */
+@media (max-width:980px){
+.fl-header .fl-input-wrap{display:none}
+.fl-header .fl-netbtn span{display:none}
+.fl-header .fl-netbtn{padding:0 var(--space-4)}
+.fl-header .fl-navlink{padding-left:6px!important;padding-right:6px!important}
+}

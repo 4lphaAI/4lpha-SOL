@@ -98,6 +98,15 @@ export type AgentCardEvent = {
   markets: string[];
   facts: Array<{ label: string; value: string }>;
   permissions: Permission[];
+  /** Backtest history per market (labelled, never a forecast), when the plane has one. */
+  history?: Record<string, AgentHistory>;
+};
+
+export type AgentHistory = {
+  label: string;
+  stats: Array<{ label: string; value: string; tone?: "profit" | "loss" }>;
+  byYear: Array<{ label: string; value: number; text: string }>;
+  note: string;
 };
 
 /** A button the copilot offers. It either sends a message (optionally with a code-checked choice) or opens a page. */
@@ -137,6 +146,8 @@ export type CopilotEvent =
   | { type: "question"; question: QuestionEvent }
   | { type: "strategy_card"; card: StrategyCardEvent }
   | { type: "error"; message: string }
+  /** Free messages left in this guest session (code-built; shown under the composer). */
+  | { type: "quota"; limit: number; remaining: number; enforced: boolean; signedIn: boolean }
   | { type: "done" };
 
 export type LegacyCopilotEvent = { type: "tool_start" | "tool_result"; tool: string; label: string };

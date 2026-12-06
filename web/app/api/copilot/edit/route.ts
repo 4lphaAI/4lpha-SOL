@@ -1,6 +1,6 @@
 import { editSession, loadSession, ownUserMessageIndex, stripCodeNotes, userTurn } from "@/lib/copilot/engine";
 import { jsonError, sseResponse } from "@/lib/copilot/http";
-import { guardLlmRun, safeErrorMessage } from "@/lib/copilot/llm-guard";
+import { guardLlmRun, safeErrorMessage, quotaEvent } from "@/lib/copilot/llm-guard";
 import { llmClient } from "@/lib/llm";
 import { plane } from "@/lib/plane";
 import { scrub } from "@/lib/scrub";
@@ -39,6 +39,7 @@ export async function POST(req: Request) {
   // editSession keeps the old message; drop it so userTurn adds the edited text once.
   session.messages = session.messages.slice(0, index);
   return sseResponse(session.id, async (emit) => {
+    emit(quotaEvent(session));
     try {
       await userTurn(session, text, llmClient(), plane, emit, undefined, req.signal);
     } catch (error) {

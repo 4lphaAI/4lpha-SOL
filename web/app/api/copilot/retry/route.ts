@@ -1,6 +1,6 @@
 import { loadSession, retryableUserText, retrySession, stripCodeNotes, userTurn } from "@/lib/copilot/engine";
 import { jsonError, sseResponse } from "@/lib/copilot/http";
-import { guardLlmRun, safeErrorMessage } from "@/lib/copilot/llm-guard";
+import { guardLlmRun, safeErrorMessage, quotaEvent } from "@/lib/copilot/llm-guard";
 import { llmClient } from "@/lib/llm";
 import { plane } from "@/lib/plane";
 
@@ -28,6 +28,7 @@ export async function POST(req: Request) {
   // retrySession keeps the user message; drop it so userTurn adds it once.
   session.messages = session.messages.slice(0, -1);
   return sseResponse(session.id, async (emit) => {
+    emit(quotaEvent(session));
     try {
       await userTurn(session, text, llmClient(), plane, emit, undefined, req.signal);
     } catch (error) {

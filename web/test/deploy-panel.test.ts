@@ -39,8 +39,8 @@ describe("CopilotPanel: buildInitialQuestion", () => {
     expect(buildInitialQuestion({ page: "strategy", strategyId: "grid" })).toBe("Tell me about Grid");
   });
 
-  it("strategy page with unknown strategyId uses id as name", () => {
-    expect(buildInitialQuestion({ page: "strategy", strategyId: "regime-switch", market: "SOL" })).toBe(
+  it("strategy page for regime names Regime Switch", () => {
+    expect(buildInitialQuestion({ page: "strategy", strategyId: "regime", market: "SOL" })).toBe(
       "Tell me about Regime Switch on SOL",
     );
   });
@@ -76,7 +76,7 @@ type DeployBlockData = {
 };
 
 function deployHref(strategyId: string): string {
-  return strategyId === "neutral-carry" || strategyId === "grid" || strategyId === "regime-switch"
+  return strategyId === "neutral-carry" || strategyId === "grid" || strategyId === "regime"
     ? `/deploy/${encodeURIComponent(strategyId)}`
     : "/hire/fund";
 }
@@ -90,8 +90,8 @@ describe("DeployCard: href logic", () => {
     expect(deployHref("grid")).toBe("/deploy/grid");
   });
 
-  it("regime-switch maps to /deploy/regime-switch", () => {
-    expect(deployHref("regime-switch")).toBe("/deploy/regime-switch");
+  it("regime (docs/API.md id) maps to /deploy/regime", () => {
+    expect(deployHref("regime")).toBe("/deploy/regime");
   });
 
   it("unknown strategy falls back to /hire/fund", () => {
@@ -104,25 +104,30 @@ describe("DeployCard: href logic", () => {
 // ---------------------------------------------------------------------------
 
 import operationFixture from "../fixtures/operations-op1.json";
+import { OPERATION_STATUSES, parseOperation } from "@/components/copilot/DeployCard";
 
 describe("DeployCard: operation status from fixture only", () => {
-  it("fixture has an id field (traceability)", () => {
-    expect(typeof operationFixture.data.id).toBe("string");
+  it("fixture matches the docs/API.md operation shape", () => {
+    expect(operationFixture.data.kind).toBe("deploy");
+    expect(Array.isArray(operationFixture.data.transactions)).toBe(true);
   });
 
-  it("fixture status is a known operation status string", () => {
-    const known = new Set(["pending", "confirming", "confirmed", "failed"]);
-    expect(known.has(operationFixture.data.status)).toBe(true);
+  it("fixture status is a docs/API.md operation status", () => {
+    expect((OPERATION_STATUSES as readonly string[]).includes(operationFixture.data.status)).toBe(true);
+    expect(parseOperation(operationFixture).status).toBe("submitted");
+  });
+
+  it("an unknown status reads as unknown; the landed signature is kept", () => {
+    expect(parseOperation({ data: { status: "pending" } }).status).toBe("unknown");
+    const sig = "5KTqQMEt9J6RaCXUpAzqnMJdnQjhiEzACHexsSMbTZNyKzpBRGmSxhvHemLg4WpBgYmz8ARHWS4nn8FiAfMNWzau";
+    const op = parseOperation({ data: { status: "partially_landed", transactions: [{ id: "a", signature: sig, landed: true }, { id: "b", signature: null, landed: false }] } });
+    expect(op).toEqual({ status: "partially_landed", txSignature: sig });
   });
 
   it("fixture does not contain model-generated text in status field", () => {
     // Status must be a code value, never a sentence the model could have written
     expect(operationFixture.data.status).toMatch(/^[a-z_]+$/);
     expect(operationFixture.data.status.length).toBeLessThan(20);
-  });
-
-  it("fixture has note field marking it as sample data", () => {
-    expect(operationFixture.data.note).toBe("sample");
   });
 });
 

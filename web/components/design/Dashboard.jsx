@@ -181,7 +181,7 @@ export default class DashboardScreen extends DCLogic {
 {" "}
 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
 {" "}
-<div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+<div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 12px" }}>
 {" "}
 <h1 style={{ margin: "0", font: "700 26px/1.1 var(--font-sans)", letterSpacing: "-0.02em" }}>
 {"Account"}
@@ -312,7 +312,7 @@ export default class DashboardScreen extends DCLogic {
 {" "}
 <section className="ac-card" aria-label="Agents">
 {" "}
-<div style={{ display: "flex", alignItems: "center", gap: "22px", padding: "0 20px", borderBottom: "1px solid var(--line-1)" }}>
+<div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 22px", padding: "0 20px", borderBottom: "1px solid var(--line-1)" }}>
 {" "}
 <span style={{ font: "600 15px/1 var(--font-sans)", padding: "16px 0", marginRight: "6px" }}>
 {"Agents"}

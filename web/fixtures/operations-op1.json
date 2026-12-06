@@ -1,13 +1,8 @@
 {
   "data": {
-    "id": "op1",
-    "type": "deploy",
-    "status": "confirming",
-    "strategyId": "neutral-carry",
-    "market": "SOL",
-    "createdAt": "2026-12-05T10:00:00Z",
-    "updatedAt": "2026-12-05T10:00:05Z",
-    "txSignature": null,
-    "note": "sample"
+    "kind": "deploy",
+    "status": "submitted",
+    "transactions": [{ "id": "start-1", "signature": null, "landed": false }],
+    "updatedAt": "2026-12-05T10:00:05Z"
   }
 }

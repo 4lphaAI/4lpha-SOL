@@ -6,7 +6,7 @@ import type { CopilotEvent, DraftRequest, DraftResult, QuestionEvent, SourceRef,
 import { SYSTEM_PROMPT } from "./prompt";
 import { buildQuestion, isSlot, type Slot } from "./questions";
 import { percentify } from "./rates";
-import { NEXT_STEP_IDS, agentCard, carryHistoryCard, carrySignalCard, gridHistoryCard, regimeHistoryCard, nextStepsCard, trendCard, type NextStepId } from "./cards";
+import { NEXT_STEP_IDS, agentCard, agentHistory, carryHistoryCard, carrySignalCard, gridHistoryCard, regimeHistoryCard, nextStepsCard, trendCard, type NextStepId } from "./cards";
 import type { Market } from "../types";
 import { getSessionStore, type SessionRecord, type SessionStore } from "./session-store";
 import { runCarryEconomicsTool, CARRY_ECONOMICS_ACTIVITY } from "./calc/carryTool";
@@ -17,6 +17,7 @@ import { outputViolation } from "./security";
 import { filterLinks } from "./links";
 import { walkToolResult } from "./sources";
 import { resolvePlaybook } from "./playbooks";
+import { briefForModel, buildBrief } from "./brief";
 import { liveCapErrors, liveOrdersEnabled, placeLiveOrder } from "./order/live";
 import { computeOrder } from "./order/compute";
 import { closeStoredPosition, draftOrder, draftSentence, executeStoredOrder, marketTerms, parseOrderText, restoreOrderState, type OrderBlockData, type OrderState } from "./order/handler";
@@ -28,6 +29,8 @@ export type PlaneReads = {
   candles?(symbol: string): Promise<unknown>;
   /** True when the data is fixtures, not live. */
   readonly sample?: boolean;
+  /** True when markets, funding and candles are live even though strategy data is sample (no plane yet). */
+  readonly liveMarkets?: boolean;
   backtest(strategyId: string): Promise<unknown>;
   agent(owner: string): Promise<unknown>;
   activity(owner: string): Promise<unknown>;
@@ -66,13 +69,16 @@ export type Session = {
 
 const MAX_STEPS = 12;
 const MAX_TURN_MS = 60_000;
+/** Tools whose figures come only from markets, funding and candles (live when plane.liveMarkets). */
+const MARKET_TOOLS = new Set(["market_brief", "market_snapshot", "funding_history", "carry_signal", "trend_signal", "carry_economics"]);
 /** Tools whose results carry market or backtest figures. */
-const DATA_TOOLS = new Set(["market_snapshot", "funding_history", "backtest_summary", "carry_signal", "trend_signal", "agent_status", "carry_economics", "buffer_check"]);
+const DATA_TOOLS = new Set(["market_brief", "market_snapshot", "funding_history", "backtest_summary", "carry_signal", "trend_signal", "agent_status", "carry_economics", "buffer_check"]);
 const MAX_QUESTIONS_PER_TURN = 2;
 const MAX_HISTORY = 40;
 
 const TOOL_ACTIVITY: Record<string, ToolActivity> = {
   product_facts: { action: "read", domains: ["strategy"], visibility: "primary", label: { running: "Reading strategy facts", done: "Read strategy facts" } },
+  market_brief: { action: "analyze", domains: ["market", "derivatives"], visibility: "primary", label: { running: "Reading the market", done: "Read the market" } },
   market_snapshot: { action: "read", domains: ["market", "derivatives"], visibility: "primary", label: { running: "Checking markets", done: "Checked markets" } },
   funding_history: { action: "read", domains: ["market", "derivatives"], visibility: "primary", label: { running: "Loading funding history", done: "Loaded funding history" } },
   backtest_summary: { action: "backtest", domains: ["strategy", "market"], visibility: "primary", label: { running: "Loading backtest", done: "Loaded backtest" } },
@@ -95,6 +101,12 @@ export const TOOLS: ToolSpec[] = [
     name: "product_facts",
     description: "What each enabled strategy does: markets, limits, presets, fees, rules, risks, permissions. Call before explaining or configuring a strategy.",
     parameters: { type: "object", properties: { strategyId: { type: "string" } } },
+  },
+  {
+    name: "market_brief",
+    description:
+      "Market analysis for one market in one card: price, 24h and 7-day change, a 7-day price chart, the 4h trend (ADX, EMAs), funding now and its 7-day average, the Neutral Carry entry rule, volume and open interest. Call it first for any analysis, outlook, long or short, buy or sell, or 'how is X doing' question. Then write the analysis.",
+    parameters: { type: "object", properties: { symbol: { type: "string", enum: ["SOL", "BTC", "ETH", "HYPE"] } }, required: ["symbol"] },
   },
   {
     name: "market_snapshot",
@@ -452,6 +464,22 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       const pick = id ? list.filter((s) => s.id === id) : list;
       return JSON.stringify({ strategies: cleanFacts(pick.length ? pick : list) });
     }
+    case "market_brief": {
+      const symbol = (str(args.symbol)?.toUpperCase() ?? session.answers.market ?? "SOL").replace(/[^A-Z0-9]/g, "").slice(0, 12) || "SOL";
+      const [markets, candles, funding, strategies] = await Promise.all([
+        plane.markets().catch(() => null),
+        plane.candles ? plane.candles(symbol).catch(() => null) : Promise.resolve(null),
+        plane.funding(symbol, "phoenix").catch(() => null),
+        plane.strategies().catch(() => [] as Strategy[]),
+      ]);
+      const brief = buildBrief({ symbol, markets, candles, funding, carry: strategies.find((x) => x.id === "neutral-carry"), live: !plane.sample || !!plane.liveMarkets });
+      const cardId = `b_${symbol}`;
+      if (!session.shownCards.has(cardId)) {
+        session.shownCards.add(cardId);
+        emitBlock(emit, "brief", 1, brief);
+      }
+      return JSON.stringify({ ...briefForModel(brief), sources: [sourceRef("phoenix", "Phoenix market data", markets)] });
+    }
     case "market_snapshot": {
       const data = await plane.markets();
       return JSON.stringify({ note: "fundingApr and fundingRate1h are the rate now, not an expected return. Rates are already in percent.", markets: percentify(data), sources: [sourceRef("phoenix", "Phoenix market data", data)] });
@@ -479,7 +507,7 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       }
       return JSON.stringify({
         label: "backtest",
-        note: card ? "Shown to the user as a table card. Summarize in one or two sentences; do not repeat the table." : "No card: this market has no backtest. Say so.",
+        note: card ? "Shown to the user as a card with a by-year chart and table. Do not copy the table. Write the analysis: what the years show, how 2026 compares, Phoenix's own shorter figure, and the risk." : "No card: this market has no backtest. Say so.",
         data: percentify(data),
         sources: [sourceRef("4lpha-backtest", "4lpha backtest", data)],
       });
@@ -488,12 +516,13 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       const list = await plane.strategies();
       const s = list.find((x) => x.id === strategyIdOf(args.strategyId));
       if (!s) return JSON.stringify({ error: "Unknown strategy. Use product_facts." });
-      const card = agentCard(s, str(args.market)?.toUpperCase());
+      const history = agentHistory(await plane.backtest(s.id).catch(() => null), s.id);
+      const card = agentCard(s, str(args.market)?.toUpperCase(), history);
       if (!session.shownCards.has(card.cardId)) {
         session.shownCards.add(card.cardId);
         emit({ type: "agent_card", card });
       }
-      return JSON.stringify({ shown: true, note: "The user sees the agent card with a market picker and a Set up button. End your turn now with one short sentence; do not call ask_user." });
+      return JSON.stringify({ shown: true, note: "The user sees the agent card with a market picker, history chart and a Set up button. Add two or three sentences on why it fits and the main risk; do not call ask_user." });
     }
     case "carry_signal": {
       const symbol = str(args.symbol)?.toUpperCase() ?? session.answers.market ?? "SOL";
@@ -502,11 +531,11 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       if (!s.markets.includes(symbol)) return JSON.stringify({ error: `No Neutral Carry market for ${symbol}. Markets: ${s.markets.join(", ")}.` });
       const funding = await plane.funding(symbol, "phoenix").catch(() => null);
       const card = carrySignalCard(funding, symbol, s);
-      if (!session.shownCards.has(card.cardId)) {
+      if (!session.shownCards.has(card.cardId) && !session.shownCards.has(`b_${symbol}`)) {
         session.shownCards.add(card.cardId);
         emit({ type: "signal_card", card });
       }
-      return JSON.stringify({ state: card.state, rows: card.rows, note: "The user sees this as a card with buttons. Explain in one or two sentences; no price prediction. Do not call offer_next_steps after this." });
+      return JSON.stringify({ state: card.state, rows: card.rows, note: "The user sees this as a card with buttons. Write the analysis under it; no price prediction. Do not call offer_next_steps after this." });
     }
     case "trend_signal": {
       const symbol = str(args.symbol)?.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12) || "SOL";
@@ -514,14 +543,14 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       const carry = strategies.find((x) => x.id === "neutral-carry");
       const candles = plane.candles ? await plane.candles(symbol).catch(() => null) : null;
       const card = trendCard(candles, symbol, carry);
-      if (!session.shownCards.has(card.cardId)) {
+      if (!session.shownCards.has(card.cardId) && !session.shownCards.has(`b_${symbol}`)) {
         session.shownCards.add(card.cardId);
         emit({ type: "signal_card", card });
       }
-      return JSON.stringify({ trend: card.state, rows: card.rows, note: "Shown as a card. Say in one or two sentences what the rule saw; it is not a forecast or advice. Never state a price or a target." });
+      return JSON.stringify({ trend: card.state, rows: card.rows, note: "Shown as a card. Write what the rule saw and what it means; it is not a forecast or advice. Never state a price target or an entry." });
     }
     case "offer_next_steps": {
-      if ([...session.shownCards].some((c) => c.startsWith("n_") || c.startsWith("s_") || c.startsWith("a_")))
+      if ([...session.shownCards].some((c) => c.startsWith("n_") || c.startsWith("s_") || c.startsWith("a_") || c.startsWith("b_")))
         return JSON.stringify({ skipped: "Buttons already on screen." });
       const ids = (Array.isArray(args.actions) ? args.actions : []).filter((x): x is NextStepId => (NEXT_STEP_IDS as readonly string[]).includes(String(x)));
       if (!ids.length) return JSON.stringify({ error: "Pick at least one action id." });
@@ -531,7 +560,7 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       const card = nextStepsCard(ids, s, str(args.market)?.toUpperCase() ?? session.answers.market);
       session.shownCards.add(card.cardId);
       emit({ type: "next_steps", card });
-      return JSON.stringify({ shown: true, note: "End your turn now. No more text." });
+      return JSON.stringify({ shown: true, note: "The buttons appear under your answer. If you have not written the answer for the data yet, write it now (no more tool calls). Otherwise end your turn with no text." });
     }
     case "agent_status": {
       const owner = session.walletAddress;
@@ -557,7 +586,7 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
         sessionPreset: session.answers.preset,
       });
       if (verdictBlock !== null) emitBlock(emit, "verdict", 1, verdictBlock);
-      if (plane.sample && output && !output.includes('"error"')) {
+      if (plane.sample && !plane.liveMarkets && output && !output.includes('"error"')) {
         const parsed = JSON.parse(output) as Record<string, unknown>;
         return JSON.stringify({ dataSource: "sample", note: SAMPLE_TOOL_NOTE, ...parsed });
       }
@@ -799,10 +828,11 @@ function toolMessageContent(value: string): string {
 }
 
 /** In sample mode, every card says so, so a fixture is never mistaken for the market. */
-function sampleEmit(emit: Emit): Emit {
+function sampleEmit(emit: Emit, liveMarkets = false): Emit {
   return (e) => {
     if (e.type === "history_card") emit({ type: e.type, card: { ...e.card, notes: [SAMPLE_NOTE, ...e.card.notes] } });
-    else if (e.type === "signal_card") emit({ type: e.type, card: { ...e.card, notes: [SAMPLE_NOTE, ...e.card.notes] } });
+    // Signal cards read live funding and candles when liveMarkets; only fixture data gets the sample note.
+    else if (e.type === "signal_card" && !liveMarkets) emit({ type: e.type, card: { ...e.card, notes: [SAMPLE_NOTE, ...e.card.notes] } });
     else emit(e);
   };
 }
@@ -849,15 +879,22 @@ export function turnUserText(session: Pick<Session, "messages">): string {
 }
 
 export async function runLoop(session: Session, client: LlmClient, plane: PlaneReads, rawEmit: Emit, signal?: AbortSignal): Promise<void> {
-  const base = plane.sample ? sampleEmit(rawEmit) : rawEmit;
+  const base = plane.sample ? sampleEmit(rawEmit, !!plane.liveMarkets) : rawEmit;
   let wrote = false;
+  // Follow-up buttons close the answer: held back until the text is written, then shown under it.
+  let heldNext: CopilotEvent | null = null;
   const emit: Emit = (e) => {
     if (e.type === "text_delta") wrote = true;
+    if (e.type === "next_steps") {
+      heldNext = e;
+      return;
+    }
     base(e);
   };
   try {
     await loopSteps(session, client, plane, emit, signal);
   } finally {
+    if (heldNext && !signal?.aborted) base(heldNext);
     // Once per finished answer (not while a question card waits for the user, nor after Stop).
     if (wrote && !session.pending.size && !signal?.aborted) base({ type: "disclaimer", text: notAdviceLine(lastUserText(session)) });
   }
@@ -865,6 +902,8 @@ export async function runLoop(session: Session, client: LlmClient, plane: PlaneR
 
 async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads, emit: Emit, signal?: AbortSignal): Promise<void> {
   const turnStartedAt = Date.now();
+  // True once the model has written text after the last data tool of this turn.
+  let answered = false;
   for (let step = 0; step < MAX_STEPS; step++) {
   if (signal?.aborted) return;
     if (Date.now() - turnStartedAt >= MAX_TURN_MS && step > 0) {
@@ -880,6 +919,8 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
     if (signal?.aborted) return;
     session.messages.push({ role: "assistant", content: res.content || null, tool_calls: res.toolCalls.length ? res.toolCalls : undefined });
     await persistSession(session);
+    if (res.content.trim()) answered = true;
+    if (res.toolCalls.some((c) => DATA_TOOLS.has(c.name) || c.name === "market_brief")) answered = false;
     if (res.content.trim()) {
       const violation = outputViolation(res.content, systemContent);
       if (violation) {
@@ -921,7 +962,7 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
         out = JSON.stringify({ error: "unavailable", note: "Data could not be loaded. Treat it as unknown." });
         ok = false;
       }
-      if (out !== null && plane.sample && DATA_TOOLS.has(call.name)) {
+      if (out !== null && plane.sample && DATA_TOOLS.has(call.name) && !(plane.liveMarkets && MARKET_TOOLS.has(call.name))) {
         const parsed = JSON.parse(out) as Record<string, unknown>;
         out = JSON.stringify({ dataSource: "sample", note: SAMPLE_TOOL_NOTE, ...parsed });
       }
@@ -978,8 +1019,9 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
       emit({ type: "error", message: "This turn reached its step limit. Start a new turn to continue." });
       return;
     }
-    // The buttons close the answer: no extra model call that would only add filler text.
-    if (stop || signal?.aborted) return;
+    // The buttons close the answer once it is written; a turn with data but no answer yet gets one more step.
+    if (signal?.aborted) return;
+    if (stop && answered) return;
     if (session.pending.size) return; // wait for the user's answers
   }
 }

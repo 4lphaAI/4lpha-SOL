@@ -34,3 +34,20 @@
 - Tests: 453 / 453 / 0 (25 files; 21 new in `web/test/order.test.ts`, figures checked by hand in comments). tsc and oxlint clean; red-team group green.
 - Seen on localhost:3000 with Full access on: "long $100 BTC with 10% stop loss" filled with no click (entry 51935.00, size 0.009627 BTC, liq 42197.19, stop 46741.50 for -50.00 USDC, paper cash 899.82); "buy 0.1 SOL" filled 0.1 SOL; "bán HYPE 50$ đòn bẩy 20" refused with "HYPE allows up to 10x, nearest valid 10"; Close position worked.
 - Open: paper TP and SL are not monitored over time (fixture prices do not move); paper account is per chat session; live order path needs `POST /v1/manual/orders/validate` and the owner-signed order builder from the plane (`plane/manual-trade`, not pushed yet).
+
+## 2026-12-06 (ICT) - web - colleague's agent: Sigma stress test before going public
+
+- Did: `web/test/stress/sigma-stress.test.ts` (offline: fixtures, code paths only, no LLM, nothing on chain) writes `web/test/stress/REPORT.md`. Groups: 93 phrasing cases EN/VI with expected fields; 2,000 seeded generated orders checked against an independent float reference; 5,000 random token strings plus huge inputs; engine concurrency and stored state; ruling 12 caps at their boundaries. Expectations use live full access (a draft there is placed with no click).
+- Found and fixed (each now a case in the stress test):
+  1. `parse.ts`: "tp 5% sl 2%" swapped stop and take profit (the "N% sl" form took the take-profit number). Word-first form now wins, and "N% word" cannot take a number that follows another trigger word.
+  2. `parse.ts`: "$1k" was read as $1 margin. Shorthand k/m/b is no longer read; the number stays unused, so the order stops and asks.
+  3. `compute.ts`: a limit price far from the mark (for example 0.0001) gave an order computed at that price with a huge size. New `limit_far_from_mark` refusal outside LIMIT_BAND_PCT = 25 % of the mark, with the nearest valid price. The 25 % value is a safeguard to confirm with the operator.
+  4. `parse.ts`: "0x" and "$0" were dropped silently (default 5x used). Zeros now count as user numbers, so the order stops.
+  5. `parse.ts`: "8 percent" was read as a price of 8. "percent", "pct", "phần trăm" now mean %.
+  6. `parse.ts`: a 10,000-digit message took 1.5 s (regex work). Text over 400 characters is not read as an order (MAX_ORDER_TEXT).
+  7. `paper.ts`: a stored paper account with negative cash was accepted on restore; now reset.
+  8. `handler.ts`: live leverage over the 5x cap was reported as "stop beyond liquidation"; now reported as the cap.
+- Tests: 546 / 546 / 0 (32 files; stress file 10 tests). tsc clean; oxlint exit 0 (warnings are in files outside this change).
+- Not covered offline: the model path (questions, red-team with a real model: `test/eval/live.mjs`, needs the colleague's go and key), the plane's live order endpoint (not built), 20 orders a day, 10 % daily loss stop and kill switch (plane side).
+
+- Update (colleague's ruling, 2026-12-06): no safeguard on limit prices; the `limit_far_from_mark` refusal and LIMIT_BAND_PCT were removed. A limit is drafted at the user's price and, in full access, placed automatically when the balance allows (paper: paper cash; live: the plane checks the real margin). Small prices now show up to 9 decimals so the card does not round a tiny limit onto its own liquidation price. Operator-owned parts (ruling 12 caps, delegation check, plane endpoints) unchanged. Tests: 546 / 546 / 0.

@@ -18,15 +18,24 @@ export type Handlers = {
   signal: (c: SignalCardEvent) => void;
   disclaimer: (text: string) => void;
   error: (message: string) => void;
+  /** Free messages left in this guest session. */
+  quota?: (q: QuotaInfo) => void;
 };
+
+export type QuotaInfo = { limit: number; remaining: number; enforced: boolean; signedIn: boolean };
 
 export async function streamCopilot(path: string, body: unknown, h: Handlers, signal?: AbortSignal): Promise<void> {
   const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal });
   if (!res.ok || !res.body) {
     let message = "The copilot is not available right now.";
     try {
-      const j = (await res.json()) as { error?: { message?: string } };
-      if (j.error?.message) message = j.error.message;
+      const j = (await res.json()) as { error?: { message?: string } | string; limit?: unknown };
+      if (typeof j.error === "object" && j.error?.message) message = j.error.message;
+      if (j.error === "rate_limit_exceeded") {
+        const limit = typeof j.limit === "number" ? j.limit : 0;
+        h.quota?.({ limit, remaining: 0, enforced: true, signedIn: false });
+        message = "You have used the free messages for this chat. Start a new chat to keep going (guests get up to 20 messages a day).";
+      }
     } catch {
       // keep the default sentence
     }
@@ -134,6 +143,11 @@ export function dispatch(chunk: string, h: Handlers) {
       break;
     case "error":
       h.error(String(payload.message ?? "Something went wrong."));
+      break;
+    case "quota":
+      if (typeof payload.limit === "number" && typeof payload.remaining === "number") {
+        h.quota?.({ limit: payload.limit, remaining: payload.remaining, enforced: payload.enforced === true, signedIn: payload.signedIn === true });
+      }
       break;
   }
 }

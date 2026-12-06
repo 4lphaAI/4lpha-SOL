@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Icon } from "@/components/ds/Icon";
-import { DRAFT_KEY, streamCopilot, type Handlers } from "@/lib/copilot/client";
+import { DRAFT_KEY, streamCopilot, type Handlers, type QuotaInfo } from "@/lib/copilot/client";
 import type { AgentCardEvent, CopilotAction, HistoryCardEvent, NextStepsEvent, QuestionEvent, SignalCardEvent, StrategyCardEvent } from "@/lib/types";
 import { buildGroupLabel, mergeSources, type SourceRef } from "@/lib/copilot/sources";
 import { NextSteps } from "./NextSteps";
@@ -17,6 +17,9 @@ import { StrategyCard } from "./StrategyCard";
 import { BlockBoundary, BlockFallback, isKnownBlock, makeBlockRef } from "./BlockBoundary";
 import { MultiQuestionPanel, type PanelAnswerPayload, type PanelQuestion } from "./MultiQuestionPanel";
 import { VerdictCard } from "./VerdictCard";
+import { MarketBriefCard } from "./MarketBriefCard";
+import type { BriefBlockData } from "@/lib/copilot/brief";
+import { useWallet } from "@/lib/wallet/WalletProvider";
 import type { VerdictBlockData } from "@/lib/copilot/verdict";
 import { DeployCard, type DeployBlockData } from "./DeployCard";
 import { SigmaPet } from "./SigmaPet";
@@ -24,7 +27,7 @@ import { OrderCard } from "./OrderCard";
 import type { OrderBlockData } from "@/lib/copilot/order/handler";
 import { ACCESS_KEY, ACCESS_SKIP_CONFIRM_KEY, DEFAULT_ACCESS, MAX_AUTO_STEPS, parseAccessMode, pickAutoStep, type AccessMode, type AutoSource, type AutoStep } from "@/lib/copilot/access";
 import { SECRET_WARNING, scrubClient } from "@/lib/copilot/scrub-client";
-import { liveCapsSentence } from "@/lib/copilot/order/live-caps";
+import { LIVE_CAPS } from "@/lib/copilot/order/live-caps";
 import { REDACTED, scrubStored } from "@/lib/copilot/scrub-core";
 
 /** True when scrubbed text still says something besides the removed secret. */
@@ -56,10 +59,11 @@ export type Item =
 type ModeId = "research" | "setup" | "mine";
 
 /** The three entry modes on the empty screen. Each opens a short list of starter questions. */
-const MODES: Array<{ id: ModeId; icon: string; title: string; text: string; prompts: string[] }> = [
+const MODES: Array<{ id: ModeId; icon: string; title: string; text: string; prompts: string[]; pet: import("@/lib/copilot/pet").PetState }> = [
   {
     id: "research",
     icon: "activity",
+    pet: "review",
     title: "Learn and Research",
     text: "How the agents work, what funding paid in past years and what it costs.",
     prompts: [
@@ -72,6 +76,7 @@ const MODES: Array<{ id: ModeId; icon: string; title: string; text: string; prom
   {
     id: "setup",
     icon: "activate",
+    pet: "running",
     title: "Set Up an Agent",
     text: "Neutral Carry, Grid or Regime Switch on Phoenix. You review and sign every step.",
     prompts: ["Set up a Neutral Carry agent for me", "Explain Grid and its outcome distribution", "How does Regime Switch choose what to run?"],
@@ -79,6 +84,7 @@ const MODES: Array<{ id: ModeId; icon: string; title: string; text: string; prom
   {
     id: "mine",
     icon: "wallet",
+    pet: "waving",
     title: "My Agent",
     text: "Status, positions, why it is holding, and how to stop and withdraw.",
     prompts: ["How is my agent doing?", "Why is my agent holding?", "How do I stop and withdraw?"],
@@ -120,17 +126,33 @@ type Props = {
   initialItems?: Item[];
   initialQuestion?: string;
   sample?: boolean;
+  /** Quick-start chips shown above the input when the chat is empty (panel mode). */
+  suggestions?: string[];
   onItems?: (items: Item[]) => void;
   /** Reports when a turn starts and ends (the floating launcher animates Sigma from it). */
   onBusyChange?: (busy: boolean) => void;
+  /** Reports whether the chat has any messages (panel header shows new-chat button). */
+  onHasMessages?: (has: boolean) => void;
+  /** Filled by Copilot with its reset() fn so the panel header can trigger new chat. */
+  newChatRef?: React.RefObject<(() => void) | null>;
+  /** Filled by Copilot with a send function, so a page button ("Ask Copilot") can ask a question. */
+  sendRef?: React.RefObject<((text: string) => void) | null>;
+  /** Placeholder for the composer. */
+  placeholder?: string;
+  /** Skip the big welcome screen (embedded in a side panel): show only the suggestion chips. */
+  minimalHome?: boolean;
 };
 
-export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sample = false, onItems, onBusyChange }: Props) {
+export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sample = false, suggestions = [], onItems, onBusyChange, onHasMessages, newChatRef, sendRef, placeholder, minimalHome = false }: Props) {
   const router = useRouter();
+  const wallet = useWallet();
   const [items, setItems] = useState<Item[]>(() => restoreItems(initialItems));
   const [input, setInput] = useState(initialQuestion);
   const [busy, setBusy] = useState(false);
+  // Free messages left in this guest session, from the server (null until the first answer).
+  const [quota, setQuota] = useState<QuotaInfo | null>(null);
   const [mode, setMode] = useState<ModeId | null>(null);
+  const [hoveredMode, setHoveredMode] = useState<ModeId | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
   const abortRef = useRef<AbortController | null>(null);
@@ -169,7 +191,8 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
     const el = listRef.current;
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
     onItemsRef.current?.(items);
-  }, [items]);
+    onHasMessages?.(items.length > 0);
+  }, [items, onHasMessages]);
 
   const changeAccess = (next: AccessMode) => {
     setAccess(next);
@@ -260,7 +283,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
           activeGroupIdRef.current = id;
           setItems((xs) => [
             ...xs,
-            { id, kind: "step_group", steps: [step], done: false, open: true },
+            { id, kind: "step_group", steps: [step], done: false, open: false },
           ]);
         }
       },
@@ -303,6 +326,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
       signal: (card) => setItems((xs) => [...xs, { id: nextId(), kind: "signal", card }]),
       disclaimer: (text) => setItems((xs) => [...xs, { id: nextId(), kind: "disclaimer", text }]),
       error: (text) => setItems((xs) => [...xs, { id: nextId(), kind: "error", text }]),
+      quota: (q) => setQuota(q),
       block: (ev) => {
         if (ev.blockType === "question_panel") {
           const d = ev.data as { panelId?: string; questions?: PanelQuestion[] } | null;
@@ -389,6 +413,23 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
       { id: nextId(), kind: "error", text: "Stopped. Nothing after this point was sent to you." },
     ]);
   };
+
+  const reset = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setItems([]);
+    setInput("");
+    setMode(null);
+    setHoveredMode(null);
+    setBusy(false);
+    // A new chat is a new guest session with its own free messages.
+    setQuota(null);
+  }, []);
+
+  // Expose reset for the panel header's new-chat button.
+  useEffect(() => {
+    if (newChatRef) newChatRef.current = reset;
+  }, [newChatRef, reset]);
 
   // Set while the browser scrubs a message, so a double press does not send twice.
   const scrubbingRef = useRef(false);
@@ -563,6 +604,19 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
     void send(text);
   };
 
+  // A page button outside the chat ("Ask Copilot" on a strategy card) asks through this.
+  const sendFromUserRef = useRef(sendFromUser);
+  useEffect(() => {
+    sendFromUserRef.current = sendFromUser;
+  });
+  useEffect(() => {
+    if (!sendRef) return;
+    sendRef.current = (text: string) => sendFromUserRef.current(text);
+    return () => {
+      sendRef.current = null;
+    };
+  }, [sendRef]);
+
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     sendFromUser(input);
@@ -622,20 +676,27 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
       {sample && (
         <div className="cp__sample" role="note">
           <Icon name="info" size={13} />
-          Demo mode: figures are sample data, not live Phoenix data.
+          Demo: prices and funding are live from Phoenix; strategy history and agent data are samples.
         </div>
       )}
       <div className="cp__list" ref={listRef} aria-live="polite">
-        {empty ? (
+        {empty && minimalHome ? (
+          <div className="sw-mini-home">
+            <SigmaPet state="idle" size={44} />
+            <p>Ask Sigma to read the market, explain a strategy or turn your words into an order draft.</p>
+          </div>
+        ) : empty ? (
           <div className="sw-home">
             <div className="sw-home__head">
               <span className="sw-home__avatar">
-                <SigmaPet state={mode ? "waving" : "idle"} size={64} />
+                <SigmaPet state={mode ? "waving" : "idle"} size={70} />
                 <span className="sw-home__dot" aria-hidden="true" />
               </span>
-              <h1 className="sw-home__title">Your Perps Desk on Solana.</h1>
+              <div className="sw-home__text">
+                <h1 className="sw-home__title">Your Perps Desk on Solana.</h1>
+                <p className="sw-home__lede">Ask Sigma about the agents, the numbers behind them and your own account. You review and sign every step.</p>
+              </div>
             </div>
-            <p className="sw-home__lede">Ask Sigma about the agents, the numbers behind them and your own account. You review and sign every step.</p>
 
             <div className="sw-modes">
               {MODES.map((m) =>
@@ -648,7 +709,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
                   >
                     <div className="sw-prompts__head">
                       <span>Tap a question to start</span>
-                      <button type="button" className="sw-iconbtn" aria-label="Close" onClick={() => setMode(null)}>
+                      <button type="button" className="sw-iconbtn" aria-label="Back" onClick={() => setMode(null)}>
                         <Icon name="close" size={14} />
                       </button>
                     </div>
@@ -665,12 +726,23 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
                     type="button"
                     className={`sw-mode sw-mode--${m.id}`}
                     onClick={() => setMode(m.id)}
+                    onMouseEnter={() => setHoveredMode(m.id)}
+                    onMouseLeave={() => setHoveredMode(null)}
+                    onFocus={() => setHoveredMode(m.id)}
+                    onBlur={() => setHoveredMode(null)}
                   >
-                    <span className="sw-mode__icon">
-                      <Icon name={m.icon} size={20} />
+                    <span className="sw-mode__glow" aria-hidden="true" />
+                    <span className="sw-mode__art" aria-hidden="true">
+                      <SigmaPet
+                        state={hoveredMode === m.id ? m.pet : "idle"}
+                        size={132}
+                        animate={hoveredMode === m.id}
+                      />
                     </span>
-                    <span className="sw-mode__title">{m.title}</span>
-                    <span className="sw-mode__text">{m.text}</span>
+                    <span className="sw-mode__content">
+                      <span className="sw-mode__title">{m.title}</span>
+                      <span className="sw-mode__text">{m.text}</span>
+                    </span>
                   </button>
                 )
               )}
@@ -842,6 +914,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
                     {bkey === "strategy@1" && <StrategyCard card={it.data as StrategyCardEvent} onDeploy={() => deploy(it.data as StrategyCardEvent)} />}
                     {bkey === "next_steps@1" && <NextSteps card={it.data as NextStepsEvent} disabled={busy} onAction={act} />}
                     {bkey === "verdict@1" && <VerdictCard data={it.data as VerdictBlockData} />}
+                    {bkey === "brief@1" && <MarketBriefCard data={it.data as BriefBlockData} disabled={busy} onAction={act} />}
                     {bkey === "deploy@1" && <DeployCard data={it.data as DeployBlockData} />}
                     {bkey === "order@1" && (
                       <OrderCard
@@ -903,24 +976,14 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
             <h2 id="sw-access-title" className="sw-access-confirm__title">
               Turn on full access
             </h2>
-            <p>
-              In this mode Sigma creates and places the orders you type without you pressing a button. Type &quot;long $50 SOL 3x&quot; and it
-              is placed at once if the balance covers it. Sigma also takes the next setup step for you.
+            <p>Sigma places the orders you type, with no confirmation step.</p>
+            <p className="sw-access-confirm__note">
+              {liveStatus.enabled && liveStatus.delegated
+                ? `Real funds on Phoenix. Up to ${LIVE_CAPS.maxMarginUsdc} USDC and ${LIVE_CAPS.maxLeverage}x per order, stop loss always on.`
+                : liveStatus.enabled
+                  ? "Approve Sigma once in Solflare to trade live. Until then, orders run on paper."
+                  : "Orders run on the paper account."}
             </p>
-            {liveStatus.enabled && liveStatus.delegated ? (
-              <p>
-                Live: orders are placed on Phoenix with real funds, signed by your Sigma key. It can trade but cannot withdraw, and you can
-                revoke it at any time. {liveCapsSentence()}
-              </p>
-            ) : liveStatus.enabled ? (
-              <p>
-                Orders run on the paper account until you let your Sigma key trade: one approval in Solflare, then live orders need no click.
-                That approval step is not connected yet.
-              </p>
-            ) : (
-              <p>Orders run on the paper account (practice money, no wallet). Live orders are not turned on for this app.</p>
-            )}
-            <p>Sigma never answers a question card for you and never opens outside links.</p>
             <label className="sw-access-confirm__skip">
               <input type="checkbox" checked={skipConfirmTick} onChange={(e) => setSkipConfirmTick(e.target.checked)} />
               Don&apos;t show this again
@@ -936,6 +999,21 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
           </div>
         </div>
       )}
+      {(empty || minimalHome) && !mode && suggestions.length > 0 && items.length === 0 && (
+        <div className="sw-chips" aria-label="Try asking">
+          {suggestions.map((s) => (
+            <button
+              key={s}
+              type="button"
+              className="sw-chip"
+              onClick={() => sendFromUser(s)}
+              disabled={busy}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
       <form className="sw-composer" onSubmit={onSubmit}>
         <textarea
           ref={inputRef}
@@ -943,7 +1021,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
           rows={2}
           value={input}
           maxLength={2000}
-          placeholder={busy ? "Sigma is working. Stop it to send a new message." : "Ask about an agent, funding or your account"}
+          placeholder={busy ? "Sigma is working. Stop it to send a new message." : placeholder ?? "Ask about an agent, funding or your account"}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={onKey}
           aria-label="Message"
@@ -985,11 +1063,42 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
           )}
         </div>
       </form>
-      <p className="cp__fine">
-        {liveOn
-          ? "Live full access: orders you type are placed on Phoenix with real funds, within the caps. Sigma cannot deposit or withdraw. Not financial advice. Never paste a seed phrase or private key."
-          : "Not financial advice. Never paste a seed phrase or private key. Sigma cannot sign, deposit or trade."}
-      </p>
+      {quota && (
+        <div className={`cp__quota${quota.remaining === 0 ? " cp__quota--out" : ""}`} role="status">
+          <span className="cp__quota__count">
+            {quota.remaining > 0
+              ? `${quota.remaining} of ${quota.limit} free messages left in this chat`
+              : quota.enforced
+                ? `Free messages for this chat are used up`
+                : `${quota.limit} free messages used (no limit in local development)`}
+          </span>
+          {!quota.signedIn && (
+            <span className="cp__quota__hint">
+              {wallet.address ? (
+                <>Wallet connected. Sign-in for 10 more messages is coming soon.</>
+              ) : (
+                <>
+                  <button type="button" className="cp__quota__link" onClick={() => wallet.openModal()}>
+                    Connect your wallet
+                  </button>{" "}
+                  to get 10 more messages when sign-in launches.
+                </>
+              )}
+            </span>
+          )}
+        </div>
+      )}
+      {!empty ? (
+        <p className="cp__fine">
+          {liveOn
+            ? "Live full access: orders you type are placed on Phoenix with real funds, within the caps. Sigma cannot deposit or withdraw. Not financial advice. Never paste a seed phrase or private key."
+            : "Sigma explains and prepares. You sign every transaction in your wallet."}
+        </p>
+      ) : (
+        <p className="cp__fine">
+          Not financial advice. Never paste a seed phrase or private key.
+        </p>
+      )}
     </section>
   );
 }

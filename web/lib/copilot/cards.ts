@@ -2,7 +2,7 @@
 // in English (UI copy rule). The model only decides when to show a card; it never writes its contents.
 import { formatMicro, formatRatePct } from "../money";
 import { readTrend, type Bar, type Trend } from "./trend";
-import type { AgentCardEvent, CopilotAction, HistoryCardEvent, Market, NextStepsEvent, SignalCardEvent, Strategy } from "../types";
+import type { AgentCardEvent, AgentHistory, CopilotAction, HistoryCardEvent, Market, NextStepsEvent, SignalCardEvent, Strategy } from "../types";
 
 type CarryMarket = {
   symbol: string;
@@ -127,8 +127,37 @@ export function regimeHistoryCard(data: unknown): HistoryCardEvent | null {
   };
 }
 
+/**
+ * Backtest history per market for the agent card: whole-period figure, max drawdown, the latest year and
+ * by-year bars. Labelled history from the plane's backtest (Neutral Carry, Regime Switch); Grid has none
+ * until the run with the product's stop rule exists.
+ */
+export function agentHistory(data: unknown, strategyId: string): Record<string, AgentHistory> | undefined {
+  if (strategyId !== "neutral-carry" && strategyId !== "regime") return undefined;
+  const bt = data as { markets?: Array<{ symbol: string; from: string; to: string; byYear: Record<string, string>; apr: string | null; maxDrawdown: string | null; fundingSource?: string }> } | null;
+  if (!bt || !Array.isArray(bt.markets)) return undefined;
+  const out: Record<string, AgentHistory> = {};
+  for (const m of bt.markets) {
+    const years = Object.keys(m.byYear ?? {}).sort();
+    if (!years.length) continue;
+    const last = years[years.length - 1]!;
+    const lastV = Number(m.byYear[last]);
+    out[m.symbol] = {
+      label: `Backtest ${m.from.slice(0, 4)} to ${m.to.slice(0, 4)}, history`,
+      stats: [
+        { label: "Avg a year", value: signedPct(m.apr), ...(Number(m.apr) > 0 ? { tone: "profit" as const } : Number(m.apr) < 0 ? { tone: "loss" as const } : {}) },
+        { label: "Max drawdown", value: formatRatePct(m.maxDrawdown) },
+        { label: `${last} so far`, value: signedPct(m.byYear[last]), ...(lastV > 0 ? { tone: "profit" as const } : lastV < 0 ? { tone: "loss" as const } : {}) },
+      ],
+      byYear: years.map((y) => ({ label: y === last ? `${y}*` : y, value: Number(m.byYear[y]), text: signedPct(m.byYear[y]) })).filter((x) => Number.isFinite(x.value)),
+      note: `${strategyId === "regime" ? "Stayed below Neutral Carry alone in the same test. " : ""}${m.fundingSource === "phoenix" ? "Phoenix funding" : "Hyperliquid funding as proxy"}, ${m.from} to ${m.to}. * year to date. Past figures do not predict future ones.`,
+    };
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 /** An agent the user can start setting up. Facts only from GET /v1/strategies; no return figure on the card. */
-export function agentCard(s: Strategy, market?: string): AgentCardEvent {
+export function agentCard(s: Strategy, market?: string, history?: Record<string, AgentHistory>): AgentCardEvent {
   const mk = market && s.markets.includes(market) ? market : s.defaultMarket;
   const fee = s.fees;
   return {
@@ -145,6 +174,7 @@ export function agentCard(s: Strategy, market?: string): AgentCardEvent {
       { label: "Presets", value: s.presets.map((p) => p.label).join(", ") },
     ],
     permissions: s.permissions,
+    ...(history ? { history } : {}),
   };
 }
 
@@ -198,10 +228,13 @@ type FundingSeries = { symbol?: string; points?: Array<{ t: string; rate: string
  * price call: "met" means the agent would open the carry now, nothing about where the price goes.
  */
 export function carrySignalCard(funding: unknown, symbol: string, strategy: Strategy): SignalCardEvent {
-  const f = funding as FundingSeries | null;
+  const f = funding as (FundingSeries & { interval?: string }) | null;
   const pts = f && f.symbol === symbol && Array.isArray(f.points) ? f.points.filter((p) => Number.isFinite(Number(p.rate))) : [];
-  const last = pts.slice(-WINDOW_DAYS);
-  const enough = last.length >= WINDOW_DAYS;
+  // Hourly points (live Phoenix): 7 days are 168 points, at least 6 days needed. Daily points: 7 of them.
+  const hourly = f?.interval === "1h";
+  const last = pts.slice(hourly ? -WINDOW_DAYS * 24 : -WINDOW_DAYS);
+  const enough = hourly ? last.length >= (WINDOW_DAYS - 1) * 24 : last.length >= WINDOW_DAYS;
+  const daysOfData = hourly ? Math.floor(last.length / 24) : last.length;
   const avgApr = last.length ? (last.reduce((s, p) => s + Number(p.rate), 0) / last.length) * 24 * 365 : null;
   const state: SignalCardEvent["state"] = !enough || avgApr === null ? "unknown" : avgApr >= ENTRY_APR ? "met" : "not_met";
   const pct = (v: number | null) => (v === null ? "unknown" : formatRatePct(String(v)));
@@ -232,8 +265,8 @@ export function carrySignalCard(funding: unknown, symbol: string, strategy: Stra
     rows: [
       { label: "7-day average funding", value: enough ? `${pct(avgApr)} a year` : "unknown" },
       { label: "Entry threshold", value: `${pct(ENTRY_APR)} a year` },
-      { label: "Days of data", value: `${last.length} of ${WINDOW_DAYS}` },
-      { label: "Source", value: "Phoenix funding, daily" },
+      { label: "Days of data", value: `${daysOfData} of ${WINDOW_DAYS}` },
+      { label: "Source", value: hourly ? "Phoenix funding, hourly" : "Phoenix funding, daily" },
     ],
     notes: [
       "This is the agent's rule, not a buy or sell call on the price. The position is delta-neutral.",

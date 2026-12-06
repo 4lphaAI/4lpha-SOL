@@ -1,4 +1,5 @@
-export function MarketplaceHeader() {
+/** Top bar with the main nav. `active` picks the highlighted item (the copilot page passes "chat"). */
+export function MarketplaceHeader({ active = "marketplace" }: { active?: "chat" | "marketplace" }) {
   return (
     <header className={"fl-header"}>
       <a
@@ -21,8 +22,9 @@ export function MarketplaceHeader() {
         style={{ display: "flex", alignItems: "center", gap: "2px" }}
       >
         <a
-          className={"fl-navlink"}
+          className={active === "chat" ? "fl-navlink fl-navlink--active" : "fl-navlink"}
           href={"/copilot"}
+          aria-current={active === "chat" ? "page" : undefined}
           style={{
             display: "flex",
             alignItems: "center",
@@ -30,15 +32,16 @@ export function MarketplaceHeader() {
             padding: "0px 10px",
             borderRadius: "6px",
             font: "500 13px/1 var(--font-sans)",
-            color: "var(--text-muted)",
+            color: active === "chat" ? "var(--brand)" : "var(--text-muted)",
             textDecoration: "none",
           }}
         >
           {"Chat"}
         </a>
         <a
-          className={"fl-navlink fl-navlink--active"}
+          className={active === "marketplace" ? "fl-navlink fl-navlink--active" : "fl-navlink"}
           href={"/"}
+          aria-current={active === "marketplace" ? "page" : undefined}
           style={{
             display: "flex",
             alignItems: "center",
@@ -46,7 +49,7 @@ export function MarketplaceHeader() {
             padding: "0px 10px",
             borderRadius: "6px",
             font: "500 13px/1 var(--font-sans)",
-            color: "var(--brand)",
+            color: active === "marketplace" ? "var(--brand)" : "var(--text-muted)",
             textDecoration: "none",
           }}
         >

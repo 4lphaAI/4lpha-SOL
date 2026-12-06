@@ -83,7 +83,9 @@ export function defaultLeverage(maxLeverage: number): number {
 function priceDp(price: bigint): number {
   if (price >= 1000n * SCALE) return 2;
   if (price >= 10n * SCALE) return 3;
-  return 4;
+  if (price >= SCALE) return 4;
+  if (price >= SCALE / 100n) return 6;
+  return 9;
 }
 
 function sizeLabel(unit: SizeUnit, value: string, symbol: string): string {

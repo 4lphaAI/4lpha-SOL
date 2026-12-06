@@ -6,7 +6,10 @@ import { usePathname } from "next/navigation";
 import { Icon } from "@/components/ds/Icon";
 import { loadSessions, removeSession, saveSessions, titleFrom, upsertSession, type StoredSession } from "@/lib/copilot/sessions";
 import { scrubStored } from "@/lib/copilot/scrub-core";
+import { DEFAULT_BACKGROUND, loadBackground, saveBackground, subscribeBackground } from "@/lib/copilot/backgrounds";
+import { BackgroundPicker } from "./BackgroundPicker";
 import { Copilot, restoreItems, type Item } from "./Copilot";
+import { SigmaBackdrop } from "./SigmaBackdrop";
 
 const NAV: Array<{ href: string; label: string; icon: string }> = [
   { href: "/", label: "Agents", icon: "grid-trading" },
@@ -45,6 +48,8 @@ export function SigmaWorkspace({ initialQuestion = "", sample = false }: { initi
   const [sessions, setSessions] = useState<StoredSession<Item>[]>(() => (typeof window === "undefined" ? [] : loadScrubbedSessions()));
   const [activeId, setActiveId] = useState<string>(newId);
   const [navOpen, setNavOpen] = useState(false);
+  // The chosen background: default on the server and while hydrating, the saved choice after.
+  const bg = useSyncExternalStore(subscribeBackground, loadBackground, () => DEFAULT_BACKGROUND);
 
   const active = sessions.find((s) => s.id === activeId);
 
@@ -84,6 +89,13 @@ export function SigmaWorkspace({ initialQuestion = "", sample = false }: { initi
     <div className={`sw${navOpen ? " sw--nav" : ""}`}>
       <aside className="sw-side" aria-label="Sigma navigation">
         <div className="sw-side__top">
+          <div className="sw-side__logogroup">
+            {/* The page header carries the 4lpha logo; the sidebar names the copilot. */}
+            <span className="sw-side__brand">Sigma copilot</span>
+            <button type="button" className="sw-iconbtn" aria-label="New chat" title="New chat" onClick={newChat}>
+              <Icon name="plus" size={15} />
+            </button>
+          </div>
           <button type="button" className="sw-iconbtn sw-side__close" aria-label="Close menu" onClick={() => setNavOpen(false)}>
             <Icon name="close" size={15} />
           </button>
@@ -132,6 +144,7 @@ export function SigmaWorkspace({ initialQuestion = "", sample = false }: { initi
       <button type="button" className="sw-scrim" aria-label="Close menu" onClick={() => setNavOpen(false)} />
 
       <main className="sw-main">
+        <SigmaBackdrop id={bg} />
         <header className="sw-bar">
           <button type="button" className="sw-iconbtn sw-bar__menu" aria-label="Open menu" onClick={() => setNavOpen(true)}>
             <Icon name="activity" size={16} />
@@ -141,6 +154,7 @@ export function SigmaWorkspace({ initialQuestion = "", sample = false }: { initi
             {(ready && active?.title) || "New chat"}
           </span>
           <span className="sw-bar__spacer" />
+          <BackgroundPicker value={bg} onChange={saveBackground} />
           <button type="button" className="sw-bar__new" onClick={newChat}>
             <Icon name="plus" size={14} />
             New chat

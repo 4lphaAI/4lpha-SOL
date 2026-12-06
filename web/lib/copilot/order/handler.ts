@@ -4,6 +4,7 @@ import type { Market, Strategy } from "@/lib/types";
 import { computeOrder, type ComputedOrder, type MarketTerms, type OrderError } from "./compute";
 import { coerceFields, numbersNotFromUser, parseOrderText, unusedUserNumbers, type OrderFields } from "./parse";
 import { liveCapErrors, withDefaultStop } from "./live";
+import { LIVE_CAPS } from "./live-caps";
 import { availableUsdc, closePaper, executePaper, isPaperAccount, newPaperAccount, unrealizedUsdc, type PaperAccount, type PaperFill } from "./paper";
 
 export type OrderExecution = "paper" | "live";
@@ -125,6 +126,11 @@ export function draftOrder(input: {
 
   // Live orders always carry a stop loss (ruling 12). The default is added after the number check,
   // so it is never mistaken for a number the user wrote, and the card says it was added.
+  // Live: a leverage above the cap is refused as such, before the default stop is checked against a
+  // liquidation price that only exists because of that leverage.
+  if (execution === "live" && fields.leverage && Number(fields.leverage) > LIVE_CAPS.maxLeverage) {
+    return { ...base, status: "invalid", order: null, errors: [{ code: "cap_exceeded", field: "leverage", message: `${fields.leverage}x is above the live cap of ${LIVE_CAPS.maxLeverage}x.`, hint: `Use ${LIVE_CAPS.maxLeverage}x or less.`, nearestValid: String(LIVE_CAPS.maxLeverage) }], account: null };
+  }
   const live = execution === "live" ? withDefaultStop(fields) : { fields, defaulted: false };
   const finalFields = live.fields;
   // Live: the paper balance is not the real one; the plane checks the real margin before it signs.

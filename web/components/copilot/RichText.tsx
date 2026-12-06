@@ -10,29 +10,62 @@ export function sanitizeHref(href: string): string | null {
   return trimmed;
 }
 
-/** Minimal formatting for model text: paragraphs, "- " bullets, simple tables, **bold**, *italic*, [label](https://…) links. No HTML is ever injected. */
+/** A line that is only a heading: "### Why" or "**Why**" (short, no sentence end). */
+function headingText(line: string): string | null {
+  const t = line.trim();
+  const h = /^#{1,4}\s+(.+)$/.exec(t);
+  if (h) return h[1]!.replace(/\*\*/g, "").trim();
+  const b = /^\*\*([^*]{1,60})\*\*:?$/.exec(t);
+  // A bold sentence (the verdict line) stays a paragraph.
+  return b && !/[.!?]$/.test(b[1]!.trim()) ? b[1]!.trim() : null;
+}
+
+/** Table cell: a signed percentage or amount gets the profit or loss colour. */
+function cellClass(c: string): string | undefined {
+  const t = c.replace(/\*\*/g, "").trim();
+  if (/^\+\$?\d/.test(t)) return "rt__num rt__num--profit";
+  if (/^[-\u2212]\$?\d/.test(t)) return "rt__num rt__num--loss";
+  return /^[$\d]/.test(t) ? "rt__num" : undefined;
+}
+
+/** Minimal formatting for model text: headings, paragraphs, "- " bullets, simple tables, **bold**, *italic*, [label](https://…) links. No HTML is ever injected. */
 export function RichText({ text }: { text: string }) {
-  const blocks = text.replace(/\r/g, "").split(/\n{2,}/);
+  // A heading line starts its own block, so "**Why**\ntext" renders as a heading and a paragraph.
+  const blocks = text
+    .replace(/\r/g, "")
+    .split("\n")
+    .flatMap((l) => (headingText(l) ? ["", l, ""] : [l]))
+    .join("\n")
+    .split(/\n{2,}/)
+    .filter((b) => b.trim());
   return (
     <>
       {blocks.map((b, i) => {
         const lines = b.split("\n").filter((l) => l.trim());
+        const heading = lines.length === 1 ? headingText(lines[0]!) : null;
+        if (heading) {
+          return (
+            <h4 key={i} className="rt__h">
+              {inline(heading)}
+            </h4>
+          );
+        }
         if (lines.length >= 2 && lines.every((l) => l.trim().startsWith("|"))) {
           const rows = lines
             .filter((l) => !/^\s*\|[\s:|-]+\|\s*$/.test(l))
             .map((l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim()));
           const [head, ...body] = rows;
           return (
-            <table key={i} className="rt__table">
+            <div key={i} className="rt__tablewrap"><table className="rt__table">
               <thead>
                 <tr>{head?.map((c, j) => <th key={j}>{inline(c)}</th>)}</tr>
               </thead>
               <tbody>
                 {body.map((r, k) => (
-                  <tr key={k}>{r.map((c, j) => <td key={j}>{inline(c)}</td>)}</tr>
+                  <tr key={k}>{r.map((c, j) => <td key={j} className={j > 0 ? cellClass(c) : undefined}>{inline(c)}</td>)}</tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           );
         }
         if (lines.length && lines.every((l) => /^\s*([-*]|\d+\.)\s+/.test(l))) {

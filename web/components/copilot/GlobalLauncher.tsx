@@ -8,7 +8,7 @@ function contextForPath(pathname: string) {
   if (pathname.startsWith("/agent")) return sanitizeContext({ page: "agent" });
   if (pathname.startsWith("/strategies/neutral-carry")) return sanitizeContext({ page: "strategy", strategyId: "neutral-carry" });
   if (pathname.startsWith("/strategies/grid")) return sanitizeContext({ page: "strategy", strategyId: "grid" });
-  if (pathname.startsWith("/strategies/regime-switch")) return sanitizeContext({ page: "strategy", strategyId: "regime-switch" });
+  if (pathname.startsWith("/strategies/regime-switch")) return sanitizeContext({ page: "strategy", strategyId: "regime" });
   return sanitizeContext({ page: "home" });
 }
 

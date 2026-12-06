@@ -25,6 +25,7 @@ const ROUTES: Array<[RegExp, unknown]> = [
   [/^\/v1\/strategies\/neutral-carry\/backtest$/, carryBacktest],
   [/^\/v1\/strategies\/grid\/backtest$/, gridBacktest],
   [/^\/v1\/strategies\/regime\/backtest$/, regimeBacktest],
+  [/^\/v1\/owners\/[^/]+\/agents$/, { data: [(agent as { data: unknown }).data] }],
   [/^\/v1\/agents\/[^/]+\/activity/, activity],
   [/^\/v1\/agents\/[^/]+$/, agent],
 ];

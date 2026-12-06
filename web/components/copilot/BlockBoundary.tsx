@@ -18,6 +18,7 @@ export const KNOWN_BLOCK_KEYS = new Set<string>([
   "verdict@1",
   "deploy@1",
   "order@1",
+  "brief@1",
 ]);
 
 /** True when this app knows how to render the block. */
