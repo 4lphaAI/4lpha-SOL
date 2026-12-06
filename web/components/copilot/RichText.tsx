@@ -59,7 +59,7 @@ export function RichText({ text }: { text: string }) {
   );
 }
 
-// Matches [label](url), **bold**, *italic* — in that precedence order.
+// Matches [label](url), **bold**, *italic*, in that precedence order.
 const INLINE_RE = /(\[[^\]]*\]\([^)]*\)|\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g;
 
 function inline(s: string): ReactNode[] {

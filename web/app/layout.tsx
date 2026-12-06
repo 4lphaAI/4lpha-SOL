@@ -1,24 +1,24 @@
-import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-// Design system and local fonts from the Claude Design export (shared by every screen).
 import "./fonts.css";
 import "./design.css";
 import "./globals.css";
-// Copilot panel styles load on every page because the panel can open from any screen.
+import "./overlay.css";
 import "./copilot/copilot.css";
-
-export const metadata: Metadata = {
-  title: "4lpha SOL",
-  description: "Perp agents on Phoenix. Your Solflare wallet stays the owner.",
-  icons: { icon: "/logo-mark-180.png" },
-};
-
-export const viewport: Viewport = { width: "device-width", initialScale: 1 };
+import { WalletProvider } from "../lib/wallet/WalletProvider";
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <head>
+        {/* The 2026-12-05 design system uses Inter for text and numbers. */}
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+        />
+      </head>
+      <body>
+        <WalletProvider>{children}</WalletProvider>
+      </body>
     </html>
   );
 }

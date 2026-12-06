@@ -2,9 +2,78 @@ export default {
   reactStrictMode: true,
   poweredByHeader: false,
   devIndicators: false,
+  // next dev would otherwise write an AGENTS.md into web/ on every start.
+  agentRules: false,
   turbopack: { root: import.meta.dirname },
   async redirects() {
     return [
+      // 2026-12-05 Claude Design export (*.dc.html artboards).
+      {
+        source: "/Main.dc.html",
+        destination: "/",
+        permanent: false,
+      },
+      {
+        source: "/CarryDetail.dc.html",
+        destination: "/strategies/neutral-carry",
+        permanent: false,
+      },
+      {
+        source: "/HireFund.dc.html",
+        destination: "/hire/fund",
+        permanent: false,
+      },
+      {
+        source: "/HirePermissions.dc.html",
+        destination: "/hire/permissions",
+        permanent: false,
+      },
+      {
+        source: "/HireConfirm.dc.html",
+        destination: "/hire/confirm",
+        permanent: false,
+      },
+      {
+        source: "/GridConfigure.dc.html",
+        destination: "/deploy/grid",
+        permanent: false,
+      },
+      {
+        source: "/DcaDetail.dc.html",
+        destination: "/strategies/futures-dca",
+        permanent: false,
+      },
+      {
+        source: "/RegimeDetail.dc.html",
+        destination: "/strategies/regime-switch",
+        permanent: false,
+      },
+      {
+        source: "/Dashboard.dc.html",
+        destination: "/agent",
+        permanent: false,
+      },
+      {
+        source: "/StopWithdraw.dc.html",
+        destination: "/agent/stop",
+        permanent: false,
+      },
+      {
+        source: "/Copilot.dc.html",
+        destination: "/copilot",
+        permanent: false,
+      },
+      {
+        source: "/Trade.dc.html",
+        destination: "/trade/sol",
+        permanent: false,
+      },
+      {
+        source: "/Chat.dc.html",
+        destination: "/chat",
+        permanent: false,
+      },
+      // 2026-12-03 export.
       {
         source: "/chat.html",
         destination: "/chat",

@@ -11,6 +11,8 @@ export type SessionRecord = {
   lastActive: number;
   turns?: number;
   windowStart?: number | null;
+  /** Paper account and order drafts; validated on load (restoreOrderState). */
+  orderState?: unknown;
 };
 
 export interface SessionStore {

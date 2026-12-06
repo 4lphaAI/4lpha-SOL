@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { consumeTurn, editSession, getSession, interjectSession, loadSession, retrySession, userTurn, type PlaneReads } from "@/lib/copilot/engine";
 import { FileSessionStore } from "@/lib/copilot/session-store";
+import { emptyOrderState } from "@/lib/copilot/order/handler";
 import type { ChatMessage, LlmClient } from "@/lib/llm";
 
 const directories: string[] = [];
@@ -25,7 +26,7 @@ afterEach(async () => {
 function sessionFixture(id: string, messages: ChatMessage[] = []) {
   return {
     id, messages, answers: { market: "SOL", amountMicro: "500000000" }, pending: new Map(), questionsThisTurn: 0,
-    shownCards: new Set<string>(), lastActive: Date.now(), ownerSession: false, turns: 0, windowStart: null, interjections: [], activeTurn: null, turnController: null,
+    shownCards: new Set<string>(), lastActive: Date.now(), ownerSession: false, turns: 0, windowStart: null, interjections: [], activeTurn: null, turnController: null, orderState: emptyOrderState(),
   };
 }
 

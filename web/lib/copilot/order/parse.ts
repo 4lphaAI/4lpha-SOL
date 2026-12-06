@@ -1,0 +1,211 @@
+// Chat order commands (CLAUDE.md ruling 11): turn the user's own words into order fields.
+// Code reads every number from the user's text; a number the user did not write is refused.
+// The LLM may propose fields through draft_order, but they are checked here with the same rules.
+
+export const ORDER_SYMBOLS = ["SOL", "BTC", "ETH", "HYPE"] as const;
+export type OrderSymbol = (typeof ORDER_SYMBOLS)[number];
+export type OrderSide = "long" | "short";
+export type SizeUnit = "usd_margin" | "usd_notional" | "base";
+export type TriggerUnit = "pct" | "price" | "usd_loss";
+
+export type OrderFields = {
+  symbol?: OrderSymbol;
+  side?: OrderSide;
+  size?: { value: string; unit: SizeUnit };
+  leverage?: string;
+  stopLoss?: { value: string; unit: TriggerUnit };
+  takeProfit?: { value: string; unit: TriggerUnit };
+  orderType?: "market" | "limit";
+  limitPrice?: string;
+};
+
+export type ParseResult = {
+  fields: OrderFields;
+  /** A market the user named that Phoenix does not list here (for example DOGE). */
+  unsupportedSymbol?: string;
+  /** True when the text reads as an order command (a side plus a market or a size). */
+  isOrder: boolean;
+};
+
+const NUM = String.raw`(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)`;
+
+const SYMBOL_WORDS: Array<[RegExp, OrderSymbol]> = [
+  [/\b(sol|solana)\b/i, "SOL"],
+  [/\b(btc|bitcoin|xbt)\b/i, "BTC"],
+  [/\b(eth|ether|ethereum)\b/i, "ETH"],
+  [/\b(hype|hyperliquid)\b/i, "HYPE"],
+];
+
+/** Tickers people type that Phoenix does not list here; named so the answer can say so. */
+const OTHER_TICKERS = /\b(doge|pepe|bonk|wif|jup|jto|xrp|ada|avax|bnb|sui|link|ltc|trx|ton|shib|arb|op)\b/i;
+
+/** "51,935.5" -> "51935.5". Returns null for anything that is not a plain positive number. */
+export function normalizeNumber(raw: string): string | null {
+  const s = raw.replace(/,/g, "").trim();
+  if (!/^\d+(\.\d+)?$/.test(s)) return null;
+  if (/^0+(\.0+)?$/.test(s)) return null;
+  return s.replace(/^0+(?=\d)/, "");
+}
+
+/** Every number the user wrote, normalized. */
+export function numbersIn(text: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of text.matchAll(new RegExp(NUM, "g"))) {
+    const n = normalizeNumber(m[1]!);
+    if (n) {
+      out.add(n);
+      // "10.0" and "10" are the same number for this check.
+      out.add(String(Number(n)));
+    }
+  }
+  return out;
+}
+
+function sideOf(t: string): OrderSide | undefined {
+  const long = /\b(long|buy|go long|mua)\b/i.test(t);
+  const short = /\b(short|sell|go short|bán|ban khong)\b/i.test(t);
+  if (long && !short) return "long";
+  if (short && !long) return "short";
+  return undefined;
+}
+
+function symbolOf(t: string): { symbol?: OrderSymbol; unsupported?: string } {
+  const found = SYMBOL_WORDS.filter(([re]) => re.test(t)).map(([, s]) => s);
+  const unique = [...new Set(found)];
+  if (unique.length === 1) return { symbol: unique[0] };
+  if (unique.length === 0) {
+    const other = t.match(OTHER_TICKERS);
+    if (other) return { unsupported: other[1]!.toUpperCase() };
+  }
+  return {};
+}
+
+/** Pulls one trigger (stop loss or take profit) and removes its words from the text. */
+function takeTrigger(t: string, words: string): { trigger?: { value: string; unit: TriggerUnit }; rest: string } {
+  const patterns: Array<[RegExp, TriggerUnit, number]> = [
+    [new RegExp(String.raw`${NUM}\s*%\s*(?:${words})`, "i"), "pct", 1],
+    [new RegExp(String.raw`(?:${words})\s*(?:of|at|=|:)?\s*${NUM}\s*%`, "i"), "pct", 1],
+    [new RegExp(String.raw`(?:${words})\s*(?:of|at|=|:)?\s*\$\s*${NUM}\s*(?:loss|usd|usdc)\b`, "i"), "usd_loss", 1],
+    [new RegExp(String.raw`(?:${words})\s*(?:at|@|=|:)?\s*\$?\s*${NUM}(?!\s*%)`, "i"), "price", 1],
+  ];
+  for (const [re, unit, group] of patterns) {
+    const m = t.match(re);
+    if (m) {
+      const value = normalizeNumber(m[group]!);
+      if (value) return { trigger: { value, unit }, rest: t.replace(m[0], " ") };
+    }
+  }
+  return { rest: t };
+}
+
+const STOP_WORDS = String.raw`stop[\s-]*loss|stoploss|stop|sl|cắt\s*lỗ|cat\s*lo`;
+const TP_WORDS = String.raw`take[\s-]*profit|takeprofit|tp|chốt\s*lời|chot\s*loi`;
+
+/** Reads order fields from one message. Pure; no I/O. */
+export function parseOrderText(text: string): ParseResult {
+  let t = ` ${text.replace(/\s+/g, " ")} `;
+  const fields: OrderFields = {};
+
+  // "lose at most $10" / "risk $10": a USDC loss at the stop.
+  const maxLoss = t.match(new RegExp(String.raw`(?:lose\s*at\s*most|max(?:imum)?\s*loss(?:\s*of)?|risk(?:ing)?)\s*\$\s*${NUM}`, "i"));
+  if (maxLoss) {
+    const v = normalizeNumber(maxLoss[1]!);
+    if (v) fields.stopLoss = { value: v, unit: "usd_loss" };
+    t = t.replace(maxLoss[0], " ");
+  }
+  if (!fields.stopLoss) {
+    const s = takeTrigger(t, STOP_WORDS);
+    if (s.trigger) fields.stopLoss = s.trigger;
+    t = s.rest;
+  }
+  const tp = takeTrigger(t, TP_WORDS);
+  if (tp.trigger) fields.takeProfit = tp.trigger;
+  t = tp.rest;
+
+  const lev = t.match(new RegExp(String.raw`${NUM}\s*x\b|(?:leverage|lev|đòn\s*bẩy|don\s*bay)\s*(?:of|=|:)?\s*${NUM}`, "i"));
+  if (lev) {
+    const v = normalizeNumber(lev[1] ?? lev[2]!);
+    if (v) fields.leverage = v;
+    t = t.replace(lev[0], " ");
+  }
+
+  const limit = t.match(new RegExp(String.raw`(?:limit(?:\s*order)?\s*(?:at|@)?|\bat\b|@)\s*\$?\s*${NUM}(?!\s*(?:x|%))`, "i"));
+  if (limit) {
+    const v = normalizeNumber(limit[1]!);
+    if (v) {
+      fields.orderType = "limit";
+      fields.limitPrice = v;
+    }
+    t = t.replace(limit[0], " ");
+  } else {
+    fields.orderType = "market";
+  }
+
+  const sym = symbolOf(t);
+  if (sym.symbol) fields.symbol = sym.symbol;
+
+  // Size: "$100 position" / "$100 notional" is notional; "2 SOL" is base; "$100" or "100 usdc" alone is margin.
+  const notional = t.match(new RegExp(String.raw`\$\s*${NUM}\s*(?:position|notional|size|worth)|${NUM}\s*(?:usd|usdc|\$)\s*(?:position|notional|worth)`, "i"));
+  // Not preceded by "$": "$100 SOL" is 100 USDC on SOL, not 100 SOL.
+  const base = t.match(new RegExp(String.raw`(?<!\$\s?)(?<![\d.,])${NUM}\s*(sol|solana|btc|bitcoin|eth|ether|hype)\b`, "i"));
+  const margin = t.match(new RegExp(String.raw`\$\s*${NUM}|${NUM}\s*(?:usd|usdc|\$|đô|do\b)`, "i"));
+  if (notional) {
+    const v = normalizeNumber(notional[1] ?? notional[2]!);
+    if (v) fields.size = { value: v, unit: "usd_notional" };
+  } else if (base) {
+    const v = normalizeNumber(base[1]!);
+    if (v) fields.size = { value: v, unit: "base" };
+  } else if (margin) {
+    const v = normalizeNumber(margin[1] ?? margin[2]!);
+    if (v) fields.size = { value: v, unit: "usd_margin" };
+  }
+
+  const side = sideOf(t);
+  if (side) fields.side = side;
+
+  // A question about trading ("should I long SOL?", "có nên long SOL không") is not an order.
+  const question = /\?|\b(should|would|could|is it|is now|why|what|how|when|worth|có nên|nên không|nên\s+\w+\s+không|không nhỉ|thế nào|tại sao)\b/i.test(text);
+  const isOrder = !question && !!fields.side && (!!fields.symbol || !!sym.unsupported || !!fields.size);
+  return { fields, unsupportedSymbol: sym.unsupported, isOrder };
+}
+
+/** Values in fields that do not appear in the user's own text. Empty means every number came from the user. */
+export function numbersNotFromUser(fields: OrderFields, userText: string): string[] {
+  const seen = numbersIn(userText);
+  const values = [fields.size?.value, fields.leverage, fields.stopLoss?.value, fields.takeProfit?.value, fields.limitPrice].filter(
+    (v): v is string => typeof v === "string",
+  );
+  return values.filter((v) => {
+    const n = normalizeNumber(v);
+    return !n || (!seen.has(n) && !seen.has(String(Number(n))));
+  });
+}
+
+/** Coerces untrusted input (for example LLM tool arguments) into OrderFields, dropping anything malformed. */
+export function coerceFields(raw: unknown): OrderFields {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const out: OrderFields = {};
+  const sym = typeof r.symbol === "string" ? r.symbol.toUpperCase() : "";
+  if ((ORDER_SYMBOLS as readonly string[]).includes(sym)) out.symbol = sym as OrderSymbol;
+  if (r.side === "long" || r.side === "short") out.side = r.side;
+  const num = (v: unknown) => (typeof v === "string" || typeof v === "number" ? normalizeNumber(String(v)) : null);
+  const size = r.size as Record<string, unknown> | undefined;
+  if (size && ["usd_margin", "usd_notional", "base"].includes(String(size.unit))) {
+    const v = num(size.value);
+    if (v) out.size = { value: v, unit: size.unit as SizeUnit };
+  }
+  const lev = num(r.leverage);
+  if (lev) out.leverage = lev;
+  for (const key of ["stopLoss", "takeProfit"] as const) {
+    const tr = r[key] as Record<string, unknown> | undefined;
+    if (tr && ["pct", "price", "usd_loss"].includes(String(tr.unit))) {
+      const v = num(tr.value);
+      if (v) out[key] = { value: v, unit: tr.unit as TriggerUnit };
+    }
+  }
+  out.orderType = r.orderType === "limit" ? "limit" : "market";
+  const lp = num(r.limitPrice);
+  if (out.orderType === "limit" && lp) out.limitPrice = lp;
+  if (out.orderType === "limit" && !out.limitPrice) out.orderType = "market";
+  return out;
+}

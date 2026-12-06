@@ -19,6 +19,9 @@ import { MultiQuestionPanel, type PanelAnswerPayload, type PanelQuestion } from 
 import { VerdictCard } from "./VerdictCard";
 import type { VerdictBlockData } from "@/lib/copilot/verdict";
 import { DeployCard, type DeployBlockData } from "./DeployCard";
+import { SigmaPet } from "./SigmaPet";
+import { OrderCard } from "./OrderCard";
+import type { OrderBlockData } from "@/lib/copilot/order/handler";
 import { ACCESS_KEY, DEFAULT_ACCESS, MAX_AUTO_STEPS, parseAccessMode, pickAutoStep, type AccessMode, type AutoSource, type AutoStep } from "@/lib/copilot/access";
 
 type StepItem = { label: string; done: boolean; startedAt: number };
@@ -105,9 +108,11 @@ type Props = {
   initialQuestion?: string;
   sample?: boolean;
   onItems?: (items: Item[]) => void;
+  /** Reports when a turn starts and ends (the floating launcher animates Sigma from it). */
+  onBusyChange?: (busy: boolean) => void;
 };
 
-export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sample = false, onItems }: Props) {
+export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sample = false, onItems, onBusyChange }: Props) {
   const router = useRouter();
   const [items, setItems] = useState<Item[]>(() => restoreItems(initialItems));
   const [input, setInput] = useState(initialQuestion);
@@ -133,6 +138,14 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
   useEffect(() => {
     onItemsRef.current = onItems;
   }, [onItems]);
+
+  const onBusyRef = useRef(onBusyChange);
+  useEffect(() => {
+    onBusyRef.current = onBusyChange;
+  }, [onBusyChange]);
+  useEffect(() => {
+    onBusyRef.current?.(busy);
+  }, [busy]);
 
   useEffect(() => {
     const el = listRef.current;
@@ -382,6 +395,42 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
     void run("/api/copilot/retry", { sessionId });
   };
 
+  const [placing, setPlacing] = useState<string | null>(null);
+
+  /** Replaces the order card's data in place (same item), so the card turns into its result. */
+  const updateOrder = (orderId: string, patch: (d: OrderBlockData) => OrderBlockData) =>
+    setItems((xs) =>
+      xs.map((x) => (x.kind === "block" && x.blockType === "order" && (x.data as OrderBlockData).orderId === orderId ? { ...x, data: patch(x.data as OrderBlockData) } : x)),
+    );
+
+  const placeOrder = async (orderId: string) => {
+    setPlacing(orderId);
+    try {
+      const res = await fetch("/api/copilot/order", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessionId, action: "execute", orderId }) });
+      const json = (await res.json()) as { data?: OrderBlockData; error?: { message: string } };
+      if (json.data) updateOrder(orderId, () => json.data!);
+      else handlers().error(json.error?.message ?? "The order could not be placed. Try again.");
+    } catch {
+      handlers().error("The order could not be placed. Try again.");
+    } finally {
+      setPlacing(null);
+    }
+  };
+
+  const closePaperPosition = async (orderId: string, positionId: string) => {
+    try {
+      const res = await fetch("/api/copilot/order", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessionId, action: "close", positionId }) });
+      const json = (await res.json()) as { data?: { pnlUsdc: string; account: OrderBlockData["account"] }; error?: { message: string } };
+      if (json.data) {
+        const { pnlUsdc, account } = json.data;
+        updateOrder(orderId, (d) => ({ ...d, account }));
+        setItems((xs) => [...xs, { id: nextId(), kind: "status", label: `Paper position closed. Result after fees: ${pnlUsdc} USDC`, done: true }]);
+      } else handlers().error(json.error?.message ?? "The position could not be closed.");
+    } catch {
+      handlers().error("The position could not be closed.");
+    }
+  };
+
   const deploy = (card: StrategyCardEvent) => {
     try {
       sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ v: 1, normalized: card.normalized, savedAt: Date.now() }));
@@ -410,10 +459,17 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
 
   const runAutoStep = (step: AutoStep) => {
     const label =
-      step.kind === "send" ? `Full access: continued with "${step.text}"` : step.kind === "open_deploy" ? "Full access: opening your validated plan to sign" : "Full access: opening the next page";
+      step.kind === "send"
+        ? `Full access: continued with "${step.text}"`
+        : step.kind === "open_deploy"
+          ? "Full access: opening your validated plan to sign"
+          : step.kind === "execute_order"
+            ? "Full access: placing your order on the paper account"
+            : "Full access: opening the next page";
     setItems((xs) => [...xs, { id: nextId(), kind: "status", label, done: true }]);
     if (step.kind === "send") send(step.text, step.select);
     else if (step.kind === "navigate") router.push(step.href);
+    else if (step.kind === "execute_order") void placeOrder(step.orderId);
     else deploy(step.card);
   };
   // Full access: after a turn ends, take the first code-built setup step among the new items.
@@ -455,7 +511,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
           <div className="sw-home">
             <div className="sw-home__head">
               <span className="sw-home__avatar">
-                <img src="/assets/sigma-avatar.svg" alt="" width={56} height={56} />
+                <SigmaPet state={mode ? "waving" : "idle"} size={64} />
                 <span className="sw-home__dot" aria-hidden="true" />
               </span>
               <h1 className="sw-home__title">Your Perps Desk on Solana.</h1>
@@ -551,7 +607,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
                 const isLast = items.findLastIndex((x) => x.kind === "assistant") === items.indexOf(it);
                 return (
                   <div key={it.id} className="cp__msg cp__msg--bot">
-                    <img src="/assets/sigma-avatar.svg" alt="" className="cp__msg__avatar" width={28} height={28} aria-hidden="true" />
+                    <span className="cp__msg__avatar"><SigmaPet size={30} animate={false} /></span>
                     <div className="cp__msg__body">
                       <RichText text={it.text} />
                       {isLast && (
@@ -668,6 +724,16 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
                     {bkey === "next_steps@1" && <NextSteps card={it.data as NextStepsEvent} disabled={busy} onAction={act} />}
                     {bkey === "verdict@1" && <VerdictCard data={it.data as VerdictBlockData} />}
                     {bkey === "deploy@1" && <DeployCard data={it.data as DeployBlockData} />}
+                    {bkey === "order@1" && (
+                      <OrderCard
+                        data={it.data as OrderBlockData}
+                        pending={placing === (it.data as OrderBlockData).orderId}
+                        fullAccess={access === "full-access"}
+                        disabled={busy}
+                        onPlace={() => void placeOrder((it.data as OrderBlockData).orderId)}
+                        onClose={(positionId) => void closePaperPosition((it.data as OrderBlockData).orderId, positionId)}
+                      />
+                    )}
                   </BlockBoundary>
                 );
               }
@@ -694,6 +760,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
         )}
         {busy && (
           <div className="cp__working" role="status">
+            <SigmaPet state="running" size={26} />
             <span className="cp__working__dots" aria-hidden="true">
               <span />
               <span />

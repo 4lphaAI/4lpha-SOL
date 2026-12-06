@@ -17,6 +17,7 @@ import { outputViolation } from "./security";
 import { filterLinks } from "./links";
 import { walkToolResult } from "./sources";
 import { resolvePlaybook } from "./playbooks";
+import { closeStoredPosition, draftOrder, draftSentence, executeStoredOrder, parseOrderText, restoreOrderState, type OrderBlockData, type OrderState } from "./order/handler";
 
 export type PlaneReads = {
   strategies(): Promise<Strategy[]>;
@@ -52,6 +53,8 @@ export type Session = {
   interjections: string[];
   activeTurn: Promise<void> | null;
   turnController: AbortController | null;
+  /** Paper account and chat order drafts (ruling 11; paper mode chosen 2026-12-05). */
+  orderState: OrderState;
 };
 
 const MAX_STEPS = 12;
@@ -77,6 +80,7 @@ const TOOL_ACTIVITY: Record<string, ToolActivity> = {
   offer_next_steps: { action: "preview", domains: ["strategy"], visibility: "hidden", label: { running: "Preparing next steps", done: "Prepared next steps" } },
   ask_user: { action: "collect", domains: ["strategy"], visibility: "hidden", label: { running: "Asking for a choice", done: "Asked for a choice" } },
   draft_strategy: { action: "preview", domains: ["strategy", "risk"], visibility: "primary", label: { running: "Validating your plan", done: "Validated your plan" } },
+  draft_order: { action: "preview", domains: ["derivatives", "risk"], visibility: "primary", label: { running: "Building your order", done: "Built your order" } },
 };
 
 export const TOOLS: ToolSpec[] = [
@@ -187,6 +191,24 @@ export const TOOLS: ToolSpec[] = [
     description: "Build and validate a deployable plan from the user's answers. Returns ok, errors, summary. On ok the user sees a card with a Deploy button.",
     parameters: { type: "object", properties: { strategyId: { type: "string" } } },
   },
+  {
+    name: "draft_order",
+    description:
+      "When the user types a perp order in words (for example 'long $100 BTC with 10% stop loss'), map their words to fields. Copy each number exactly as the user wrote it, as a string; never add a number they did not write. Code checks the numbers, computes size, prices and limits, and shows an order card on the paper account. Leave out anything the user did not say.",
+    parameters: {
+      type: "object",
+      properties: {
+        symbol: { type: "string", enum: ["SOL", "BTC", "ETH", "HYPE"] },
+        side: { type: "string", enum: ["long", "short"] },
+        size: { type: "object", properties: { value: { type: "string" }, unit: { type: "string", enum: ["usd_margin", "usd_notional", "base"] } } },
+        leverage: { type: "string" },
+        stopLoss: { type: "object", properties: { value: { type: "string" }, unit: { type: "string", enum: ["pct", "price", "usd_loss"] } } },
+        takeProfit: { type: "object", properties: { value: { type: "string" }, unit: { type: "string", enum: ["pct", "price", "usd_loss"] } } },
+        orderType: { type: "string", enum: ["market", "limit"] },
+        limitPrice: { type: "string" },
+      },
+    },
+  },
 ];
 
 export function toolActivity(name: string): ToolActivity | undefined {
@@ -230,6 +252,7 @@ function sessionFromRecord(record: SessionRecord): Session {
     interjections: [],
     activeTurn: null,
     turnController: null,
+    orderState: restoreOrderState(record.orderState),
   };
 }
 
@@ -243,6 +266,7 @@ function sessionRecord(session: Session): SessionRecord {
     lastActive: session.lastActive,
     turns: session.turns,
     windowStart: session.windowStart,
+    orderState: session.orderState,
   };
 }
 
@@ -375,6 +399,11 @@ function cleanFacts(list: Strategy[]) {
 async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit: Emit): Promise<string | null> {
   const args = parseArgs(call.arguments);
   switch (call.name) {
+    case "draft_order": {
+      const data = await buildOrderDraft(session, lastUserText(session), plane, args);
+      emitBlock(emit, "order", 1, data);
+      return JSON.stringify({ status: data.status, errors: data.errors.map((e) => ({ code: e.code, message: e.message })), note: "The user sees the order card with code-computed numbers. Do not repeat its numbers. Nothing is placed from chat text." });
+    }
     case "product_facts": {
       const list = await plane.strategies();
       const id = strategyIdOf(args.strategyId);
@@ -897,6 +926,7 @@ export async function userTurn(
   signal?.addEventListener("abort", abort, { once: true });
   const turn = Promise.resolve().then(async () => {
     try {
+      if (await tryOrderCommand(session, text, plane, emit, controller.signal)) return;
       const queued = session.messages.filter((message) => message.role === "user" && message.content.startsWith("[Queued interjection] "));
       session.interjections.push(...queued.map((message) => message.role === "user" ? message.content.slice("[Queued interjection] ".length) : ""));
       session.messages = session.messages.filter((message) => message.role !== "user" || !message.content.startsWith("[Queued interjection] "));
@@ -986,4 +1016,60 @@ export async function answerTurn(session: Session, input: AnswerInput, client: L
   session.activeTurn = turn;
   await persistSession(session);
   await turn;
+}
+
+
+// ---- Chat order commands (ruling 11) ----
+
+async function buildOrderDraft(session: Session, userText: string, plane: PlaneReads, proposed?: unknown): Promise<OrderBlockData> {
+  const [markets, strategies] = await Promise.all([plane.markets(), plane.strategies()]);
+  return draftOrder({
+    state: session.orderState,
+    orderId: `ord_${randomUUID()}`,
+    userText,
+    proposed,
+    markets,
+    strategies,
+    sample: plane.sample === true,
+    now: Date.now(),
+  });
+}
+
+/**
+ * Code path for an order typed in words: the reading is code's, not the model's, so the same
+ * sentence always gives the same order. Returns false when the text is not an order command.
+ */
+async function tryOrderCommand(session: Session, text: string, plane: PlaneReads, emit: Emit, signal: AbortSignal): Promise<boolean> {
+  if (!parseOrderText(text).isOrder) return false;
+  const toolId = `order_${randomUUID()}`;
+  const activity = TOOL_ACTIVITY.draft_order!;
+  const started = Date.now();
+  emit({ type: "tool_start", toolId, tool: "draft_order", activity, startedAt: new Date(started).toISOString() });
+  const data = await buildOrderDraft(session, text, plane);
+  if (signal.aborted) return true;
+  emit({ type: "tool_result", toolId, tool: "draft_order", ok: data.status === "draft", durationMs: Date.now() - started, sources: [{ provider: "phoenix", label: data.sample ? "Phoenix market data (sample)" : "Phoenix market data", ...(data.order ? { asOf: data.order.asOf } : {}) }] });
+  emitBlock(emit, "order", 1, data);
+  const sentence = draftSentence(data);
+  session.messages.push({ role: "assistant", content: sentence });
+  emit({ type: "text_delta", text: sentence });
+  return true;
+}
+
+/** Places a stored chat order on the session's paper account. Null when the order id is unknown. */
+export async function executeOrder(session: Session, orderId: string, plane: PlaneReads): Promise<OrderBlockData | null> {
+  const [markets, strategies] = await Promise.all([plane.markets(), plane.strategies()]);
+  const data = executeStoredOrder({ state: session.orderState, orderId, markets, strategies, sample: plane.sample === true, now: new Date(), newId: () => `pos_${randomUUID()}` });
+  if (data) {
+    const o = data.order;
+    session.messages.push({ role: "assistant", content: data.status === "filled" && o ? `Paper order filled: ${o.side} ${o.sizeBase} ${o.symbol} at ${o.entryPrice}.` : `Paper order not placed: ${data.errors.map((e) => e.message).join(" ")}` });
+    await persistSession(session);
+  }
+  return data;
+}
+
+export async function closePosition(session: Session, positionId: string, plane: PlaneReads) {
+  const [markets, strategies] = await Promise.all([plane.markets(), plane.strategies()]);
+  const res = closeStoredPosition({ state: session.orderState, positionId, markets, strategies });
+  if (res.ok) await persistSession(session);
+  return res;
 }

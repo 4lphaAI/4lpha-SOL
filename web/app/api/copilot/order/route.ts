@@ -1,0 +1,34 @@
+// Places or closes a chat order on the session's paper account. No wallet, no real funds.
+// The browser sends only ids; every number is recomputed on the server from the stored draft.
+import { closePosition, executeOrder, loadSession } from "@/lib/copilot/engine";
+import { allow, clientIp, jsonError } from "@/lib/copilot/http";
+import { plane } from "@/lib/plane";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function POST(req: Request) {
+  let body: { sessionId?: unknown; action?: unknown; orderId?: unknown; positionId?: unknown };
+  try {
+    body = (await req.json()) as typeof body;
+  } catch {
+    return jsonError(400, "Send JSON with sessionId, action and orderId or positionId.");
+  }
+  if (typeof body.sessionId !== "string") return jsonError(400, "Missing sessionId.");
+  const session = await loadSession(body.sessionId);
+  if (!allow(`ip:${clientIp(req)}`, 30) || !allow(`order:${session.id}`, 15)) return jsonError(429, "Too many orders. Wait a minute.");
+
+  if (body.action === "execute") {
+    if (typeof body.orderId !== "string" || !/^ord_[A-Za-z0-9-]{8,64}$/.test(body.orderId)) return jsonError(400, "Missing orderId.");
+    const data = await executeOrder(session, body.orderId, plane);
+    if (!data) return Response.json({ error: { code: "not_found", message: "That order draft has expired. Type the order again." } }, { status: 404 });
+    return Response.json({ data });
+  }
+  if (body.action === "close") {
+    if (typeof body.positionId !== "string" || !/^pos_[A-Za-z0-9-]{8,64}$/.test(body.positionId)) return jsonError(400, "Missing positionId.");
+    const res = await closePosition(session, body.positionId, plane);
+    if (!res.ok) return Response.json({ error: { code: "not_found", message: res.message } }, { status: 404 });
+    return Response.json({ data: res });
+  }
+  return jsonError(400, "Unknown action.");
+}

@@ -29,8 +29,8 @@ describe("PLAYBOOKS catalog", () => {
 
   it("no playbook instruction contains an em dash", () => {
     for (const pb of Object.values(PLAYBOOKS)) {
-      expect(pb.instruction).not.toContain("—");
-      expect(pb.answerShape).not.toContain("—");
+      expect(pb.instruction).not.toContain("\u2014");
+      expect(pb.answerShape).not.toContain("\u2014");
     }
   });
 });

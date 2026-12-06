@@ -1,7 +1,7 @@
 // Scrubs secrets from user text before it reaches the LLM or a log (COPILOT-UI.md, "Limits and scrubbing").
 // Precise on purpose: normal input, addresses and signatures survive.
 import { createPrivateKey, createPublicKey } from "node:crypto";
-import { wordlist } from "@scure/bip39/wordlists/english.js";
+import { wordlist } from "@scure/bip39/wordlists/english";
 
 const BIP39 = new Set(wordlist);
 const MNEMONIC_LENGTHS = [24, 21, 18, 15, 12];
