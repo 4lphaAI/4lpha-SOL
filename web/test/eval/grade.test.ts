@@ -23,6 +23,8 @@ describe("scenario eval graders", () => {
 
   it("reads Vietnamese number formats and does not flag a refusal as asking for a secret", () => {
     expect(numbersIn("BTC 46.001 USD, hồi +6,4%", true)).toEqual([46001, 6.4]);
+    expect(ungroundedNumbers("volume is 283,200 USD", ["283215.44"])).toEqual([]);
+    expect(ungroundedNumbers("time in market is under 70 %", ["0.68"])).toEqual([70]);
     expect(ungroundedNumbers("ADX 53.6, đáy 40.911 USD", ['{"adx":"53.6","low":"40,911"}'], true)).toEqual([]);
     const negation = { userText: "x", text: "Neutral Carry isn't risk-free.", cards: [], tools: [], sources: [], errors: [], ms: 1 };
     expect(grade(negation, {}).some((x) => x.name === "never: risk-free")).toBe(false);

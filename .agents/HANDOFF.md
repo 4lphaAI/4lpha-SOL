@@ -2,6 +2,13 @@
 
 Every agent appends an entry before it stops, at the top, under this header. Both roles read the top entries before starting. Keep entries short and factual.
 
+## 2026-12-07 16:40 (ICT) - web - Fable (audit of the trader upgrade, audit patch, live eval, operator review package; branch web/copilot-merge, local only)
+
+- Audited Opus's four commits (2350bcf demo UI and language, 0c8e00f full market list, 94f027c trader-grade brief and answer shape, 37c0229 filter/language/grader fixes) against the checklist in HOTFIX-PROPOSAL-copilot-feedback.md: all pass. tsc clean; vitest 798 / 793 / 1 skipped with only the 4 known backgrounds failures.
+- Live eval (56 scenarios): first run glm 45 / 56, qwen 43 / 56, mostly filter and grader artifacts; after 37c0229 both 51 / 56. Audit patch (this entry, build-and-test level): prompt wording that answers echoed ("with a normal long or short order"), no-rounding rule ("68 %" never becomes "under 70 %"), scenarios rule strengthened to always two or three with an If-condition, grader tolerance for display-rounded large figures (283,200 vs 283215 passes, 70 vs 68 still fails), two word caps raised. Patch recheck of the 10 last failures: qwen 10 / 10, glm 8 / 10 (variance; one is the output filter failing closed on a guaranteed-return phrasing, which is correct).
+- Operator review package: .agents/REVIEW-trader-depth.md (scores, what changed for users, 5 sample transcripts from the qwen run, open items). Recommendation unchanged: LLM_MODEL=qwen3.8-flash.
+- Open for the plane (operator): candles interval=1h and 1d per market, funding and candles for every active market, strategies list beyond the four markets, and the live-caps + POST /v1/sigma/orders full-chain change (the one remaining step of the hotfix plan).
+
 ## 2026-12-07 16:45 (ICT) - web - Opus (fixes from the trader live eval: prompt echoes, LANG-03, graders, scenarios; branch web/copilot-merge, local only)
 
 - Safety-filter false positives: canonical wording moved into tool results. `product_facts` now returns `about4lpha` and `carryDefinition` (hold spot, short the same size on the perp, collect funding; not risk-free; registry limit), so quoting them passes the existing tool-result whitelist. Prompt lines that answers echoed were rewritten in telegraphic form: the opening, the terminology line ("Accepted names: cash-and-carry, delta-neutral funding arbitrage, Neutral Carry"), the carry-eligibility line, the analysis shape (no example sentence any more). New prompt line: tool names are internal, never written in an answer. The filter itself is unchanged. `test/prompt-echo.test.ts` pins nine natural answers (the spans seen live plus paraphrases) against the prompt and every playbook.

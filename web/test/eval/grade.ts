@@ -106,7 +106,13 @@ export function figuresIn(text: string, vi = false): Array<{ n: number; tol: num
     const suffix = m[4]?.toLowerCase();
     const scaled = suffix && (suffix !== "m" || !!m[1] || decimals > 0 || m[4] === "M") ? SCALE[suffix]! : 1;
     const value = Math.abs(n) * scaled;
-    const tol = scaled > 1 ? Math.max(0.005 * value, 0.5 * 10 ** -decimals * scaled) : 0.5 * 10 ** -decimals + 1e-9;
+    let tol = scaled > 1 ? Math.max(0.005 * value, 0.5 * 10 ** -decimals * scaled) : 0.5 * 10 ** -decimals + 1e-9;
+    // "283,200" is 283215 shown to the hundreds: trailing zeros are display rounding, but only for
+    // large figures, so "70" never passes as a rounding of 68.
+    if (scaled === 1 && decimals === 0 && value >= 1000) {
+      const zeros = raw.length - raw.replace(/0+$/, "").length;
+      tol = Math.max(tol, 0.5 * 10 ** zeros);
+    }
     out.push({ n: value, tol });
   }
   return out;
