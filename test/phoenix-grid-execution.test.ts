@@ -25,7 +25,7 @@ const planned = planGridPreset({ baseLotsDecimals: 2, tickSize: 100, markPrice: 
 if (!planned.ok) throw new Error('fixture plan');
 const plan = planned.plan;
 const orders: PlaceOrder[] = [0, 4].map((slot, i) => ({ slot, priceTicks: plan.slots[slot]!.priceTicks, side: i ? 'sell' : 'buy',
-  lots: 1n, lastValidSlot: 4000n, clientOrderId: (1n << 100n) + BigInt(i) }));
+  lots: 1n, lastValidSlot: 10000n, clientOrderId: (1n << 100n) + BigInt(i) }));
 const action = { kind: 'place', actionId: 'place-1', orders } as const;
 const expected = orders.map((o, i) => ({ clientOrderId: o.clientOrderId, orderSeq: i ? 102n : (1n << 64n) - 102n }));
 // The indexer's real shape (gate G9 live, 2026-12-04): instructionIndex counts Phoenix instructions only, client ids are
@@ -33,7 +33,7 @@ const expected = orders.map((o, i) => ({ clientOrderId: o.clientOrderId, orderSe
 const hexLE = (x: bigint) => Array.from({ length: 16 }, (_, k) => ((x >> BigInt(8 * k)) & 0xffn).toString(16).padStart(2, '0')).join('');
 const indexedRows = orders.map((o, i) => ({ traderPdaIndex: 0, traderSubaccountIndex: 0, marketSymbol: 'SOL', slot: 1000, slotIndex: 3,
   instructionIndex: i, intended: { clientOrderId: hexLE(o.clientOrderId), priceInTicks: Number(o.priceTicks) }, placedOrder: {
-    orderSequenceNumber: 101 + i, price: i ? '101' : '99', baseQty: '0.01', side: i ? 'ask' : 'bid', lastValidSlot: '4000' } }));
+    orderSequenceNumber: 101 + i, price: i ? '101' : '99', baseQty: '0.01', side: i ? 'ask' : 'bid', lastValidSlot: '10000' } }));
 const cfg = { policyId: 'p', ownerQuorumId: 'o', signerQuorumId: 's' };
 const [owner, agent, payer] = await Promise.all([newKey(), newKey(), newKey()]);
 const parties = { owner: owner.address, agent: agent.address, symbol: 'SOL' as const };
@@ -151,7 +151,7 @@ describe('Phoenix Grid execution with offline metadata and throwaway signatures'
 
   for (const [label, mutate] of [
     ['crossing buy', { bestAskTicks: orders[0]!.priceTicks }], ['crossing sell', { bestBidTicks: orders[1]!.priceTicks }],
-    ['missing touch', { bestAskTicks: null }], ['expired', { observedSlot: 4000n }], ['too far ahead', { observedSlot: 999n }],
+    ['missing touch', { bestAskTicks: null }], ['expired', { observedSlot: 10000n }], ['too far ahead', { observedSlot: 999n }],
     ['stale chain', { readAtMs: now - 15_001 }], ['foreign position', { positions: [{ symbol: 'BTC', lots: 1n }] }],
     ['foreign order', { orders: [{ ...orders[1]!, remainingLots: 1n, symbol: 'BTC', orderSeq: 6n }] }],
   ] as const) it('refuses before preparation: ' + label, async () => {

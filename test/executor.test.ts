@@ -104,6 +104,20 @@ describe('agent executor', () => {
     assert.equal(privy.signCalls[0]?.idempotencyKey, a?.attemptKey);
   });
 
+  it('uses the per-purpose unit price when given (Grid, operator 2026-12-08), and refuses one above the cap', async () => {
+    const low = createAgentExecutor({ ...deps, computeUnitPriceFor: () => 2_000n });
+    assert.equal((await low.runStep('ag1', { kind: 'open_short', lots: 2n, slippageBps: 100, ...STOP })).status, 'confirmed');
+    const feeLow = BigInt((await attempts())[0]!.feeBoundLamports);
+    await setup();
+    assert.equal((await executor.runStep('ag1', { kind: 'open_short', lots: 2n, slippageBps: 100, ...STOP })).status, 'confirmed');
+    const feeHigh = BigInt((await attempts())[0]!.feeBoundLamports);
+    assert.ok(feeLow < feeHigh, feeLow + ' < ' + feeHigh);
+    await setup();
+    const capped = createAgentExecutor({ ...deps, computeUnitPriceFor: () => 10n ** 12n });
+    assert.deepEqual(await capped.runStep('ag1', { kind: 'open_short', lots: 2n, slippageBps: 100, ...STOP }), { status: 'refused', reason: 'invalid_step' });
+    assert.equal(chain.sent.length, 0);
+  });
+
   it('refuses the memory store without the test seam', () => {
     assert.throws(() => createAgentExecutor({ ...deps, allowMemoryStore: false }), /memory store/);
   });

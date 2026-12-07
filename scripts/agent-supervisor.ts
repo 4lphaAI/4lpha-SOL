@@ -134,7 +134,7 @@ async function main() {
     ' Polls the agent list every ' + a.pollSeconds + ' s; worker tick ' + a.tickSeconds + ' s' +
     (a.maxMicro === null ? '.' : '; hosts agents up to ' + formatScaled(a.maxMicro, 6) + ' USDC.'));
   print('[agents] Controls: the app\'s Pause, Resume and Stop. Here: "list", "quit", or "<agent id> status|pause|resume|clear_hold|stop|detach".');
-  print('[agents] Closing this window detaches the workers: resting orders stay up to about 20 minutes with no worker, and a position keeps its on-chain stop.');
+  print('[agents] Closing this window detaches the workers: resting orders stay up to about an hour (Grid) or 20 minutes (Futures DCA) with no worker, and a position keeps its on-chain stop.');
 
   let timer: ReturnType<typeof setInterval> | undefined;
   let ending = false;

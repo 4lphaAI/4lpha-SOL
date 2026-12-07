@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { decideGrid, initialLedger, requiredStop, type GridDecision, type GridLedger, type SlotState } from '../src/strategies/grid/engine.ts';
 import type { GridAction, GridControls, GridObservation, ObservedFill, ObservedOrder } from '../src/strategies/grid/io.ts';
 import { planGridPreset, type GridPlan } from '../src/strategies/grid/plan.ts';
+import { GRID_ORDER_TTL_SLOTS, GRID_ROUTINE_UNIT_PRICE, gridUnitPrice, PROTECTIVE_UNIT_PRICE } from '../src/strategies/grid/config.ts';
 
 // A small grid: mark 100.00 (10000 ticks of 0.01), +/- 10 % with 2 per side: lines 9000, 9500, [10000], 10500,
 // 11000; stops 8000 and 12000; 100 USDC over 4 orders at 100 = 25 lots each; max long and short 50 lots.
@@ -67,7 +68,7 @@ describe('grid engine: placement and refills', () => {
     assert.equal(a.orders.length, 1, 'the nearest order goes alone');
     assert.ok(a.orders[0]!.priceTicks === 9500n || a.orders[0]!.priceTicks === 10500n);
     assert.equal(a.orders[0]!.lots, 25n);
-    assert.equal(a.orders[0]!.lastValidSlot, 1000n + 3000n);
+    assert.equal(a.orders[0]!.lastValidSlot, 1000n + GRID_ORDER_TTL_SLOTS); // about an hour (operator, 2026-12-08)
     const next = step(d.ledger, { attempt: confirm(d, [501n]), orders: [order(501n, a.orders[0]!.side, a.orders[0]!.priceTicks)] });
     assert.ok(next.ledger.slots.some((s) => s.s === 'resting' && s.orderSeq === 501n));
   });
@@ -308,7 +309,7 @@ describe('grid engine: prices, controls, expiry, first placement', () => {
 
   it('two-phase refresh: an order near expiry is cancelled by id, and only then re-placed (N2, N6)', () => {
     const { l, book } = placeAll();
-    const late = { observedSlot: 3000n }; // expiries at 4000: within the 1200-slot refresh margin
+    const late = { observedSlot: 3000n }; // expiries at 4000: within the 1500-slot refresh margin
     const a = step(l, { ...late, orders: book });
     assert.equal(kind(a), 'cancel_by_id');
     const ids = (a.action as Extract<GridAction, { kind: 'cancel_by_id' }>).orders.map((o) => o.orderSeq);
@@ -615,5 +616,18 @@ describe('grid engine: audit cases (2026-12-04)', () => {
     const l1 = withSlots({ ...l0, filledSellLots: 50n }, { 0: { s: 'idle' }, 1: { s: 'idle' }, 2: { s: 'pending', side: 'sell', levelLots: 25n, levelFilled: 0n, backoffUntilMs: 0 } });
     const full = step(l1, { positions: [{ symbol: 'SOL', lots: -50n }], stops: [{ symbol: 'SOL', side: 'buy', triggerTicks: PLAN.stopUpperTicks }], bestBidTicks: 9000n, bestAskTicks: 9002n, mark: { markTicks: 9001n, oracleTicks: 9001n, asOfMs: T0 } });
     assert.ok(full.waiting.includes('exposure_full'));
+  });
+});
+
+describe('Grid fee settings (operator, 2026-12-08)', () => {
+  it('routine placements and cancels go at the low price; stops and the closing Stop keep the protective price', () => {
+    assert.equal(gridUnitPrice('grid_place'), GRID_ROUTINE_UNIT_PRICE);
+    assert.equal(gridUnitPrice('cancel'), GRID_ROUTINE_UNIT_PRICE);
+    assert.equal(gridUnitPrice('grid_stop'), PROTECTIVE_UNIT_PRICE);
+    assert.equal(gridUnitPrice('stop'), PROTECTIVE_UNIT_PRICE);
+    assert.ok(GRID_ROUTINE_UNIT_PRICE < PROTECTIVE_UNIT_PRICE);
+  });
+  it('orders live about an hour (four times fewer refreshes than 20 minutes)', () => {
+    assert.equal(GRID_ORDER_TTL_SLOTS, 9000n);
   });
 });

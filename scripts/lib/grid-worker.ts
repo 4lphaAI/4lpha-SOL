@@ -28,7 +28,7 @@ import { requestPause, requestResume, requestStop } from '../../src/workers/cont
 import type { AgentWallet } from '../../src/signer/privy/types.ts';
 import type { Market } from '../../src/domain/markets.ts';
 import type { GridPhase } from '../../src/strategies/grid/engine.ts';
-import { MAX_MARK_AGE_MS } from '../../src/strategies/grid/config.ts';
+import { gridUnitPrice, MAX_MARK_AGE_MS, PROTECTIVE_UNIT_PRICE } from '../../src/strategies/grid/config.ts';
 import type { GridNormalizedDraft } from '../../src/strategies/grid/validate.ts';
 import { createReadClient, createRisePhoenixReader } from '../../src/venue/phoenix/reader.ts';
 import { createAccountRpc, createChainTraderReader } from '../../src/venue/phoenix/chain-trader.ts';
@@ -317,7 +317,8 @@ async function runtime(a: Args, draft: GridNormalizedDraft, config: PlaneConfig,
       privy: createPrivyApi({ appId: keys.privyAppId, appSecret: keys.privyAppSecret, authorizationKey: keys.privyAuthorizationKey }),
       config: { policyId: keys.privyPolicyId, ownerQuorumId: keys.privyOwnerQuorumId, signerQuorumId: keys.privySignerQuorumId } });
     const executor = createAgentExecutor({ store: agents, executionStore: journal, killSwitch: blockNewRisk, chain, signer, marks,
-      feePayer: feePayer.address, computeUnitPrice: 100_000n, builders: createAgentBuilders(client),
+      // Routine placements and cancels go at a low priority fee; stops and the closing Stop keep the protective one.
+      feePayer: feePayer.address, computeUnitPrice: PROTECTIVE_UNIT_PRICE, computeUnitPriceFor: gridUnitPrice, builders: createAgentBuilders(client),
       traders: createChainTraderReader(client, accountRpc), swaps: unavailableSwapSource,
       allowMemoryStore: config.databaseUrl === null, // openFileJournal is write-through
       ...(beginSend ? { beginSend } : {}),
