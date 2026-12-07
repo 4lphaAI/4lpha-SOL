@@ -25,6 +25,7 @@ export function WalletModal() {
   }, [modalOpen, closeModal]);
   if (!modalOpen || typeof document === "undefined") return null;
   const hasSolflare = wallets.some((w) => /solflare/i.test(w.name));
+  const hasPhantom = wallets.some((w) => /phantom/i.test(w.name));
   // Portal to <body>: the sticky header uses backdrop-filter, which would trap a fixed overlay.
   return createPortal(
     <div
@@ -83,6 +84,19 @@ export function WalletModal() {
               <span style={{ font: "500 12px/1 var(--font-sans)", color: "var(--ink-3)" }}>{"Not detected"}</span>
             </a>
           ) : null}
+          {!hasPhantom ? (
+            <a
+              href="https://phantom.com/download"
+              target="_blank"
+              rel="noreferrer"
+              style={{ display: "flex", alignItems: "center", gap: "12px", height: "52px", padding: "0 14px", border: "1px dashed var(--line-2)", borderRadius: "10px", color: "var(--ink-1)", textDecoration: "none", font: "600 14px/1 var(--font-sans)" }}
+            >
+              <span aria-hidden="true" style={{ width: "28px", height: "28px", borderRadius: "7px", display: "block", background: "#ab9ff2" }} />
+              <span style={{ flex: 1 }}>{"Get Phantom"}</span>
+              <span style={{ font: "500 12px/1 var(--font-sans)", color: "var(--ink-3)" }}>{"Not detected"}</span>
+            </a>
+          ) : null}
+          <span style={{ fontSize: "12px", lineHeight: 1.45, color: "var(--ink-3)" }}>{"4lpha supports Solflare and Phantom."}</span>
           {error ? <span role="alert" style={{ fontSize: "12px", color: "var(--loss)" }}>{error}</span> : null}
         </div>
       </div>

@@ -154,7 +154,7 @@ export default class HireFundScreen extends DCLogic {
 {" "}
 <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
 <span style={{ font: "500 14px/1.2 var(--font-sans)" }}>
-{"Solflare"}
+{"Your wallet"}
 </span>
 <span className="fl-num" style={{ fontSize: "12px", color: "var(--ink-2)" }}>
 <WalletAddress />

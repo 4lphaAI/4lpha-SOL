@@ -351,7 +351,7 @@ function useTrading(fundingOnly: boolean) {
           (p) => {
             setFundingStep('Checking deposit…');
             return signDeposit(signer, { ...p, walletAssertions: p.walletAssertions === true && feeShown }, amountMicro, () => mounted.current && stillOpen(),
-              () => setFundingStep('Waiting for the signed transaction from Solflare…'));
+              () => setFundingStep('Waiting for the signed transaction from your wallet…'));
           },
           () => setFundingStep('Sending signed deposit…'),
           resumeId?.slice('manual_'.length),
@@ -361,7 +361,7 @@ function useTrading(fundingOnly: boolean) {
           setBlockedDeposit(e.operationId);
           rememberOperation(key + '.blocked', e.operationId);
         }
-        if (mounted.current) setFundingError(e instanceof Error && e.message ? e.message : 'Solflare did not return the signed deposit.');
+        if (mounted.current) setFundingError(e instanceof Error && e.message ? e.message : 'Your wallet did not return the signed deposit.');
       } finally {
         if (mounted.current) setFundingStep('');
       }
@@ -376,7 +376,7 @@ function useTrading(fundingOnly: boolean) {
         p => {
           setFundingStep('Checking withdrawal…');
           return signWithdrawal(signer, p, micro, status.feeMicro, () => mounted.current && stillOpen(), status.walletAssertions,
-            () => setFundingStep('Waiting for Solflare…'));
+            () => setFundingStep('Waiting for your wallet…'));
         },
         () => setFundingStep('Sending signed withdrawal…'),
       );

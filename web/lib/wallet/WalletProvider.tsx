@@ -1,5 +1,5 @@
 "use client";
-// Wallet connection through the Wallet Standard (Solflare first). Connecting only shares the
+// Wallet connection through the Wallet Standard: Solflare and Phantom only (Solflare first). Connecting only shares the
 // wallet's public address with this page: nothing is signed or sent here. 4lpha never asks for a
 // seed phrase or a private key.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -14,7 +14,7 @@ type ConnectFeature = { connect: (input?: { silent?: boolean }) => Promise<{ acc
 type DisconnectFeature = { disconnect: () => Promise<void> };
 
 export interface WalletState {
-  /** Wallets in this browser that speak Solana and can connect, Solflare first. */
+  /** Supported wallets in this browser (Solflare, Phantom) that speak Solana and can connect, Solflare first. */
   readonly wallets: readonly UiWallet[];
   readonly wallet: UiWallet | null;
   readonly account: UiWalletAccount | null;
@@ -30,8 +30,11 @@ export interface WalletState {
 
 const Ctx = createContext<WalletState | null>(null);
 
+/** The wallets whose signing changes 4lpha checks (Solflare, Phantom); other wallets are not offered. */
+const SUPPORTED_WALLET = /^(solflare|phantom)\b/i;
+
 function isSolanaWallet(w: UiWallet): boolean {
-  return w.features.includes("standard:connect") && w.chains.some((c) => c.startsWith("solana:"));
+  return SUPPORTED_WALLET.test(w.name.trim()) && w.features.includes("standard:connect") && w.chains.some((c) => c.startsWith("solana:"));
 }
 
 function pickAccount(w: UiWallet | null, prefer: string | null): UiWalletAccount | null {

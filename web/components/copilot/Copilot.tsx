@@ -772,7 +772,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
     if (o && !MANUAL_MARKETS.includes(o.symbol)) return { note: `The Manual ticket opens SOL, BTC, ETH and HYPE only, so ${o.symbol} cannot be ordered from here yet.` };
     return {
       onReview: o && onReviewOrder ? () => onReviewOrder(o, { autoSign }) : undefined,
-      note: "Review order fills the Manual ticket with these numbers. You check it and sign in Solflare; nothing is placed before that.",
+      note: "Review order fills the Manual ticket with these numbers. You check it and sign in your wallet; nothing is placed before that.",
     };
   };
   /** Full access on the Trade screen: the next step for a valid order is opening its review, never placing it. */
@@ -793,7 +793,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
           ? "Full access: opening your validated plan to sign"
           : step.kind === "execute_order"
             ? onReviewOrder
-              ? "Full access: filled the Manual ticket and asked Solflare for your signature"
+              ? "Full access: filled the Manual ticket and asked your wallet for your signature"
               : liveOn
               ? "Full access: placing your live order on Phoenix"
               : "Full access: placing your order on the paper account"

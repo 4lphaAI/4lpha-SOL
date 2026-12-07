@@ -88,7 +88,7 @@ export function OrderReview({ quote, draft }: { quote: Quote; draft: Draft | und
           </Row>
         )}
         <Row label="Network fee">Paid in SOL by your wallet</Row>
-        {quote.walletAssertions === true && <Row label="Solflare safety check">up to +0.000002 SOL</Row>}
+        {quote.walletAssertions === true && <Row label="Wallet safety check">up to +0.000002 SOL</Row>}
       </dl>
       {t.action === 'cancelTrigger' && <p className="order-review-note">Both triggers in this group will be cancelled.</p>}
       {!quote.enabled && <p className="order-review-note warn">Order placement is disabled.</p>}
@@ -145,7 +145,7 @@ export function OrderReviewModal({ quote, draft, busy, canSign, error, onRetry, 
           {busy ? 'Working…' : 'Sign with wallet'}
         </button>
         <p className="order-modal-foot">
-          {busy ? 'Solflare opens in a few seconds. Approve there to place the order.' : 'Nothing is placed until you sign in Solflare.'}
+          {busy ? 'Your wallet opens in a few seconds. Approve there to place the order.' : 'Nothing is placed until you sign in your wallet.'}
         </p>
       </div>
     </div>,
