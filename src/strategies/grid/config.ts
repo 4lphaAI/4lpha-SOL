@@ -78,6 +78,24 @@ export function findGridPreset(id: unknown): GridPreset | undefined {
 /** PROPOSED engine values (spec 5.2 and 5.3). Solana slots are about 0.4 s. */
 export const ORDER_TTL_SLOTS = 3000n; // about 20 minutes
 export const REFRESH_BEFORE_SLOTS = 1200n; // about 8 minutes
+/**
+ * Grid's resting order life (operator, 2026-12-08: the 20-minute refresh cost the fee payer about 60 transactions an
+ * hour per agent). About 60 minutes, refreshed about 10 minutes before expiry: about four times fewer refreshes. If the
+ * worker stops, orders rest up to an hour; the position keeps its on-chain stop. Futures DCA and the final watch after a
+ * Stop keep ORDER_TTL_SLOTS.
+ */
+export const GRID_ORDER_TTL_SLOTS = 9000n;
+export const GRID_REFRESH_BEFORE_SLOTS = 1500n;
+/**
+ * Priority fee per compute unit (micro-lamports), operator, 2026-12-08: placements and cancels are routine and go at a low
+ * price (Phoenix's recent prioritization fees were 0); stops and the closing Stop keep the protective price.
+ */
+export const GRID_ROUTINE_UNIT_PRICE = 2_000n;
+export const PROTECTIVE_UNIT_PRICE = 100_000n;
+/** The unit price for a Grid transaction purpose. */
+export function gridUnitPrice(purpose: string): bigint {
+  return purpose === 'grid_place' || purpose === 'cancel' ? GRID_ROUTINE_UNIT_PRICE : PROTECTIVE_UNIT_PRICE;
+}
 export const STALE_CANCEL_TICKS = 4;
 export const FILL_LAG_MAX_MS = 90_000;
 /** No history ever explains the position for this long: latched position_mismatch. */

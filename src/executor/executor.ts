@@ -150,6 +150,11 @@ export interface ExecutorDeps {
   readonly feePayer: string;
   /** Micro-lamports per compute unit, at most MAX_COMPUTE_UNIT_PRICE. */
   readonly computeUnitPrice: bigint;
+  /**
+   * Optional price per transaction purpose (Grid, operator 2026-12-08: routine placements and cancels go cheap, stops keep
+   * the protective price). Absent: computeUnitPrice for every purpose. Each value is capped like computeUnitPrice.
+   */
+  readonly computeUnitPriceFor?: (purpose: AgentTxPurpose) => bigint;
   readonly killSwitch: () => boolean;
   readonly now?: () => number;
   readonly wait?: WaitOptions;
@@ -548,7 +553,8 @@ export function createAgentExecutor(deps: ExecutorDeps): AgentExecutor {
 
   async function execute(agent: AgentRecord, wallet: AgentWallet, step: Step | DcaAction, purpose: AgentTxPurpose, p: Plan,
     dcaCtx?: DcaStepContext): Promise<StepOutcome> {
-    const price = deps.computeUnitPrice;
+    const price = deps.computeUnitPriceFor ? deps.computeUnitPriceFor(purpose) : deps.computeUnitPrice;
+    if (price < 0n || price > MAX_COMPUTE_UNIT_PRICE) return { status: 'refused', reason: 'invalid_step' };
     // Simulate with a placeholder blockhash to size the compute limit; a failure sends and journals nothing.
     const probe = compileV0Message(deps.feePayer, [...computeBudgetInstructions(MAX_COMPUTE_UNIT_LIMIT, price), ...p.instructions], PLACEHOLDER_LIFETIME);
     if (probe.size > TX_SIZE_LIMIT) return { status: 'refused', reason: 'too_large' };

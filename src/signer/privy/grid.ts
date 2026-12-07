@@ -1,4 +1,5 @@
-import { MAX_MARK_AGE_MS, ORDER_TTL_SLOTS, ORDERS_PER_TX, TOUCH_MARGIN_BPS, TOUCH_MARGIN_MIN_TICKS } from '../../strategies/grid/config.ts';
+// Grid orders live GRID_ORDER_TTL_SLOTS (about an hour, operator 2026-12-08).
+import { GRID_ORDER_TTL_SLOTS as ORDER_TTL_SLOTS, MAX_MARK_AGE_MS, ORDERS_PER_TX, TOUCH_MARGIN_BPS, TOUCH_MARGIN_MIN_TICKS } from '../../strategies/grid/config.ts';
 import type { Market } from '../../domain/markets.ts';
 import type { PlaceOrder } from '../../strategies/grid/io.ts';
 import { type GridPlacementView, type GridLimits, SignRefusedError } from './types.ts';
