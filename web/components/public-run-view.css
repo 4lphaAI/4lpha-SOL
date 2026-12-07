@@ -45,3 +45,7 @@
   .run-view-market{padding:10px 14px;gap:10px}
   .run-view-market .run-view-facts{width:100%;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}
 }
+.run-view-tables .acct-table td.run-activity-detail{white-space:normal;min-width:280px;max-width:640px}
+.run-activity-detail .acct-badge{margin-left:0}
+.run-activity-detail small{color:var(--ink-2);font-size:12px}
+.run-view-tables .acct-table a{color:var(--brand);text-decoration:none}
