@@ -361,7 +361,7 @@ export async function createPostgresStore(databaseUrl: string, onError: (errorNa
       const result = await pool.query<{ strategyId: AgentRecord['strategyId']; market: Market; count: number; agentIds: string[] }>(
         `SELECT strategy_id AS "strategyId", market, count(*)::integer AS count,
                 array_agg(agent_id ORDER BY started_at DESC NULLS LAST, agent_id) AS "agentIds"
-         FROM agents WHERE state = 'running' GROUP BY strategy_id, market ORDER BY strategy_id, market`,
+         FROM agents WHERE state IN ('running', 'held') GROUP BY strategy_id, market ORDER BY strategy_id, market`,
       );
       return result.rows;
     },

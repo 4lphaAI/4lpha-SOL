@@ -8,13 +8,17 @@ import { historyCard } from "../lib/backtestHistory";
 import { GET } from "../app/api/copilot/backtest/route";
 
 describe("published backtests", () => {
-  it("counts by market and strategy across presets", () => {
-    const counts = readRunningCounts([{strategyId:"futures-dca",market:"BTC",count:2}]);
+  it("counts by strategy across markets and presets", () => {
+    const counts = readRunningCounts([{strategyId:"futures-dca",market:"BTC",count:2},{strategyId:"futures-dca",market:"SOL",count:1},
+      {strategyId:"regime",market:"BTC",count:1}]);
     const cards = marketplaceCardPages("all","",counts).flat();
-    const btc = cards.filter(c => c.isDca && c.market === "BTC");
-    expect(btc.length).toBeGreaterThan(1);
-    expect(btc.every(c => c.stats.at(-1)?.value === "2")).toBe(true);
-    expect(cards.filter(c => !btc.includes(c)).every(c => c.stats.at(-1)?.value === "0")).toBe(true);
+    const dca = cards.filter(c => c.isDca);
+    expect(new Set(dca.map(c => c.market)).size).toBeGreaterThan(1);
+    expect(dca.every(c => c.stats.at(-1)?.value === "3")).toBe(true);
+    const regime = cards.filter(c => c.isRegime);
+    expect(regime.length).toBeGreaterThan(0);
+    expect(regime.every(c => c.market !== "BTC" && c.stats.at(-1)?.value === "1")).toBe(true);
+    expect(cards.filter(c => !c.isDca && !c.isRegime).every(c => c.stats.at(-1)?.value === "0")).toBe(true);
     expect(readRunningCounts([]).size).toBe(0);
     expect(() => readRunningCounts(null)).toThrow();
     expect(() => readRunningCounts([{strategyId:"grid",market:"SOL",count:"1"}])).toThrow();

@@ -28,7 +28,7 @@ function settingTags(a: AgentView) {
 export function PublicRunCard({ id }: { id: string }) {
   const a = usePublicRun(id);
   if (!a) return <p role="status">{a === null ? 'Agent data is unavailable.' : 'Loading agent...'}</p>;
-  if (a.state !== 'running') return null;
+  if (a.state !== 'running' && a.state !== 'held') return null;
   const pnl = pnlOf(a);
   const strategy = strategyName(a.strategyId);
   const name = a.market + ' ' + strategy;

@@ -60,7 +60,7 @@ function suite(name: string, make: () => Promise<Store>) {
       await s.close();
     });
 
-    it('counts only running rows across wallets and presets for each strategy and market', async () => {
+    it('counts running and held rows across wallets and presets for each strategy and market', async () => {
       const s = await make();
       const total = async () => (await s.runningCounts()).find(group =>
         group.strategyId === 'futures-dca' && group.market === 'HYPE')?.count ?? 0;
@@ -72,11 +72,11 @@ function suite(name: string, make: () => Promise<Store>) {
             state, market: 'HYPE', strategyId: 'futures-dca', preset: String(n),
           });
           await s.insertAgent(row);
-          if (state === 'running') created.push(row.agentId);
+          if (state === 'running' || state === 'held') created.push(row.agentId);
         }
         await s.insertAgent(agent('marketplace_grid_' + n, { market: 'HYPE', strategyId: 'grid' }));
         await s.insertAgent(agent('marketplace_btc_' + n, { market: 'BTC', strategyId: 'futures-dca' }));
-        assert.equal(await total(), before + 2);
+        assert.equal(await total(), before + 3);
         const group = (await s.runningCounts()).find(g => g.market === 'HYPE' && g.strategyId === 'futures-dca');
         assert.deepEqual(group?.agentIds.filter(id => created.includes(id)), created.reverse());
       } finally {
