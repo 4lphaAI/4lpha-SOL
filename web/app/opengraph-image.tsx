@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 
-export const alt = "4lpha SOL: AI agents that trade Phoenix perps while your Solflare wallet stays the owner";
+export const alt = "4lpha AI Trading Agent for Phoenix perpetuals on Solana";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -29,8 +29,8 @@ export default async function OpengraphImage() {
         <div style={{ display: "flex", alignItems: "center", gap: "28px" }}>
           <img src={logo} width={112} height={112} alt="" />
           <div style={{ display: "flex", flexDirection: "column" }}>
-            <div style={{ fontSize: 64, fontWeight: 700, letterSpacing: "-1px" }}>4lpha SOL</div>
-            <div style={{ fontSize: 28, color: "#86dc57" }}>AI perp agents on Phoenix</div>
+            <div style={{ fontSize: 64, fontWeight: 700, letterSpacing: "-1px" }}>4lpha</div>
+            <div style={{ fontSize: 30, color: "#86dc57" }}>AI Trading Agent for Phoenix perpetuals on Solana</div>
           </div>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>

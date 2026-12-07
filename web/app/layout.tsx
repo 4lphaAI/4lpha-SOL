@@ -12,6 +12,8 @@ import { GlobalLauncher } from "../components/copilot/GlobalLauncher";
 // The public address, for absolute link-preview URLs (override with SITE_URL on another domain).
 const SITE_URL = process.env.SITE_URL?.trim() || "https://sol.4lpha.tech";
 const TITLE = "4lpha | AI Trading Agent";
+// The link preview's headline (social posts and chats).
+const SHARE_TITLE = "4lpha AI Trading Agent for Phoenix perpetuals on Solana";
 const DESCRIPTION =
   "AI agents that trade Phoenix perps on Solana around the clock. Your Solflare wallet stays the owner: agents can trade, only your wallet can withdraw.";
 
@@ -24,8 +26,8 @@ export const metadata: Metadata = {
   description: DESCRIPTION,
   applicationName: "4lpha SOL",
   // The image comes from app/opengraph-image.tsx; X uses it for the large card.
-  openGraph: { type: "website", url: "/", siteName: "4lpha SOL", title: TITLE, description: DESCRIPTION },
-  twitter: { card: "summary_large_image", site: "@4lpha_agent", creator: "@4lpha_agent", title: TITLE, description: DESCRIPTION },
+  openGraph: { type: "website", url: "/", siteName: "4lpha", title: SHARE_TITLE, description: DESCRIPTION },
+  twitter: { card: "summary_large_image", site: "@4lpha_agent", creator: "@4lpha_agent", title: SHARE_TITLE, description: DESCRIPTION },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
