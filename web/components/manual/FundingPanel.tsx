@@ -160,7 +160,7 @@ export function FundingPanel({ wallet, initialActivated, dismiss, deposit, pendi
   const pendingText = pendingView?.kind && pendingView.kind !== 'manual_deposit'
     ? 'Waiting for your other transaction to finish.'
     : pendingView?.status === 'awaiting_signatures'
-      ? resume ? 'This deposit is ready to sign in Solflare.' : 'No signed deposit received. Checking for expiry…'
+      ? resume ? 'This deposit is ready to sign in your wallet.' : 'No signed deposit received. Checking for expiry…'
       : pendingView?.status === 'submitted'
         ? 'Signed deposit received. Waiting for Solana confirmation…'
         : 'Checking the previous request…';
@@ -197,7 +197,7 @@ export function FundingPanel({ wallet, initialActivated, dismiss, deposit, pendi
         <>
           <FundingAmount action="Deposit" displayedAmount={displayedAmount} setAmount={setAmount} inputLocked={inputLocked}
             available={status?.walletUsdcMicro ?? null} micro={micro}/>
-          {status?.walletAssertions && <p>Solflare protection can add up to 0.000006 SOL to the network fee.</p>}
+          {status?.walletAssertions && <p>Wallet protection can add up to 0.000006 SOL to the network fee.</p>}
           {status?.solCost ? (
             <>
               <div className="funding-cost"><details>
@@ -248,7 +248,7 @@ export function FundingPanel({ wallet, initialActivated, dismiss, deposit, pendi
           {confirmed ? 'Done' : checking || busy
             ? 'Working…'
             : resume
-              ? 'Continue in Solflare · ' + displayedAmount + ' USDC'
+              ? 'Continue in your wallet · ' + displayedAmount + ' USDC'
             : activated
               ? 'Submit Deposit'
               : opening && retry

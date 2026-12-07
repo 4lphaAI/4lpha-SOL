@@ -93,7 +93,7 @@ export function stepText(s: FlowStep | null): string {
   if (!s) return '';
   if (s.step === 'preparing') return 'Preparing the transaction...';
   if (s.step === 'checking') return 'Checking the transaction independently...';
-  if (s.step === 'wallet') return 'Approve in Solflare. Nothing is sent until you sign.';
+  if (s.step === 'wallet') return 'Approve in your wallet. Nothing is sent until you sign.';
   if (s.step === 'sending') return 'Sending the signed transaction...';
   return s.status === 'confirmed' ? 'Confirmed on Solana.' : 'Waiting for Solana to finalize (about 30 seconds)...';
 }
@@ -485,7 +485,7 @@ export function DeployPanel<V extends { readonly ok: boolean }>({ adapter, draft
           }
         }}
       >
-        {'Sign in with Solflare'}
+        {'Sign in with your wallet'}
       </button>
     );
   } else if (needsPhoenix) {
@@ -558,7 +558,7 @@ export function DeployPanel<V extends { readonly ok: boolean }>({ adapter, draft
             </button>
           )}
           foot={step ? stepText(step) : review && expired ? 'This review expired. Review again for a fresh transaction.'
-            : review ? 'Nothing is sent until you sign in Solflare. Valid ' + secondsLeft + ' s.' : 'Nothing is sent until you sign in Solflare.'}>
+            : review ? 'Nothing is sent until you sign in your wallet. Valid ' + secondsLeft + ' s.' : 'Nothing is sent until you sign in your wallet.'}>
           {review && ok ? adapter.review(ok, review) : null}
         </ReviewModal>
       ) : null}
@@ -852,7 +852,7 @@ export function GridAgentsPanel({ tab, empty, onRunning, market = null, onPickMa
               {busy === 'approve' ? 'Working…' : 'Sign with wallet'}
             </button>
           }
-          foot={step ? stepText(step) : 'Nothing is sent until you sign in Solflare.'}>
+          foot={step ? stepText(step) : 'Nothing is sent until you sign in your wallet.'}>
           {isSwapKind(review.prepared.kind) ? <SwapReview agent={review.agent} prepared={review.prepared} />
             : <OwnerOpReview agent={review.agent} prepared={review.prepared} />}
         </ReviewModal>

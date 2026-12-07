@@ -21,7 +21,7 @@ export default class HireConfirmScreen extends DCLogic {
       isMismatch: phase === 'mismatch',
       showChecks: phase === 'checked' || phase === 'waiting',
       canSign: phase === 'checked',
-      waitTitle: this.state.sent ? 'Sent. Checking the chain.' : 'Approve the transaction in Solflare',
+      waitTitle: this.state.sent ? 'Sent. Checking the chain.' : 'Approve the transaction in your wallet',
       waitBody: this.state.sent ? 'We never resend while the outcome is unknown.' : 'Your wallet shows the same deposit and trading-rights change.',
       checks: [
         { text: 'Calls only Phoenix, its deposit proxy and standard Solana programs.' },
@@ -253,7 +253,7 @@ export default class HireConfirmScreen extends DCLogic {
 {v.canSign ? (<>
 {" "}
 <button type="button" className="fl-btn fl-btn--primary fl-btn--lg" style={{ flex: "1" }} onClick={v.approve}>
-{"Approve in Solflare"}
+{"Approve in your wallet"}
 </button>
 {" "}
 </>) : null}

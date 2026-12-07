@@ -46,7 +46,7 @@ export function StrategyCard({ card, onDeploy }: { card: StrategyCardEvent; onDe
         <span className="tk__value fl-num">
           {formatMicro(n.amountMicro)} <span className="tk__unit">USDC</span>
         </span>
-        <span className="tk__from">From your Solflare wallet into your own Phoenix account</span>
+        <span className="tk__from">From your wallet into your own Phoenix account</span>
       </div>
 
       {hasSplit && (
@@ -99,7 +99,7 @@ export function StrategyCard({ card, onDeploy }: { card: StrategyCardEvent; onDe
         <Button variant="primary" block onClick={onDeploy} iconRight={<Icon name="arrow-right" size={15} />}>
           Review and deploy
         </Button>
-        <p className="sc__note">Opens the strategy page with this setup. Connect Solflare, enter the amount, read the permissions, then sign. Nothing runs until you sign.</p>
+        <p className="sc__note">Opens the strategy page with this setup. Connect your wallet, enter the amount, read the permissions, then sign. Nothing runs until you sign.</p>
       </div>
     </div>
   );

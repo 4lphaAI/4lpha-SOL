@@ -103,7 +103,7 @@ export function WithdrawPanel({ wallet, dismiss, submit, onSignedIn, pending, bu
     {status?.manualLocked && <p role="status">{limit}</p>}
     <div className="funding-cost"><span>Phoenix fee up to {status ? usdc(status.feeMicro) : '--'} USDC</span>
       <button type="button" className="funding-refresh" aria-label="Refresh withdrawal balance" disabled={locked} onClick={() => setVersion(n => n + 1)}>↻</button></div>
-    {status?.walletAssertions && <p>Solflare protection can add up to 0.000006 SOL to the network fee.</p>}
+    {status?.walletAssertions && <p>Wallet protection can add up to 0.000006 SOL to the network fee.</p>}
     {(issue || loadError || (!status?.manualLocked && limit)) && <p role="alert">{issue || loadError || limit}</p>}
     {(step || pending) && <p role="status">{step || pollIssue || 'Checking the previous transaction…'}</p>}
     {!pending && result?.kind === 'manual_withdraw' && result.status !== 'confirmed' && <p role="status">

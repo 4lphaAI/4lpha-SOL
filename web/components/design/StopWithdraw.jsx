@@ -191,7 +191,7 @@ export default class StopWithdrawScreen extends DCLogic {
 </span>
 {" "}
 <span style={{ fontSize: "13px" }}>
-{"Checked. Approve the withdrawal in Solflare."}
+{"Checked. Approve the withdrawal in your wallet."}
 </span>
 {" "}
 </div>
@@ -225,7 +225,7 @@ export default class StopWithdrawScreen extends DCLogic {
 {v.isSigning ? (<>
 {" "}
 <button type="button" className="fl-btn fl-btn--primary fl-btn--lg" style={{ flex: "1" }} disabled>
-{"Waiting for Solflare"}
+{"Waiting for your wallet"}
 </button>
 {" "}
 </>) : null}
