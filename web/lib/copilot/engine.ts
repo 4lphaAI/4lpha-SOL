@@ -21,6 +21,7 @@ import { briefForModel, buildBrief } from "./brief";
 import { describePage, surfaceInstruction, type PageContext, type Surface } from "./page";
 import { scanFromBriefs, surveyDone, surveyQuestions } from "./survey";
 import { languageInstruction, languageText } from "./language";
+import { findKnowledge, KNOWLEDGE } from "./knowledge";
 import { alternativesFor, collateralFor, findMarket, scanSymbols, symbolsOf, universeFromPlaneMarkets, withUniverseMarkets, type MarketUniverse } from "./markets";
 import { backtestFor, copilotContext, names as setupNames, presetOptions, researchPreset, type Setup, type Strategy as SetupStrategy } from "../backtests";
 import { historyCard as setupHistoryCard } from "../backtestHistory";
@@ -94,6 +95,7 @@ const MAX_HISTORY = 40;
 
 const TOOL_ACTIVITY: Record<string, ToolActivity> = {
   product_facts: { action: "read", domains: ["strategy"], visibility: "primary", label: { running: "Reading strategy facts", done: "Read strategy facts" } },
+  about_4lpha: { action: "read", domains: ["strategy"], visibility: "primary", label: { running: "Reading the 4lpha docs", done: "Read the 4lpha docs" } },
   survey_user: { action: "collect", domains: ["strategy"], visibility: "hidden", label: { running: "Asking a few questions", done: "Asked a few questions" } },
   list_markets: { action: "read", domains: ["market"], visibility: "primary", label: { running: "Listing Phoenix markets", done: "Listed Phoenix markets" } },
   market_scan: { action: "analyze", domains: ["market", "derivatives"], visibility: "primary", label: { running: "Scanning the most traded markets", done: "Scanned the most traded markets" } },
@@ -121,6 +123,18 @@ export const TOOLS: ToolSpec[] = [
     name: "product_facts",
     description: "What each enabled strategy does: markets, limits, presets, fees, rules, risks, permissions. Call before explaining or configuring a strategy.",
     parameters: { type: "object", properties: { strategyId: { type: "string" } } },
+  },
+  {
+    name: "about_4lpha",
+    description:
+      "The 4lpha knowledge library (Solana edition): what 4lpha is, how it works, custody and safety, whether anyone can withdraw your funds, fees, how to start with Solflare, strategies, agent permissions, pause/stop/revoke, risks, which chain, what is live, who can use it. Pass the user's question; optionally topic ids. Answer from the returned entries.",
+    parameters: {
+      type: "object",
+      properties: {
+        question: { type: "string" },
+        topics: { type: "array", items: { type: "string", enum: KNOWLEDGE.map((e) => e.id) } },
+      },
+    },
   },
   {
     name: "survey_user",
@@ -305,7 +319,7 @@ export function emitBlock(emit: Emit, blockType: string, version: number, data: 
   emit({ type: "block", namespace: "sigma", blockType, version, data });
 }
 
-const PARALLEL_READ_TOOLS = new Set(["product_facts", "market_snapshot", "funding_history", "agent_status", "docs_search"]);
+const PARALLEL_READ_TOOLS = new Set(["about_4lpha", "product_facts", "market_snapshot", "funding_history", "agent_status", "docs_search"]);
 
 const g = globalThis as typeof globalThis & { __copilotSessions?: Map<string, Session> };
 const sessions = (g.__copilotSessions ??= new Map<string, Session>());
@@ -521,6 +535,20 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       const id = strategyIdOf(args.strategyId);
       const pick = id ? list.filter((s) => s.id === id) : list;
       return JSON.stringify({ about4lpha: ABOUT_4LPHA, carryDefinition: CARRY_DEFINITION, strategies: cleanFacts(pick.length ? pick : list) });
+    }
+    case "about_4lpha": {
+      const question = str(args.question) ?? turnUserText(session);
+      const topics = Array.isArray(args.topics) ? args.topics.filter((x): x is string => typeof x === "string") : [];
+      const entries = findKnowledge(question, topics);
+      // Changing figures come from code next to the texts, never from the texts themselves.
+      const fees = entries.some((e) => e.id === "fees")
+        ? (await plane.strategies().catch(() => [] as Strategy[])).map((s) => ({ strategy: s.name, phoenixTakerBps: s.fees?.venueTakerBps ?? null, phoenixMakerBps: s.fees?.venueMakerBps ?? null, builderBps: s.fees?.builderBps ?? null }))
+        : undefined;
+      return JSON.stringify({
+        entries: entries.map((e) => ({ id: e.id, title: e.title, answer: e.answer, links: e.links ?? [] })),
+        ...(fees ? { feesNow: fees, feesNote: "bps = hundredths of a percent per fill. builderBps null means not set." } : {}),
+        note: "Answer from these entries, in the user's language. Solana and Phoenix only; do not name other chains, wallets or products.",
+      });
     }
     case "survey_user": {
       const texts = session.messages.filter((m) => m.role === "user" && typeof m.content === "string").map((m) => m.content as string);

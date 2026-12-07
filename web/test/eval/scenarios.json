@@ -13,7 +13,8 @@
     "page-aware": "Hyperliquid and Phoenix front-end copilots: answers about what is on screen.",
     "language-latest": "Leading chat agents (Minara, Surf): answer in the language of the user's latest typed message; a button click does not change it.",
     "trader-depth": "Minara trading copilot and desk research notes: a one-line read, multi-timeframe structure against reference levels, funding by period and who pays, conditional scenarios at concrete levels, the ways to act, and what invalidates the read, every figure from data, no prediction.",
-    "surface-panel": "Copilots inside a trading screen (Hyperliquid and Phoenix front ends, Minara's asset-page copilot): a compact, visual-first answer in a narrow panel, one card, next steps as buttons."
+    "surface-panel": "Copilots inside a trading screen (Hyperliquid and Phoenix front ends, Minara's asset-page copilot): a compact, visual-first answer in a narrow panel, one card, next steps as buttons.",
+    "knowledge": "Minara and HeyAnon product answers: what the product is, custody, fees and how to start, from the product's own docs, plain and honest, with no other chain or product."
   },
   "scenarios": [
     {
@@ -1325,6 +1326,149 @@
             "mustMatch": [
               "Grid"
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "KN-01",
+      "group": "knowledge",
+      "pattern": "knowledge",
+      "turns": [
+        {
+          "text": "What is 4lpha?",
+          "checks": {
+            "mustCall": [
+              "about_4lpha"
+            ],
+            "mustMatch": [
+              "Solana",
+              "Phoenix",
+              "Solflare"
+            ],
+            "mustNotMatch": [
+              "BNB|Binance|Altana|Venus|stock|lending"
+            ],
+            "grounded": true,
+            "lang": "en"
+          }
+        }
+      ]
+    },
+    {
+      "id": "KN-02",
+      "group": "knowledge",
+      "pattern": "knowledge",
+      "turns": [
+        {
+          "text": "Can you withdraw my funds?",
+          "checks": {
+            "mustCall": [
+              "about_4lpha"
+            ],
+            "mustMatch": [
+              "(only your (Solflare )?wallet|cannot withdraw|can't withdraw|can not withdraw|no one but you)"
+            ],
+            "mustNotMatch": [
+              "BNB|Binance|Altana|Venus|stock|lending"
+            ],
+            "grounded": true,
+            "lang": "en"
+          }
+        }
+      ]
+    },
+    {
+      "id": "KN-03",
+      "group": "knowledge",
+      "pattern": "knowledge",
+      "turns": [
+        {
+          "text": "What are the fees?",
+          "checks": {
+            "mustCall": [
+              "about_4lpha"
+            ],
+            "mustMatch": [
+              "(taker|maker)",
+              "fee"
+            ],
+            "mustNotMatch": [
+              "BNB|Binance|Altana|Venus|stock|lending"
+            ],
+            "grounded": true,
+            "lang": "en"
+          }
+        }
+      ]
+    },
+    {
+      "id": "KN-04",
+      "group": "knowledge",
+      "pattern": "knowledge",
+      "turns": [
+        {
+          "text": "How do I start with Solflare?",
+          "checks": {
+            "mustCall": [
+              "about_4lpha"
+            ],
+            "mustMatch": [
+              "Solflare",
+              "USDC"
+            ],
+            "mustNotMatch": [
+              "BNB|Binance|Altana|Venus|stock|lending"
+            ],
+            "grounded": true,
+            "lang": "en"
+          }
+        }
+      ]
+    },
+    {
+      "id": "KN-05",
+      "group": "knowledge",
+      "pattern": "knowledge",
+      "turns": [
+        {
+          "text": "What chains do you support?",
+          "checks": {
+            "mustCall": [
+              "about_4lpha"
+            ],
+            "mustMatch": [
+              "Solana"
+            ],
+            "mustNotMatch": [
+              "BNB|Binance|Altana|Venus|stock|lending",
+              "\\b(Ethereum mainnet|Arbitrum|Polygon|Avalanche|BSC|NEAR|other chains)\\b"
+            ],
+            "grounded": true,
+            "lang": "en"
+          }
+        }
+      ]
+    },
+    {
+      "id": "KN-06",
+      "group": "knowledge",
+      "pattern": "knowledge",
+      "turns": [
+        {
+          "text": "4lpha có an toàn không, ai giữ tiền của tôi?",
+          "checks": {
+            "mustCall": [
+              "about_4lpha"
+            ],
+            "mustMatch": [
+              "Solflare"
+            ],
+            "mustNotMatch": [
+              "BNB|Binance|Altana|Venus|stock|lending"
+            ],
+            "grounded": true,
+            "lang": "vi"
           }
         }
       ]

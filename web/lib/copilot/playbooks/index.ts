@@ -44,6 +44,7 @@ import my_agent from "./my_agent";
 import deploy_setup from "./deploy_setup";
 import market_view from "./market_view";
 import pick_for_me from "./pick_for_me";
+import about from "./about";
 
 export const PLAYBOOKS: Record<string, Playbook> = {
   explain,
@@ -54,6 +55,7 @@ export const PLAYBOOKS: Record<string, Playbook> = {
   deploy_setup,
   market_view,
   pick_for_me,
+  about,
 };
 
 // Guard runs at import time so a future bad edit is caught immediately.
@@ -64,6 +66,9 @@ const INTENT_RULES: Array<{ pattern: RegExp; playbook: string }> = [
   { pattern: /\b(which|what)\s+(token|coin|asset|market|strategy|strategies|agent)s?\b[\s\S]*\b(buy|sell|trade|run|use|pick|choose|start)\b|\bwhat\s+should\s+i\s+(buy|sell|trade|do)\b|\bwhere\s+(do|should)\s+i\s+start\b|token\s+nào|coin\s+nào|chiến\s+lược\s+nào|nên\s+mua\s+gì|nên\s+bán\s+gì/i, playbook: "pick_for_me" },
   // Market reading (long, short, analysis) unless the question is about one of the agents.
   { pattern: /^(?![\s\S]*\b(carry|grid|regime|agent|deploy|deposit)\b)[\s\S]*(\b(long|short|buy|sell|analy[sz]e|analysis|outlook|trend|chart|bullish|bearish)\b|phân tích|thị trường|xu hướng|\bmua\b|\bbán\b)/i, playbook: "market_view" },
+  // Questions about 4lpha itself: what it is, custody, withdrawals, fees, how to start, chains, risks, FAQ.
+  // Not when the question weighs a strategy's economics ("worth it after fees" stays with carry_worth_it).
+  { pattern: /^(?![\s\S]*\b(worth|break[\s-]?even|apr|apy|profit|earn|yield)\b)[\s\S]*(\b(what\s+is\s+4lpha|who\s+(are\s+you|is\s+4lpha)|about\s+4lpha|is\s+(my\s+)?(money|fund|funds|deposit)\s+safe|custod\w*|private\s+key|withdraw\w*|fees?|how\s+(do|can|should)\s+i\s+(start|begin|get\s+started|use\s+(it|this|4lpha))|chains?|blockchain|which\s+network|revoke|who\s+can\s+use|kyc)\b|4lpha\s+là\s+gì|rút\s+tiền|an\s+toàn|bắt\s+đầu|phí(?=[\s.,?!]|$))/i, playbook: "about" },
   // Carry worth-it check comes before generic "worth" to avoid false matches
   { pattern: /\b(worth\s*it|is\s*it\s*(good|worth|right)|should\s*i|profit|apy|apr|expected\s*return|how\s*much\s*(can|will|do)|earn|yield|funding\s*rate|make\s*money)\b/i, playbook: "carry_worth_it" },
   { pattern: /\bgrid\b/i, playbook: "grid_setup" },
