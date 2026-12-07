@@ -15,7 +15,7 @@ const TITLE = "4lpha | AI Trading Agent";
 // The link preview's headline (social posts and chats).
 const SHARE_TITLE = "4lpha AI Trading Agent for Phoenix perpetuals on Solana";
 const DESCRIPTION =
-  "AI agents that trade Phoenix perps on Solana around the clock. Your Solflare wallet stays the owner: agents can trade, only your wallet can withdraw.";
+  "AI agents that trade Phoenix perps on Solana around the clock. Your Solflare wallet stays the owner: agents can trade.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
