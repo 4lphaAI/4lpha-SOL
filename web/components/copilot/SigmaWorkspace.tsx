@@ -40,7 +40,7 @@ function loadScrubbedSessions(): StoredSession<Item>[] {
 }
 
 /** Minara-style workspace in 4lpha colours: sidebar with navigation and sessions, chat in the main pane. */
-export function SigmaWorkspace({ initialQuestion = "", sample = false }: { initialQuestion?: string; sample?: boolean }) {
+export function SigmaWorkspace({ initialQuestion = "" }: { initialQuestion?: string }) {
   const pathname = usePathname();
   // False on the server and during hydration, true after: stored chats render only in the browser,
   // so the server render and the hydrating render match.
@@ -166,7 +166,6 @@ export function SigmaWorkspace({ initialQuestion = "", sample = false }: { initi
             sessionId={activeId}
             initialItems={active?.items ?? []}
             initialQuestion={active ? "" : initialQuestion}
-            sample={sample}
             onItems={onItems}
           />
         )}

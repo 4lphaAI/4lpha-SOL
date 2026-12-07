@@ -34,7 +34,7 @@ export async function streamCopilot(path: string, body: unknown, h: Handlers, si
       if (j.error === "rate_limit_exceeded") {
         const limit = typeof j.limit === "number" ? j.limit : 0;
         h.quota?.({ limit, remaining: 0, enforced: true, signedIn: false });
-        message = "You have used the free messages for this chat. Start a new chat to keep going (guests get up to 20 messages a day).";
+        message = "Message limit reached for this chat. Start a new chat or try again later.";
       }
     } catch {
       // keep the default sentence

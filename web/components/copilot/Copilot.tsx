@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Icon } from "@/components/ds/Icon";
-import { DRAFT_KEY, streamCopilot, type Handlers, type QuotaInfo } from "@/lib/copilot/client";
+import { DRAFT_KEY, streamCopilot, type Handlers } from "@/lib/copilot/client";
 import type { AgentCardEvent, CopilotAction, HistoryCardEvent, NextStepsEvent, QuestionEvent, SignalCardEvent, StrategyCardEvent } from "@/lib/types";
 import { buildGroupLabel, mergeSources, type SourceRef } from "@/lib/copilot/sources";
 import { NextSteps } from "./NextSteps";
@@ -21,7 +21,6 @@ import { MarketBriefCard } from "./MarketBriefCard";
 import { ScanCard } from "./ScanCard";
 import { surveyAnswerText, type ScanBlockData } from "@/lib/copilot/survey";
 import type { BriefBlockData } from "@/lib/copilot/brief";
-import { useWallet } from "@/lib/wallet/WalletProvider";
 import type { PageContext } from "@/lib/copilot/page";
 import type { VerdictBlockData } from "@/lib/copilot/verdict";
 import { DeployCard, type DeployBlockData } from "./DeployCard";
@@ -159,7 +158,6 @@ type Props = {
   sessionId: string;
   initialItems?: Item[];
   initialQuestion?: string;
-  sample?: boolean;
   /** Quick-start chips shown above the input when the chat is empty (panel mode). */
   suggestions?: string[];
   onItems?: (items: Item[]) => void;
@@ -183,14 +181,12 @@ type Props = {
   onUserSend?: (text: string) => void;
 };
 
-export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sample = false, suggestions = [], onItems, onBusyChange, onHasMessages, newChatRef, sendRef, placeholder, minimalHome = false, inline = false, page, onUserSend }: Props) {
+export function Copilot({ sessionId, initialItems = [], initialQuestion = "", suggestions = [], onItems, onBusyChange, onHasMessages, newChatRef, sendRef, placeholder, minimalHome = false, inline = false, page, onUserSend }: Props) {
   const router = useRouter();
-  const wallet = useWallet();
   const [items, setItems] = useState<Item[]>(() => restoreItems(initialItems));
   const [input, setInput] = useState(initialQuestion);
   const [busy, setBusy] = useState(false);
   // Free messages left in this guest session, from the server (null until the first answer).
-  const [quota, setQuota] = useState<QuotaInfo | null>(null);
   const [mode, setMode] = useState<ModeId | null>(null);
   const [hoveredMode, setHoveredMode] = useState<ModeId | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -372,7 +368,6 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
       signal: (card) => setItems((xs) => [...xs, { id: nextId(), kind: "signal", card }]),
       disclaimer: (text) => setItems((xs) => [...xs, { id: nextId(), kind: "disclaimer", text }]),
       error: (text) => setItems((xs) => [...xs, { id: nextId(), kind: "error", text }]),
-      quota: (q) => setQuota(q),
       block: (ev) => {
         if (ev.blockType === "question_panel") {
           const d = ev.data as { panelId?: string; questions?: PanelQuestion[] } | null;
@@ -468,8 +463,6 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
     setMode(null);
     setHoveredMode(null);
     setBusy(false);
-    // A new chat is a new guest session with its own free messages.
-    setQuota(null);
   }, []);
 
   // Expose reset for the panel header's new-chat button.
@@ -740,12 +733,6 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
 
   return (
     <section className={`cp${inline ? " cp--inline" : ""}`} aria-label="Sigma copilot">
-      {sample && !inline && (
-        <div className="cp__sample" role="note">
-          <Icon name="info" size={13} />
-          Demo: prices and funding are live from Phoenix; strategy history and agent data are samples.
-        </div>
-      )}
       <div className="cp__list" ref={listRef} aria-live="polite">
         {empty && minimalHome ? (
           <div className="sw-mini-home">
@@ -1143,31 +1130,6 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", sa
           )}
         </div>
       </form>
-      {quota && (
-        <div className={`cp__quota${quota.remaining === 0 ? " cp__quota--out" : ""}`} role="status">
-          <span className="cp__quota__count">
-            {quota.remaining > 0
-              ? `${quota.remaining} of ${quota.limit} free messages left in this chat`
-              : quota.enforced
-                ? `Free messages for this chat are used up`
-                : `${quota.limit} free messages used (no limit in local development)`}
-          </span>
-          {!quota.signedIn && (
-            <span className="cp__quota__hint">
-              {wallet.address ? (
-                <>Wallet connected. Sign-in for 10 more messages is coming soon.</>
-              ) : (
-                <>
-                  <button type="button" className="cp__quota__link" onClick={() => wallet.openModal()}>
-                    Connect your wallet
-                  </button>{" "}
-                  to get 10 more messages when sign-in launches.
-                </>
-              )}
-            </span>
-          )}
-        </div>
-      )}
       {inline ? null : !empty ? (
         <p className="cp__fine">
           {liveOn

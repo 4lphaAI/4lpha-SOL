@@ -261,7 +261,6 @@
 .sg .sc__note { padding: 0 var(--space-6) var(--space-6); }
 @media (max-width: 560px) { .ns__actions > * { flex: 1 1 100%; } }
 
-.cp__sample { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); border: var(--border-width) solid var(--line-2); border-radius: var(--radius-md); color: var(--warn); font-size: 13px; }
 .cp__disclaimer { margin: 0; font-size: 11px; color: var(--text-subtle); }
 
 /* ---- Sigma workspace (Minara v2 layout, 4lpha tokens) ---------------------------------------------- */
@@ -492,7 +491,6 @@
 .sw--compact .cp__msg, .sw--compact .cp__group, .sw--compact .cp__status { animation: cp-rise 220ms ease-out both; }
 @keyframes cp-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .sw--compact .cp__msg, .sw--compact .cp__group, .sw--compact .cp__status { animation: none; } }
-.sw--compact .cp__sample { padding: 6px 10px; font-size: 12px; gap: var(--space-2); margin: 0 var(--space-6); }
 .sw--compact .sw-home { padding: var(--space-2) 0 var(--space-3); gap: var(--space-3); }
 .sw--compact .sw-home__head { gap: var(--space-3); flex-direction: column; text-align: center; }
 .sw--compact .sw-home__lede { text-align: center; }
@@ -511,12 +509,6 @@
 .sw--compact .cp__fine { padding: var(--space-2) var(--space-6) calc(var(--space-3) + env(safe-area-inset-bottom)); font-size: 11px; }
 
 /* Free-message counter under the composer */
-.cp__quota { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; padding: 6px var(--page-gutter) 0; font: 400 11px/1.4 var(--font-sans); color: var(--text-muted); text-align: center; }
-.cp__quota__count { font-weight: 500; color: var(--ink-2); }
-.cp__quota--out .cp__quota__count { color: var(--warn); }
-.cp__quota__hint { color: var(--text-subtle); }
-.cp__quota__link { padding: 0; border: none; background: none; color: var(--brand); font: inherit; font-weight: 500; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
-.sw--compact .cp__quota { padding: 4px var(--space-6) 0; }
 
 /* Embedded chat (trade side panel): no big welcome screen */
 .sw-mini-home { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: auto 0; padding: 24px 12px; text-align: center; }
@@ -550,7 +542,6 @@
 /* Chat items never shrink: cards with overflow hidden would collapse to a line in the scrolling list. */
 .cp__list > * { flex-shrink: 0; }
 .sw-side__brand { font: 600 14px/1 var(--font-sans); color: var(--ink-1); }
-.sw--compact .cp__sample { display: none; }
 
 /* Chat width (Sigma workspace page only; the floating panel and trade chat keep their own widths).
    Desktop (1024px and up): the messages and the composer use up to 1200px, so tables are not squeezed.
@@ -604,7 +595,6 @@ a.fl-btn[href="/copilot"][style*="position: fixed"], a.fl-btn[href="/chat"][styl
 .sigma-inline .sw-chip { height: 28px; padding: 0 10px; font-size: 12px; }
 .sigma-inline .sw-composer { margin: 0; padding: 10px 12px 8px; }
 .sigma-inline .sw-composer__input { min-height: 64px; font-size: 13px; }
-.sigma-inline .cp__quota { padding: 6px 0 0; }
 .sigma-inline .cp__msg { max-width: 100%; font-size: 13px; }
 .sigma-inline .mb, .sigma-inline .ag, .sigma-inline .hc { max-width: none; }
 .sigma-inline .mb__head { padding: 12px 12px 8px; }

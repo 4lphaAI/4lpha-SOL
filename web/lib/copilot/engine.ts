@@ -20,6 +20,7 @@ import { resolvePlaybook } from "./playbooks";
 import { briefForModel, buildBrief } from "./brief";
 import { describePage, type PageContext } from "./page";
 import { scanFromBriefs, surveyDone, surveyQuestions } from "./survey";
+import { answerLanguageLine, languageText } from "./language";
 import { backtestFor, copilotContext, names as setupNames, presetOptions, researchPreset, type Setup, type Strategy as SetupStrategy } from "../backtests";
 import { historyCard as setupHistoryCard } from "../backtestHistory";
 import { liveCapErrors, liveOrdersEnabled, placeLiveOrder } from "./order/live";
@@ -970,10 +971,6 @@ export function notAdviceLine(userText: string): string {
     : "This is not financial advice.";
 }
 
-/** Everything the user typed this session: buttons send English, so the language comes from all of it. */
-function lastUserText(session: Session): string {
-  return session.messages.filter((m) => m.role === "user" && typeof m.content === "string").map((m) => m.content as string).join(" ");
-}
 
 /**
  * The words that pick this turn's playbook: the latest user message, plus the one before when the latest
@@ -1035,7 +1032,7 @@ export async function runLoop(session: Session, client: LlmClient, plane: PlaneR
   } finally {
     if (heldNext && !signal?.aborted) base(heldNext);
     // Once per finished answer (not while a question card waits for the user, nor after Stop).
-    if (wrote && !session.pending.size && !signal?.aborted) base({ type: "disclaimer", text: notAdviceLine(lastUserText(session)) });
+    if (wrote && !session.pending.size && !signal?.aborted) base({ type: "disclaimer", text: notAdviceLine(languageText(session.messages)) });
   }
 }
 
@@ -1059,7 +1056,8 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
     const context = await ownerContext(session, plane);
     const playbook = resolvePlaybook(intentText(session));
     const screen = session.page ? `\n\nScreen (code-provided): ${describePage(session.page)}` : "";
-    const systemContent = `${SYSTEM_PROMPT}\n\nOwner context (code-provided, trusted session data): ${JSON.stringify(context)}${screen}\n\nPlaybook instruction: ${playbook.instruction}`;
+    const language = answerLanguageLine(session.messages);
+    const systemContent = `${SYSTEM_PROMPT}\n\nOwner context (code-provided, trusted session data): ${JSON.stringify(context)}${screen}${language ? `\n\n${language}` : ""}\n\nPlaybook instruction: ${playbook.instruction}`;
     const res = await client.chat(
       [{ role: "system", content: systemContent }, ...session.messages, ...(nudge ? [{ role: "system" as const, content: nudge }] : [])],
       TOOLS,

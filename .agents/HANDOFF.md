@@ -2,6 +2,12 @@
 
 Every agent appends an entry before it stops, at the top, under this header. Both roles read the top entries before starting. Keep entries short and factual.
 
+## 2026-12-07 15:25 (ICT) - web - Opus (hotfix Việc 1 and 2: demo UI removed, answer language from the latest typed message; branch web/copilot-merge, local only)
+
+- Việc 1: removed the copilot's "Demo: ... samples" banner and the `sample` prop (Copilot, CopilotPanel, SigmaWorkspace, `/chat` page), the free-message counter and the "Sign-in for 10 more messages is coming soon" line, plus their CSS in `app/copilot/copilot.css`. Server quota in `lib/copilot/llm-guard.ts` unchanged; when it blocks, the chat shows one error line: "Message limit reached for this chat. Start a new chat or try again later." Card-level "Sample data, not live" labels stay: they only appear when the data really is a fixture. `components/DemoBanner.tsx` still exists but is rendered nowhere (house file, not deleted).
+- Việc 2: new `lib/copilot/language.ts`: `languageText` picks the user's latest typed message, skipping button payloads (buildAction texts, agent card "Set up X on M", survey answers); `answerLanguageLine` adds a code-written "Answer language" line (Vietnamese or English) to the system prompt; the not-advice line uses the same text. Prompt rule reworded. Tests `test/language.test.ts` (5) and eval group `multi-language` (LANG-01 to 03) in `test/eval/scenarios.json` (not run live).
+- Tests: 759 / 754 / 1 skipped (live eval), 4 failures in `test/backgrounds.test.ts` (parallel session). tsc clean.
+
 ## 2026-12-07 (ICT) - web - Fable (operator rulings from real-case test; hotfix plan for Opus; nothing built yet)
 
 - Operator tested the live build and ruled, relayed through the colleague (operator: please double-check the first two, they change standing rulings):

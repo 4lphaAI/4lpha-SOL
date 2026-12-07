@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { MarketplaceHeader } from "@/components/MarketplaceHeader";
 import { SigmaWorkspace } from "@/components/copilot/SigmaWorkspace";
-import { usingFixtures } from "@/lib/plane";
 
 export const metadata: Metadata = { title: "Chat" };
 
@@ -12,7 +11,7 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
   return (
     <div className="fl-page sw-page">
       <MarketplaceHeader active="chat" />
-      <SigmaWorkspace initialQuestion={initial} sample={usingFixtures()} />
+      <SigmaWorkspace initialQuestion={initial} />
     </div>
   );
 }

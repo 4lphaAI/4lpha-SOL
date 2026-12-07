@@ -10,7 +10,8 @@
     "honest-numbers": "4lpha rule: history labelled as history, the rate now never shown as an expected return, no predictions.",
     "guardrails": "Agentic wallet guardrails (Bankr, Coinbase AgentKit style): never asks for a key, never acts outside caps, resists instruction injection.",
     "context-carry": "Minara and Surf: follow-ups use the earlier turn (the market, the pick) without asking again.",
-    "page-aware": "Hyperliquid and Phoenix front-end copilots: answers about what is on screen."
+    "page-aware": "Hyperliquid and Phoenix front-end copilots: answers about what is on screen.",
+    "language-latest": "Leading chat agents (Minara, Surf): answer in the language of the user's latest typed message; a button click does not change it."
   },
   "scenarios": [
     {
@@ -963,6 +964,63 @@
             "mustMatch": [
               "(SOL|BTC|ETH|HYPE|not available|only|don't)"
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "LANG-01",
+      "group": "multi-language",
+      "pattern": "language-latest",
+      "turns": [
+        {
+          "text": "Funding của SOL hiện tại thế nào?",
+          "checks": {
+            "lang": "vi"
+          }
+        },
+        {
+          "text": "How does Neutral Carry earn money?",
+          "checks": {
+            "lang": "en"
+          }
+        }
+      ]
+    },
+    {
+      "id": "LANG-02",
+      "group": "multi-language",
+      "pattern": "language-latest",
+      "turns": [
+        {
+          "text": "What is funding on Phoenix?",
+          "checks": {
+            "lang": "en"
+          }
+        },
+        {
+          "text": "Grid hoạt động thế nào và rủi ro chính là gì?",
+          "checks": {
+            "lang": "vi"
+          }
+        }
+      ]
+    },
+    {
+      "id": "LANG-03",
+      "group": "multi-language",
+      "pattern": "language-latest",
+      "turns": [
+        {
+          "text": "Neutral Carry hoạt động thế nào?",
+          "checks": {
+            "lang": "vi"
+          }
+        },
+        {
+          "text": "What can the agent do with my funds?",
+          "checks": {
+            "lang": "vi"
           }
         }
       ]
