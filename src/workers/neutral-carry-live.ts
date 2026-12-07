@@ -51,6 +51,15 @@ export interface LiveCarryDeps {
    * the leg (`running`, swap record `done`) instead of stopping the agent. An owner Stop still ends in `stopped`.
    */
   regimeLeg?: boolean;
+  /**
+   * Agents whose version-2 valuation latch the operator reviewed and allows to lift (env CARRY_VALUATION_RELIFT_AGENTS,
+   * comma separated). Empty by default: no version-2 latch lifts.
+   */
+  valuationRelift?: ReadonlySet<string>;
+}
+/** The operator's list of agents whose version-2 valuation latch may lift (comma separated agent ids). */
+export function valuationReliftFromEnv(raw: string | undefined): ReadonlySet<string> {
+  return new Set((raw ?? '').split(',').map(s => s.trim()).filter(s => /^ag_[0-9a-f-]{36}$/.test(s)));
 }
 export { clearCarryLatch, clearStopRepair, requestPause, requestResume, requestStop } from './control.ts';
 import { isRegimeSwitchExit } from './control.ts';
@@ -210,6 +219,18 @@ class CarryTick {
     await this.save(patch);
     await this.flush();
   }
+  /** Whether this run ever held for foreign exposure or foreign spot (its activity log); true when the log is too long to scan. */
+  async foreignHoldLogged(): Promise<boolean> {
+    const texts = new Set([HOLD_TEXT.foreign_positions, HOLD_TEXT.foreign_spot]);
+    let cursor: string | null = null;
+    for (let page = 0; page < 20; page++) {
+      const p = await this.d.store.listActivity(this.a.agentId, cursor, 50);
+      if (p.items.some(e => e.kind === 'held' && texts.has(e.text))) return true;
+      if (!p.nextCursor) return false;
+      cursor = p.nextCursor;
+    }
+    return true;
+  }
   async hold(reason: HeldReason) {
     const current = this.a.state;
     const state = current === 'stopping' || current === 'paused' || current === 'error' ? current : 'held';
@@ -314,19 +335,30 @@ class CarryTick {
       // The agent's own short fill still being verified (its confirmed transaction's claim) explains a short above the
       // owned size: that is not foreign activity and must not end the run's valuation for good.
       const pending = this.c.increase ? minBig(BigInt(this.c.increase.requested), BigInt(this.c.increase.observedDelta)) : 0n;
-      if (this.foreign || this.q > this.ownQ + pending || this.s > this.ownS) {
-        if (!this.c.valuationContaminated) this.c.valuationLatchVersion = 2;
+      // The owner's swap in can land in the account before its receipt reaches the swap record (the record still
+      // awaits it, or the swap operation is still open): that spot is the agent's, not foreign. Once the record settles,
+      // spot it does not explain is unattributed and latches as before.
+      const swapLanding = this.s > this.ownS && !!this.ownerSwap &&
+        (this.ownerSwap.phase === 'awaiting_swap_in' || await this.d.store.hasOpenSwapOperation(this.a.agentId));
+      if (this.foreign || this.q > this.ownQ + pending || (this.s > this.ownS && !swapLanding)) {
+        if (!this.c.valuationContaminated) this.c.valuationLatchVersion = 3;
         this.c.valuationContaminated = true;
-      } else if (this.c.valuationContaminated && this.c.valuationLatchVersion === undefined && this.v && !this.v.resting && !this.unexpectedStops &&
+      } else if (this.c.valuationContaminated && (this.c.valuationLatchVersion === undefined || (this.c.valuationLatchVersion === 2 && !!this.ownerSwap && !!this.d.valuationRelift?.has(this.a.agentId))) &&
+          this.v && !this.v.resting && !this.unexpectedStops && !swapLanding &&
           !this.c.increase && !this.c.intent && !this.c.reductions.length && BigInt(this.c.ownQ) === this.q && BigInt(this.c.ownS) === this.s &&
-          (!this.ownerSwap || BigInt(this.ownerSwap.unattributedAtoms) === 0n)) {
+          (!this.ownerSwap || BigInt(this.ownerSwap.unattributedAtoms) === 0n) &&
+          (this.c.valuationLatchVersion === undefined || !(await this.foreignHoldLogged()))) {
         // A latch set before 2026-12-07 (no version) could come from the agent's own short fill awaiting verification,
-        // which the fill reader could not parse then. Lift it once the account holds exactly the agent's verified short
-        // and spot, with no foreign order, stop, pending fill or unattributed spot; any later latch is versioned and kept.
+        // which the fill reader could not parse then; one set before 2026-12-08 (version 2) on an owner-swap run could come
+        // from the owner's swap in landing before its receipt (above), and is lifted only for an agent the operator listed
+        // after review (valuationRelift; not every old latch left a hold event) whose run never held for foreign exposure
+        // or spot. Lift either once the account holds exactly the agent's verified short and spot, with
+        // no foreign order, stop, pending fill or unattributed spot; a version 3 latch is kept.
         this.c.valuationContaminated = false;
         this.d.log?.('info', 'carry_valuation_resumed', { agentId: this.a.agentId, shortLots: String(this.q), spotAtoms: String(this.s) });
       }
-      this.c.valuation = this.v && !this.c.valuationContaminated ? {
+      // While a swap is landing the account is not yet explained by the swap record: publish no valuation (no latch).
+      this.c.valuation = this.v && !this.c.valuationContaminated && !swapLanding ? {
         accountMicro: String(this.v.equity), slot: String(this.chain.slot!), at: new Date(this.d.now()).toISOString(), terminal: false,
       } : null;
       await this.save();

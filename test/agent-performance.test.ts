@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { AgentRecord } from '../src/store/types.ts';
-import { valueRun, createAgentPerformance, liveDcaValuation } from '../src/services/agent-performance.ts';
+import { createHash } from 'node:crypto';
+import { valueRun, createAgentPerformance, liveDcaValuation, regimeValuation } from '../src/services/agent-performance.ts';
 import { encodeDcaSession, type DcaSession } from '../src/store/dca-execution.ts';
 import { startDcaFrame } from '../src/workers/futures-dca.ts';
 import { archivedGridPnl } from '../src/venue/phoenix/archived-grid-pnl.ts';
@@ -106,6 +107,32 @@ it('Futures DCA: reads the hosted worker valuation only for the agent its live l
   // valued like Grid: the account minus the owner's outside capital, net of transfers
   assert.deepEqual(valueRun(dca, { opening: '20000000', slot: '1', signature: 's', executed: true }, valuation, 0n),
     { equityMicro: '19995130', pnlMicro: '-4870', valuationAt: end, final: false });
+});
+
+it('Smart Switch: values the run from its current leg only, and not at all while flat or after foreign activity', async () => {
+  const sw: AgentRecord = { ...a, strategyId: 'regime', market: 'BTC', depositedMicro: 20_000_000n };
+  const carryV = { accountMicro: '19907042', slot: '478700000', at: '2026-12-07T19:10:00.000Z', terminal: false };
+  const gridV = { accountMicro: '20010000', slot: '478600000', at: '2026-12-07T18:30:00.000Z', terminal: true };
+  const leg = (no: number, over: Record<string, unknown> = {}, frame: Record<string, unknown> = {}) => {
+    const data = JSON.stringify({ owner: 'owner', walletId: 'w', delegate: 'key', market: 'BTC', plan: {}, frame: { valuation: gridV, ...frame }, ...over });
+    return { key: 'agent-ag_one-leg' + no, checkpoint: JSON.stringify({ version: 1, sha256: createHash('sha256').update(data).digest('hex'), data }) };
+  };
+  const pool = (rows: { key: string; checkpoint: string }[]) => ({ async query(sql: string, params: unknown[]) {
+    assert.match(sql, /grid_worker_ledgers WHERE starts_with\(owner, \$1\)/);
+    assert.deepEqual(params, ['agent-ag_one-leg']);
+    return { rows };
+  } }) as never;
+  const store = (cp: Partial<ReturnType<typeof initialCheckpoint>> | null) => ({ getCarry: async () => cp ? { ...initialCheckpoint(0n), ...cp } : null }) as never;
+  const mode = (m: 'flat' | 'grid' | 'carry', legNo = 1) => async () => ({ mode: m, legNo, leg: null });
+  assert.deepEqual(await regimeValuation(pool([leg(1)]), store({ valuation: carryV }), sw, mode('carry')), carryV, 'carry mode: the carry checkpoint');
+  assert.deepEqual(await regimeValuation(pool([leg(1)]), store({ valuation: carryV }), sw, mode('grid')), gridV, 'grid mode: the current leg');
+  assert.equal(await regimeValuation(pool([leg(1)]), store({ valuation: carryV }), sw, mode('grid', 2)), null, 'grid mode: an older leg is not the current one');
+  assert.equal(await regimeValuation(pool([leg(1)]), store(null), sw, mode('flat')), null, 'flat: a past leg is never shown, final or not');
+  assert.equal(await regimeValuation(pool([leg(1)]), store({ valuation: null }), sw, mode('carry')), null, 'carry mode before the leg is valued');
+  assert.equal(await regimeValuation(pool([leg(1)]), store({ valuation: carryV }), sw, async () => null), null, 'no worker state');
+  assert.equal(await regimeValuation(pool([leg(1)]), store({ valuation: carryV, valuationContaminated: true }), sw, mode('grid')), null, 'carry leg latched');
+  assert.equal(await regimeValuation(pool([leg(1, {}, { valuationContaminated: true })]), store({ valuation: carryV }), sw, mode('carry')), null, 'grid leg latched');
+  assert.equal(await regimeValuation(pool([leg(1, { delegate: 'other' })]), store(null), sw, mode('grid')), null, 'another key\'s leg is ignored');
 });
 
 it('keeps a final valuation of a stopped run instead of re-reading Phoenix every time; a running run is re-read', async () => {
