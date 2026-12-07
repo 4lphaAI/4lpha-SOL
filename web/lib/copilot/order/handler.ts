@@ -4,7 +4,6 @@ import type { Market, Strategy } from "@/lib/types";
 import { computeOrder, type ComputedOrder, type MarketTerms, type OrderError } from "./compute";
 import { coerceFields, numbersNotFromUser, parseOrderText, unusedUserNumbers, type OrderFields } from "./parse";
 import { liveCapErrors, withDefaultStop } from "./live";
-import { LIVE_CAPS } from "./live-caps";
 import { alternativesFor, symbolsOf, universeFromPlaneMarkets, type MarketUniverse } from "../markets";
 import { availableUsdc, closePaper, executePaper, isPaperAccount, newPaperAccount, unrealizedUsdc, type PaperAccount, type PaperFill } from "./paper";
 
@@ -102,7 +101,7 @@ export function draftOrder(input: {
   universe?: MarketUniverse;
 }): OrderBlockData {
   const execution: OrderExecution = input.execution === "live" ? "live" : "paper";
-  const universe = input.universe ?? universeFromPlaneMarkets(input.markets);
+  const universe = input.universe ?? universeFromPlaneMarkets(input.markets, "plane");
   const symbols = symbolsOf(universe);
   const parsed = parseOrderText(input.userText, symbols);
   // Code's own reading wins; LLM fields only fill what code could not read, and every number must be the user's.
@@ -132,10 +131,11 @@ export function draftOrder(input: {
 
   // Live orders always carry a stop loss (ruling 12). The default is added after the number check,
   // so it is never mistaken for a number the user wrote, and the card says it was added.
-  // Live: a leverage above the cap is refused as such, before the default stop is checked against a
-  // liquidation price that only exists because of that leverage.
-  if (execution === "live" && fields.leverage && Number(fields.leverage) > LIVE_CAPS.maxLeverage) {
-    return { ...base, status: "invalid", order: null, errors: [{ code: "cap_exceeded", field: "leverage", message: `${fields.leverage}x is above the live cap of ${LIVE_CAPS.maxLeverage}x.`, hint: `Use ${LIVE_CAPS.maxLeverage}x or less.`, nearestValid: String(LIVE_CAPS.maxLeverage) }], account: null };
+  // Live: a leverage above the market's maximum is refused as such, before the default stop is checked
+  // against a liquidation price that only exists because of that leverage.
+  const liveMax = execution === "live" && finalSymbolMax(universe, fields.symbol);
+  if (execution === "live" && fields.leverage && liveMax && Number(fields.leverage) > liveMax) {
+    return { ...base, status: "invalid", order: null, errors: [{ code: "leverage_too_high", field: "leverage", message: `${fields.symbol} allows up to ${liveMax}x.`, hint: `Use ${liveMax}x or less.`, nearestValid: String(liveMax) }], account: null };
   }
   const live = execution === "live" ? withDefaultStop(fields) : { fields, defaulted: false };
   const finalFields = live.fields;
@@ -148,11 +148,17 @@ export function draftOrder(input: {
   for (const id of ids.slice(0, Math.max(0, ids.length - 30))) delete input.state.orders[id];
   if (!res.ok) return { ...base, status: "invalid", order: null, errors: res.errors, account: summarize(input.state.paper, input.markets) };
   if (execution === "live") {
-    const capErrors = liveCapErrors(res.order);
+    const capErrors = liveCapErrors(res.order, universe);
     if (capErrors.length) return { ...base, status: "invalid", order: res.order, errors: capErrors, account: null, stopDefaulted: live.defaulted };
     return { ...base, status: "draft", order: res.order, errors: [], account: null, stopDefaulted: live.defaulted };
   }
   return { ...base, status: "draft", order: res.order, errors: [], account: summarize(input.state.paper, input.markets) };
+}
+
+/** The market's own maximum leverage from the market list, or null when unknown. */
+function finalSymbolMax(u: MarketUniverse, symbol: string | undefined): number | null {
+  const m = symbol ? u.markets.find((x) => x.symbol === symbol) : undefined;
+  return m && Number.isFinite(m.maxLeverage) && m.maxLeverage >= 1 ? m.maxLeverage : null;
 }
 
 /** Executes a stored draft in the paper account. Recomputes from the stored fields and the current market. */

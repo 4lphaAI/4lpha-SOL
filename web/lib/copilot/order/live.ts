@@ -4,6 +4,7 @@
 // applies the caps again and signs. Off unless SIGMA_LIVE_ORDERS=1 and PLANE_URL is set (fail closed).
 import type { ComputedOrder, OrderError } from "./compute";
 import type { OrderFields } from "./parse";
+import type { MarketUniverse } from "../markets";
 
 export { LIVE_CAPS, liveCapsSentence } from "./live-caps";
 import { LIVE_CAPS } from "./live-caps";
@@ -24,17 +25,26 @@ export function withDefaultStop(fields: OrderFields): { fields: OrderFields; def
   return { fields: { ...fields, stopLoss: { value: LIVE_CAPS.defaultStopPct, unit: "pct" } }, defaulted: true };
 }
 
-/** Cap check on code-computed numbers. Empty means the order is inside the caps. */
-export function liveCapErrors(order: ComputedOrder): OrderError[] {
+/**
+ * Cap check on code-computed numbers against the market list (docs/specs/full-access-all-markets.md).
+ * Empty means the order is inside the caps. Advisory: the plane enforces the same caps.
+ */
+export function liveCapErrors(order: ComputedOrder, universe: MarketUniverse): OrderError[] {
   const errors: OrderError[] = [];
-  if (!LIVE_CAPS.symbols.includes(order.symbol)) {
-    errors.push({ code: "cap_exceeded", field: "symbol", message: `${order.symbol} is not open to live chat orders.`, hint: `Live chat orders: ${LIVE_CAPS.symbols.join(", ")}.` });
+  // Fail closed: with only the offline sample list, no live order.
+  if (universe.source === "fixture") {
+    return [{ code: "market_data_unavailable", field: "symbol", message: "The Phoenix market list is unavailable right now. Nothing was placed.", hint: "Try again in a minute." }];
+  }
+  const market = universe.markets.find((m) => m.symbol === order.symbol);
+  if (!market) {
+    errors.push({ code: "cap_exceeded", field: "symbol", message: `${order.symbol} is not an active market on Phoenix.`, hint: "Live chat orders take any active Phoenix market." });
+  } else if (!Number.isFinite(market.maxLeverage) || market.maxLeverage < 1) {
+    errors.push({ code: "market_data_unavailable", field: "leverage", message: `The maximum leverage for ${order.symbol} is unknown right now. Nothing was placed.`, hint: "Try again in a minute." });
+  } else if (Number(order.leverage) > market.maxLeverage) {
+    errors.push({ code: "cap_exceeded", field: "leverage", message: `${order.leverage}x is above the ${order.symbol} maximum of ${market.maxLeverage}x.`, hint: `Use ${market.maxLeverage}x or less.`, nearestValid: String(market.maxLeverage) });
   }
   if (Number(order.marginUsdc) > LIVE_CAPS.maxMarginUsdc) {
     errors.push({ code: "cap_exceeded", field: "size", message: `Margin ${order.marginUsdc} USDC is above the live cap of ${LIVE_CAPS.maxMarginUsdc} USDC.`, hint: `Use ${LIVE_CAPS.maxMarginUsdc} USDC of margin or less.`, nearestValid: String(LIVE_CAPS.maxMarginUsdc) });
-  }
-  if (Number(order.leverage) > LIVE_CAPS.maxLeverage) {
-    errors.push({ code: "cap_exceeded", field: "leverage", message: `${order.leverage}x is above the live cap of ${LIVE_CAPS.maxLeverage}x.`, hint: `Use ${LIVE_CAPS.maxLeverage}x or less.`, nearestValid: String(LIVE_CAPS.maxLeverage) });
   }
   if (order.stopPrice === null) {
     errors.push({ code: "cap_exceeded", field: "stopLoss", message: "Live orders need a stop loss.", hint: "Add one, for example \"stop loss 10%\"." });

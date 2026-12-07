@@ -1408,7 +1408,7 @@ export async function universeOf(plane: PlaneReads): Promise<MarketUniverse> {
     }
   }
   try {
-    return universeFromPlaneMarkets(await plane.markets());
+    return universeFromPlaneMarkets(await plane.markets(), "plane");
   } catch {
     return universeFromPlaneMarkets(null);
   }
@@ -1508,7 +1508,8 @@ async function tryOrderCommand(session: Session, text: string, plane: PlaneReads
 async function executeLiveOrder(session: Session, orderId: string, plane: PlaneReads, cookie: string | null): Promise<OrderBlockData | null> {
   const stored = session.orderState.orders[orderId];
   if (!stored) return null;
-  const [markets, strategies] = await Promise.all([plane.markets(), plane.strategies()]);
+  // Same market list as the draft (the plane's markets plus every active Phoenix market).
+  const [{ markets, universe }, strategies] = await Promise.all([orderMarkets(plane), plane.strategies()]);
   // Recompute from the stored fields and the current market, with the same caps as the draft.
   // The stored fields already passed the user-number check at draft time (and carry the default stop).
   const computed = computeOrder(stored.fields, marketTerms(markets, strategies, stored.fields.symbol), null);
@@ -1518,7 +1519,7 @@ async function executeLiveOrder(session: Session, orderId: string, plane: PlaneR
     return { ...base, status: "unknown", order: computed.ok ? computed.order : null, errors: [{ code: "market_data_unavailable", field: "order", message: "This order was already sent. Check its status before placing it again.", hint: "Open your positions on Phoenix to see whether it filled." }] };
   }
   if (!computed.ok) return { ...base, status: "rejected", order: null, errors: computed.errors };
-  const capErrors = liveCapErrors(computed.order);
+  const capErrors = liveCapErrors(computed.order, universe);
   if (capErrors.length) return { ...base, status: "rejected", order: computed.order, errors: capErrors };
   const check = { order: computed.order, stopDefaulted };
   stored.sentAt = Date.now();

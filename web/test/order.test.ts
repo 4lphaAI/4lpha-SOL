@@ -199,9 +199,12 @@ describe("order card and full access", () => {
     const big = draftOrder({ state: emptyOrderState(), orderId: "ord_77777777", userText: "long $500 SOL 3x", markets, strategies, sample: true, now: 1, execution: "live" });
     expect(big.status).toBe("invalid");
     expect(big.errors.find((e) => e.field === "size")?.nearestValid).toBe("100");
-    const lev = draftOrder({ state: emptyOrderState(), orderId: "ord_88888888", userText: "long $50 SOL 10x stop loss 3%", markets, strategies, sample: true, now: 1, execution: "live" });
+    // Leverage ceiling is the market's own maximum (SOL 25x in the fixtures), docs/specs/full-access-all-markets.md.
+    const lev = draftOrder({ state: emptyOrderState(), orderId: "ord_88888888", userText: "long $50 SOL 30x stop loss 1%", markets, strategies, sample: true, now: 1, execution: "live" });
     expect(lev.status).toBe("invalid");
-    expect(lev.errors.find((e) => e.field === "leverage")?.nearestValid).toBe("5");
+    expect(lev.errors.find((e) => e.field === "leverage")?.nearestValid).toBe("25");
+    const inside = draftOrder({ state: emptyOrderState(), orderId: "ord_88888889", userText: "long $50 SOL 10x stop loss 3%", markets, strategies, sample: true, now: 1, execution: "live" });
+    expect(inside.status).toBe("draft");
   });
 
   it("a user's own stop is kept on a live draft (no default)", () => {

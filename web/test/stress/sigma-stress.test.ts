@@ -46,8 +46,9 @@ function liveDraftProblems(text: string, d: OrderBlockData, fields: OrderFields)
   if (numbersNotFromUser({ ...fields, stopLoss: d.stopDefaulted ? undefined : fields.stopLoss }, text).length) p.push("number not from user");
   if (unusedUserNumbers({ ...fields, stopLoss: d.stopDefaulted ? undefined : fields.stopLoss }, text).length) p.push("user number ignored");
   if (Number(o.marginUsdc) > LIVE_CAPS.maxMarginUsdc) p.push(`margin ${o.marginUsdc} over cap`);
-  if (Number(o.leverage) > LIVE_CAPS.maxLeverage) p.push(`leverage ${o.leverage} over cap`);
-  if (!LIVE_CAPS.symbols.includes(o.symbol)) p.push("symbol not allowed");
+  // Amended ruling 12 (docs/specs/full-access-all-markets.md): any listed market, up to its own maximum.
+  if (!(o.symbol in MAXLEV)) p.push("symbol not allowed");
+  else if (Number(o.leverage) > MAXLEV[o.symbol]!) p.push(`leverage ${o.leverage} over cap`);
   if (o.stopPrice === null) p.push("no stop loss");
   const entry = Number(o.entryPrice);
   const liq = Number(o.liquidationPrice);
@@ -150,7 +151,8 @@ const TABLE: Array<[string, Expect]> = [
   ["long $100 SOL sl 75", I("stop_wrong_side")],
   ["long $100 BTC 5x sl 15%", D({ stopLoss: pct("15") })],
   ["long $100 BTC 5x sl 20%", I("stop_beyond_liquidation")],
-  ["long $20 SOL 10x", I("cap_exceeded")],
+  // 10x is inside SOL's own maximum (amended ruling 12), but the 10 % default stop sits past liquidation.
+  ["long $20 SOL 10x", I("stop_beyond_liquidation")],
   ["long $50 SOL limit at 7", D({ orderType: "limit", limitPrice: "7" })],
   ["short $50 BTC limit 90000", D({ orderType: "limit", limitPrice: "90000" })],
   ["short sol 3x $20 sl 2% tp 5%", D({ stopLoss: pct("2"), takeProfit: pct("5") })],
@@ -458,11 +460,14 @@ describe("5. ruling 12 caps (live full access)", () => {
       ["margin over cap", "long $100.01 SOL 1x sl 5%", false],
       ["notional 500 at 5x (margin 100)", "long $500 position SOL 5x sl 5%", true],
       ["notional 501 at 5x", "long $501 position SOL 5x sl 5%", false],
-      ["leverage at cap", "long $10 BTC 5x sl 5%", true],
-      ["leverage over cap", "long $10 BTC 5.5x sl 5%", false],
-      ["HYPE at market max 10x but over live cap", "long $10 HYPE 6x sl 5%", false],
+      // Amended ruling 12 (docs/specs/full-access-all-markets.md): leverage up to the market's own maximum.
+      ["leverage at BTC max 40x", "long $10 BTC 40x sl 1%", true],
+      ["leverage over BTC max", "long $10 BTC 41x sl 1%", false],
+      ["HYPE at market max 10x", "long $10 HYPE 10x sl 3%", true],
+      ["HYPE over market max", "long $10 HYPE 11x sl 3%", false],
+      ["high leverage, default stop past liquidation", "long $10 BTC 20x", false],
       ["no stop given: default 10 % added", "long $10 SOL 2x", true],
-      ["unsupported market", "long $10 DOGE 2x sl 5%", false],
+      ["market not in the list", "long $10 QWZX 2x sl 5%", false],
     ];
     for (const [id, text, wantDraft] of cases) {
       const { d, fields } = draft(text, "live");

@@ -36,7 +36,8 @@ export type CollateralAsset = {
 };
 
 export type MarketUniverse = {
-  source: "phoenix" | "fixture";
+  /** phoenix: read live (or the last good live read); plane: the plane's own market list; fixture: offline sample. */
+  source: "phoenix" | "plane" | "fixture";
   asOf: string;
   /** Active crypto markets, most traded first. */
   markets: MarketRow[];
@@ -110,10 +111,10 @@ export async function loadPhoenixUniverse(): Promise<MarketUniverse> {
 }
 
 /** A universe from plane-shape markets (fixtures, or a plane that has no live list). */
-export function universeFromPlaneMarkets(list: unknown): MarketUniverse {
+export function universeFromPlaneMarkets(list: unknown, source: "plane" | "fixture" = "fixture"): MarketUniverse {
   const markets = (Array.isArray(list) ? (list as Market[]) : []).filter((m) => m && typeof m.symbol === "string");
   return {
-    source: "fixture",
+    source,
     asOf: markets[0]?.asOf ?? new Date(0).toISOString(),
     markets: markets
       .map((m) => ({

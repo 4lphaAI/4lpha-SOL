@@ -109,8 +109,9 @@ describe("sanitizeContext", () => {
     expect(sanitizeContext({ page: "strategy" }).page).toBe("strategy");
   });
 
-  it("unknown market is dropped", () => {
-    expect(sanitizeContext({ page: "home", market: "DOGE" }).market).toBeUndefined();
+  it("a market that is not a symbol is dropped; any symbol passes", () => {
+    expect(sanitizeContext({ page: "home", market: "DO GE" }).market).toBeUndefined();
+    expect(sanitizeContext({ page: "home", market: "DOGE" }).market).toBe("DOGE");
   });
 
   it("known market passes through", () => {

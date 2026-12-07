@@ -1039,7 +1039,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
             <p>Sigma places the orders you type, with no confirmation step.</p>
             <p className="sw-access-confirm__note">
               {liveStatus.enabled && liveStatus.delegated
-                ? `Real funds on Phoenix. Up to ${LIVE_CAPS.maxMarginUsdc} USDC and ${LIVE_CAPS.maxLeverage}x per order, stop loss always on.`
+                ? `Real funds on Phoenix, any active market. Up to ${LIVE_CAPS.maxMarginUsdc} USDC margin per order at up to the market's maximum leverage, stop loss always on.`
                 : liveStatus.enabled
                   ? "Approve Sigma once in Solflare to trade live. Until then, orders run on paper."
                   : "Orders run on the paper account."}

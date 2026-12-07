@@ -13,7 +13,11 @@ export type CopilotPanelContext = {
   market?: string;
 };
 
-const ALLOWED_MARKETS = new Set(["SOL", "BTC", "ETH", "HYPE"]);
+/**
+ * A market symbol shape (letters and digits, as Phoenix lists them, e.g. "SOL", "kBONK"). The copilot covers
+ * every active Phoenix market; the server checks the symbol against the live market list when asked.
+ */
+const MARKET_SHAPE = /^[A-Za-z0-9]{1,16}$/;
 // Strategy ids from docs/API.md. ("regime-switch" is the page URL, not the id.)
 const ALLOWED_STRATEGY_IDS = new Set(["neutral-carry", "grid", "regime"]);
 const ALLOWED_PAGES = new Set<CopilotPanelContext["page"]>(["home", "strategy", "agent"]);
@@ -35,7 +39,7 @@ export function sanitizeContext(raw: {
         ? raw.strategyId
         : undefined,
     market:
-      typeof raw.market === "string" && ALLOWED_MARKETS.has(raw.market)
+      typeof raw.market === "string" && MARKET_SHAPE.test(raw.market)
         ? raw.market
         : undefined,
   };

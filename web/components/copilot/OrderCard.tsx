@@ -123,7 +123,7 @@ export function OrderCard({ data, pending, fullAccess, disabled, onPlace, onClos
       </div>
       <p className={styles.note}>
         {live
-          ? `Live order on Phoenix with real funds, signed by your Sigma key (it cannot withdraw). Up to ${LIVE_CAPS.maxMarginUsdc} USDC margin and ${LIVE_CAPS.maxLeverage}x per order. Estimates until filled. Not financial advice.`
+          ? `Live order on Phoenix with real funds, signed by your Sigma key (it cannot withdraw). Up to ${LIVE_CAPS.maxMarginUsdc} USDC margin per order, leverage up to the market's maximum. Estimates until filled. Not financial advice.`
           : `Paper trading: ${data.sample ? "sample" : "live Phoenix"} prices, no real funds. Estimates until filled. Not financial advice.`}
       </p>
     </div>
