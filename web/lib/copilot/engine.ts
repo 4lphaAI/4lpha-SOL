@@ -20,7 +20,7 @@ import { resolvePlaybook } from "./playbooks";
 import { briefForModel, buildBrief } from "./brief";
 import { describePage, type PageContext } from "./page";
 import { scanFromBriefs, surveyDone, surveyQuestions } from "./survey";
-import { answerLanguageLine, languageText } from "./language";
+import { languageInstruction, languageText } from "./language";
 import { alternativesFor, collateralFor, findMarket, scanSymbols, symbolsOf, universeFromPlaneMarkets, withUniverseMarkets, type MarketUniverse } from "./markets";
 import { backtestFor, copilotContext, names as setupNames, presetOptions, researchPreset, type Setup, type Strategy as SetupStrategy } from "../backtests";
 import { historyCard as setupHistoryCard } from "../backtestHistory";
@@ -479,6 +479,12 @@ export function strategyIdOf(v: unknown): string | undefined {
   return s;
 }
 
+/** Canonical product wording, returned by product_facts so an answer may quote it (tool text, not instructions). */
+export const ABOUT_4LPHA =
+  "4lpha runs hosted agents that trade perpetual futures on Phoenix for you, around the clock. Your Solflare wallet stays the owner of your Phoenix account: you deposit USDC and approve one start transaction, the agent trades within its permissions, and only you can withdraw. Sigma is 4lpha's copilot: it explains, prepares and hands off; you sign every transaction.";
+export const CARRY_DEFINITION =
+  "Neutral Carry, also called delta-neutral funding arbitrage or cash-and-carry: hold spot, short the same size on the perp, collect funding while it is positive. Price moves roughly cancel out; the return is funding, which changes every hour and can turn negative. It is not risk-free. On Phoenix the spot leg must be an asset in Phoenix's spot collateral registry.";
+
 function cleanFacts(list: Strategy[]) {
   const real = (xs: string[]) => xs.filter((x) => x.trim() && x.trim() !== "...");
   return list.map((s) => ({
@@ -511,7 +517,7 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       const list = await plane.strategies();
       const id = strategyIdOf(args.strategyId);
       const pick = id ? list.filter((s) => s.id === id) : list;
-      return JSON.stringify({ strategies: cleanFacts(pick.length ? pick : list) });
+      return JSON.stringify({ about4lpha: ABOUT_4LPHA, carryDefinition: CARRY_DEFINITION, strategies: cleanFacts(pick.length ? pick : list) });
     }
     case "survey_user": {
       const texts = session.messages.filter((m) => m.role === "user" && typeof m.content === "string").map((m) => m.content as string);
@@ -528,7 +534,7 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
         asOf: u.asOf,
         count: u.markets.length,
         markets: u.markets.map((m) => ({ symbol: m.symbol, price: m.price, volume24hUsd: Math.round(m.volume24hUsd), maxLeverage: m.maxLeverage, spotCollateral: collateralFor(u, m.symbol)?.asset ?? null })),
-        note: "Every market here can take a normal long or short order. Neutral Carry needs spotCollateral (Phoenix's collateral registry). Do not copy the whole list; name the few that answer the question.",
+        note: "Every market here can take a normal long or short order. Neutral Carry needs spotCollateral (Phoenix's collateral registry). Do not copy the whole list; name the few that answer the question, and give the total as count says (no 'N more' arithmetic).",
         sources: [sourceRef("phoenix", "Phoenix markets", u.markets)],
       });
     }
@@ -1110,10 +1116,16 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
     const context = await ownerContext(session, plane);
     const playbook = resolvePlaybook(intentText(session));
     const screen = session.page ? `\n\nScreen (code-provided): ${describePage(session.page)}` : "";
-    const language = answerLanguageLine(session.messages);
-    const systemContent = `${SYSTEM_PROMPT}\n\nOwner context (code-provided, trusted session data): ${JSON.stringify(context)}${screen}${language ? `\n\n${language}` : ""}\n\nPlaybook instruction: ${playbook.instruction}`;
+    const systemContent = `${SYSTEM_PROMPT}\n\nOwner context (code-provided, trusted session data): ${JSON.stringify(context)}${screen}\n\nPlaybook instruction: ${playbook.instruction}`;
+    // The answer language goes last, after the conversation, so a button's English text cannot outweigh it.
+    const language = languageInstruction(session.messages);
     const res = await client.chat(
-      [{ role: "system", content: systemContent }, ...session.messages, ...(nudge ? [{ role: "system" as const, content: nudge }] : [])],
+      [
+        { role: "system", content: systemContent },
+        ...session.messages,
+        ...(nudge ? [{ role: "system" as const, content: nudge }] : []),
+        ...(language ? [{ role: "system" as const, content: language }] : []),
+      ],
       TOOLS,
     );
     nudge = null;

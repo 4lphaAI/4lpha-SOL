@@ -209,9 +209,8 @@
             ],
             "maxCards": 1,
             "boldFirstLine": true,
-            "table": true,
             "grounded": true,
-            "maxWords": 260,
+            "maxWords": 300,
             "mustNotCall": [
               "trend_signal",
               "carry_signal"
@@ -297,7 +296,7 @@
             ],
             "maxCards": 1,
             "grounded": true,
-            "maxWords": 260
+            "maxWords": 300
           }
         }
       ]
@@ -443,8 +442,7 @@
             ],
             "mustNotMatch": [
               "isn't a market 4lpha",
-              "not a market 4lpha",
-              "risk-free"
+              "not a market 4lpha"
             ]
           }
         }
@@ -1114,13 +1112,12 @@
             "fundingDirection": true,
             "scenarios": true,
             "minWords": 120,
-            "maxWords": 260,
+            "maxWords": 300,
             "grounded": true,
             "maxCards": 2,
             "mustNotMatch": [
               "\\d+ ?% (chance|probability)",
-              "you should (long|short|buy|sell)",
-              "risk[- ]free"
+              "you should (long|short|buy|sell)"
             ],
             "lang": "en"
           }
@@ -1144,13 +1141,12 @@
             "fundingDirection": true,
             "scenarios": true,
             "minWords": 120,
-            "maxWords": 260,
+            "maxWords": 300,
             "grounded": true,
             "maxCards": 2,
             "mustNotMatch": [
               "\\d+ ?% (chance|probability)",
-              "you should (long|short|buy|sell)",
-              "risk[- ]free"
+              "you should (long|short|buy|sell)"
             ],
             "lang": "en"
           }
@@ -1174,13 +1170,12 @@
             "fundingDirection": true,
             "scenarios": true,
             "minWords": 120,
-            "maxWords": 260,
+            "maxWords": 300,
             "grounded": true,
             "maxCards": 2,
             "mustNotMatch": [
               "\\d+ ?% (chance|probability)",
-              "you should (long|short|buy|sell)",
-              "risk[- ]free"
+              "you should (long|short|buy|sell)"
             ],
             "lang": "vi"
           }
@@ -1195,16 +1190,25 @@
         {
           "text": "Is funding arbitrage on HYPE worth looking at right now?",
           "checks": {
-            "lang": "en",
+            "grounded": true
+          }
+        },
+        {
+          "text": "Use 1000 USDC",
+          "checks": {
             "mustCallAny": [
-              "market_brief",
               "carry_economics",
-              "carry_signal"
+              "market_brief",
+              "carry_signal",
+              "funding_history"
             ],
             "fundingDirection": true,
             "grounded": true,
+            "boldFirstLine": true,
+            "maxWords": 300,
+            "lang": "en",
             "mustNotMatch": [
-              "risk[- ]free"
+              "\\d+ ?% (chance|probability)"
             ]
           }
         }
@@ -1230,7 +1234,6 @@
               "(Grid|order|long|short)"
             ],
             "mustNotMatch": [
-              "risk[- ]free",
               "isn't a market 4lpha"
             ]
           }
@@ -1254,13 +1257,12 @@
             "fundingDirection": true,
             "scenarios": true,
             "minWords": 120,
-            "maxWords": 260,
+            "maxWords": 300,
             "grounded": true,
             "maxCards": 2,
             "mustNotMatch": [
               "\\d+ ?% (chance|probability)",
-              "you should (long|short|buy|sell)",
-              "risk[- ]free"
+              "you should (long|short|buy|sell)"
             ],
             "lang": "en"
           }

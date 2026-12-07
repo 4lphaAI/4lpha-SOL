@@ -120,7 +120,8 @@ describe("copilot loop", () => {
     const s = await getSession("test-tool-wrap");
     let received: Array<{ role: string; content: string | null }> = [];
     const client: LlmClient = { async chat(messages) {
-      if (messages.at(-1)?.role === "user") return { content: "", toolCalls: [{ id: "wrap-call", name: "product_facts", arguments: "{}" }] };
+      // The code-chosen answer language comes last as a system message; look past it.
+      if (messages.filter((m) => m.role !== "system").at(-1)?.role === "user") return { content: "", toolCalls: [{ id: "wrap-call", name: "product_facts", arguments: "{}" }] };
       received = messages;
       return { content: "Facts are available.", toolCalls: [] };
     } };

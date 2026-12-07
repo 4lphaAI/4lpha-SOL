@@ -59,3 +59,26 @@ export function answerLanguageLine(messages: ChatMessage[]): string {
   const lang = detectLanguage(languageText(messages));
   return lang ? `Answer language (code-provided, from the user's latest typed message): ${lang}. Button clicks do not change it.` : "";
 }
+
+/** The latest user message, without code prefixes and notes. */
+function latestUserText(messages: ChatMessage[]): string {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    if (m.role !== "user" || typeof m.content !== "string") continue;
+    let c = m.content;
+    for (const p of PREFIXES) if (c.startsWith(p)) c = c.slice(p.length);
+    return c.replace(CHOSEN_NOTE, "");
+  }
+  return "";
+}
+
+/**
+ * The code-chosen answer language as a final system instruction, sent after the conversation so the
+ * English text of a button cannot outweigh it. Empty when code cannot tell the language.
+ */
+export function languageInstruction(messages: ChatMessage[]): string {
+  const lang = detectLanguage(languageText(messages));
+  if (!lang) return "";
+  const button = isButtonPayload(latestUserText(messages)) && languageText(messages) !== latestUserText(messages);
+  return `Answer language (code-chosen): write the entire answer in ${lang}, headings included.${button ? ` The latest message is fixed English text from a button; it does not change the language. The user writes in ${lang}.` : ""}`;
+}

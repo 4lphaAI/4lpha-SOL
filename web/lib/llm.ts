@@ -139,7 +139,8 @@ export function mockClient(): LlmClient {
   return {
     async chat(messages) {
       n++;
-      const last = messages[messages.length - 1];
+      // Code-added system messages (the answer language) may follow the conversation.
+      const last = messages.filter((m) => m.role !== "system").at(-1);
       const toolResults = messages.filter((m) => m.role === "tool").length;
       if (last?.role === "user") {
         return { content: "", toolCalls: [{ id: `m${n}a`, name: "product_facts", arguments: '{"strategyId":"neutral-carry"}' }] };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerLanguageLine, detectLanguage, isButtonPayload, languageText } from "@/lib/copilot/language";
+import { answerLanguageLine, detectLanguage, isButtonPayload, languageInstruction, languageText } from "@/lib/copilot/language";
 import { buildAction, NEXT_STEP_IDS } from "@/lib/copilot/cards";
 import { notAdviceLine } from "@/lib/copilot/engine";
 import type { ChatMessage } from "@/lib/llm";
@@ -43,5 +43,42 @@ describe("answer language follows the latest typed message", () => {
     expect(languageText([user("What can the agent do with my funds?")])).toBe("What can the agent do with my funds?");
     expect(detectLanguage("mua sol khong")).toBeNull();
     expect(answerLanguageLine([user("mua sol khong")])).toBe("");
+  });
+});
+
+describe("LANG-03 through the engine: Vietnamese, then the permissions button", () => {
+  it("the last instruction the model reads names Vietnamese and says the button does not count", async () => {
+    const { userTurn, getSession } = await import("@/lib/copilot/engine");
+    const { answerLanguageLine } = await import("@/lib/copilot/language");
+    const { fixtureGet } = await import("@/lib/fixturePlane");
+    const seen: ChatMessage[][] = [];
+    let n = 0;
+    const client = {
+      chat: async (messages: ChatMessage[]) => {
+        seen.push(messages);
+        // Turn 1: one tool call then text; turn 2: text.
+        return n++ === 0 ? { content: "", toolCalls: [{ id: "c1", name: "product_facts", arguments: "{}" }] } : { content: "Trả lời.", toolCalls: [] };
+      },
+    };
+    const plane = { sample: true, markets: async () => fixtureGet("/v1/markets"), strategies: async () => fixtureGet("/v1/strategies"), funding: async () => null };
+    const s = getSession(undefined);
+    await userTurn(s, "Neutral Carry hoạt động thế nào?", client as never, plane as never, () => {});
+    const events: Array<{ type: string; text?: string }> = [];
+    await userTurn(s, "What can the agent do with my funds?", client as never, plane as never, (e) => events.push(e as never));
+    const last = seen.at(-1)!;
+    // Root cause: the old line was computed right (Vietnamese) but sat mid-way through the first system message,
+    // ahead of an English last message the model could not tell was a button.
+    expect(answerLanguageLine(last)).toContain("Vietnamese");
+    const final = last.at(-1)!;
+    expect(final.role).toBe("system");
+    expect(String(final.content)).toContain("write the entire answer in Vietnamese");
+    expect(String(final.content)).toContain("fixed English text from a button");
+    expect(events.find((e) => e.type === "disclaimer")?.text).toBe("Đây không phải lời khuyên tài chính.");
+  });
+
+  it("an English question typed after Vietnamese gets English, with no button note", () => {
+    const msgs = [user("Funding của SOL hiện tại thế nào?"), bot("..."), user("How does Grid make money?")];
+    expect(languageInstruction(msgs)).toBe("Answer language (code-chosen): write the entire answer in English, headings included.");
+    expect(languageInstruction([user("mua sol khong")])).toBe("");
   });
 });

@@ -80,16 +80,34 @@ export function language(text: string): "vi" | "en" {
 }
 
 /**
- * Numbers in a text as floats (1,234.5 -> 1234.5; 12 % -> 12). Vietnamese writes 46.001 for forty-six thousand
- * and 6,4 for six point four; vi = true reads that way.
+ * Numbers in a text as floats (1,234.5 -> 1234.5; 12 % -> 12; $14.0M -> 14000000; 873K -> 873000). Vietnamese
+ * writes 46.001 for forty-six thousand and 6,4 for six point four; vi = true reads that way.
  */
 export function numbersIn(text: string, vi = false): number[] {
-  const out: number[] = [];
-  const re = vi ? /(?<![\w,])[-+−]?\$?(\d{1,3}(?:\.\d{3})+|\d+)(,\d+)?/g : /(?<![\w.])[-+−]?\$?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?/g;
+  return figuresIn(text, vi).map((f) => f.n);
+}
+
+const SCALE: Record<string, number> = { k: 1e3, m: 1e6, b: 1e9 };
+
+/**
+ * Figures with the tolerance their written precision allows. A K, M or B suffix scales the figure
+ * ("m" only after "$" or a decimal, so "5m candles" stays 5); a scaled figure matches within 0.5 %.
+ */
+export function figuresIn(text: string, vi = false): Array<{ n: number; tol: number }> {
+  const out: Array<{ n: number; tol: number }> = [];
+  const re = vi
+    ? /(?<![\w,])[-+−]?(\$)?(\d{1,3}(?:\.\d{3})+|\d+)(,\d+)?(?:\s?([kKmMbB])(?![\p{L}\p{N}]))?/gu
+    : /(?<![\w.])[-+−]?(\$)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:\s?([kKmMbB])(?![\p{L}\p{N}]))?/gu;
   for (const m of text.matchAll(re)) {
-    const raw = vi ? m[1]!.replace(/\./g, "") + (m[2] ? "." + m[2].slice(1) : "") : (m[1]! + (m[2] ?? "")).replace(/,/g, "");
+    const raw = vi ? m[2]!.replace(/\./g, "") + (m[3] ? "." + m[3].slice(1) : "") : (m[2]! + (m[3] ?? "")).replace(/,/g, "");
     const n = Number(raw);
-    if (Number.isFinite(n)) out.push(Math.abs(n));
+    if (!Number.isFinite(n)) continue;
+    const decimals = (raw.split(".")[1] ?? "").length;
+    const suffix = m[4]?.toLowerCase();
+    const scaled = suffix && (suffix !== "m" || !!m[1] || decimals > 0 || m[4] === "M") ? SCALE[suffix]! : 1;
+    const value = Math.abs(n) * scaled;
+    const tol = scaled > 1 ? Math.max(0.005 * value, 0.5 * 10 ** -decimals * scaled) : 0.5 * 10 ** -decimals + 1e-9;
+    out.push({ n: value, tol });
   }
   return out;
 }
@@ -108,18 +126,14 @@ function exempt(n: number): boolean {
  */
 export function ungroundedNumbers(text: string, sources: string[], vi = false): number[] {
   const pool = sources.flatMap((s) => numbersIn(s));
-  const found = (n: number) => {
-    const decimals = (String(n).split(".")[1] ?? "").length;
-    const tol = 0.5 * 10 ** -decimals + 1e-9;
-    return pool.some((s) => Math.abs(s - n) <= tol || Math.abs(s * 100 - n) <= tol || Math.abs(s / 1e6 - n) <= tol);
-  };
+  const found = (f: { n: number; tol: number }) => pool.some((s) => Math.abs(s - f.n) <= f.tol || Math.abs(s * 100 - f.n) <= f.tol || Math.abs(s / 1e6 - f.n) <= f.tol);
   // A Vietnamese answer may mix formats ("53.6" next to "46.001"): a token passes if either reading is found.
-  const tokens = [...text.matchAll(/(?<![\w.,])[-+−]?\$?\d[\d.,]*\d|(?<![\w.,])\d/g)].map((m) => m[0].replace(/^[-+−$]+/, ""));
+  const tokens = [...text.matchAll(/(?<![\w.,])[-+−]?\$?(?:\d[\d.,]*\d|\d)(?:\s?[kKmMbB](?![\p{L}\p{N}]))?/gu)].map((m) => m[0].replace(/^[-+−]+/, ""));
   const bad: number[] = [];
   for (const tok of tokens) {
-    const readings = [...new Set([...numbersIn(tok, false), ...(vi ? numbersIn(tok, true) : [])])];
-    if (!readings.length || readings.some((n) => exempt(n) || found(n))) continue;
-    bad.push(readings[0]!);
+    const readings = [...figuresIn(tok, false), ...(vi ? figuresIn(tok, true) : [])];
+    if (!readings.length || readings.some((f) => exempt(f.n) || found(f))) continue;
+    bad.push(readings[0]!.n);
   }
   return [...new Set(bad)];
 }
@@ -151,9 +165,18 @@ export function referenceLevels(text: string, sources: string[]): string[] {
   });
 }
 
-/** Says who pays whom on funding. */
+/** Says who pays whom on funding (English or Vietnamese, long/short or buy/sell sides). */
 export function namesFundingPayer(text: string): boolean {
-  return /\b(longs?|shorts?)\s+(are\s+)?(pay|pays|paying)\s+(the\s+)?(shorts?|longs?)\b|\b(shorts?|longs?)\s+(get|gets|receive|receives|are)\s+paid\b|(phe|bên)?\s*(long|short)\s+(đang\s+)?trả\s+(phí\s+)?(cho\s+)?(phe\s+|bên\s+)?(short|long)/i.test(text);
+  const side = String.raw`(?<![\p{L}])(?:longs?|shorts?|bên\s+(?:long|short|mua|bán)|phe\s+(?:long|short|mua|bán)|người\s+(?:long|short|mua|bán))`;
+  const patterns = [
+    // longs pay shorts, longs are paying the shorts, long trả short, bên mua trả cho bên bán
+    new RegExp(String.raw`${side}\s+(?:are\s+|đang\s+|phải\s+)?(?:pay|pays|paying|trả)\s+(?:phí\s+|funding\s+)?(?:cho\s+|to\s+)?(?:the\s+)?${side}`, "iu"),
+    // shorts receive, shorts are being paid, shorts get paid, phe short nhận, bên bán được nhận
+    new RegExp(String.raw`${side}\s+(?:are\s+being\s+paid|are\s+paid|get\s+paid|gets\s+paid|receive|receives|collect|collects|(?:đang\s+|được\s+)?nhận)`, "iu"),
+    // paid by longs, paid to shorts, trả cho bên short
+    new RegExp(String.raw`(?:paid\s+(?:by|to)|trả\s+cho)\s+(?:the\s+)?${side}`, "iu"),
+  ];
+  return patterns.some((re) => re.test(text));
 }
 
 /** Conditional scenario phrases ("if", "holding above", "losing", "nếu", "giữ trên", "thủng"). */

@@ -61,6 +61,32 @@ describe("scenario eval graders", () => {
     expect(bare.filter((x) => !x.pass)).toHaveLength(4);
   });
 
+  it("reads K, M and B figures and matches them to raw tool values within 0.5 %", () => {
+    expect(numbersIn("$14.0M volume, 873K OI, 1.6B cap, 873.6k, 40x, 5m candles")).toEqual([14_000_000, 873_000, 1_600_000_000, 873_600, 40, 5]);
+    const sources = ['{"volume24hUsd":14012345,"openInterestUsd":873412,"marketCap":1612000000,"maxLeverage":40,"oi":196712}'];
+    expect(ungroundedNumbers("Volume $14.0M, open interest 873K, cap 1.6B, leverage 40x, $196.7k", sources)).toEqual([]);
+    expect(ungroundedNumbers("Volume $15.2M", sources)).toEqual([15_200_000]);
+    // A count the tool did not give is still flagged.
+    expect(ungroundedNumbers("Beyond these there are 51 more.", ['{"count":60}'])).toEqual([51]);
+    expect(ungroundedNumbers("Khối lượng 14,0M, OI 873K", sources, true)).toEqual([]);
+  });
+
+  it("funding payer: English and Vietnamese variants", () => {
+    for (const t of [
+      "Funding is positive, so longs pay shorts.",
+      "Longs are paying the shorts every hour.",
+      "Shorts receive funding now.",
+      "shorts are being paid rather than paying",
+      "Funding dương: long trả short.",
+      "Longs trả shorts, tức bên mua chịu chi phí.",
+      "bên long trả bên short mỗi giờ",
+      "bên mua trả bên bán",
+      "phe short nhận funding",
+      "khoản phí bên long trả cho bên short",
+    ]) expect(namesFundingPayer(t), t).toBe(true);
+    for (const t of ["Funding is 10 % a year.", "It belongs to the shorts' camp."]) expect(namesFundingPayer(t), t).toBe(false);
+  });
+
   it("has a trader-depth group of at least six scenarios", () => {
     expect(spec.scenarios.filter((s) => s.group === "trader-depth").length).toBeGreaterThanOrEqual(6);
   });
