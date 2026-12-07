@@ -2,6 +2,17 @@
 
 Every agent appends an entry before it stops, at the top, under this header. Both roles read the top entries before starting. Keep entries short and factual.
 
+## 2026-12-07 (ICT) - web - Fable (operator rulings from real-case test; hotfix plan for Opus; nothing built yet)
+
+- Operator tested the live build and ruled, relayed through the colleague (operator: please double-check the first two, they change standing rulings):
+  1. **Auto trade every active Phoenix market** when the user enables Full access, not only SOL, BTC, ETH, HYPE. Replaces the 4-symbol allowlist in rulings 11 and 12. Per-market leverage cap from market metadata; all other caps stay (margin per order, orders per day, mandatory stop, daily loss stop, kill switch). Needs the plane's `POST /v1/sigma/orders` to accept the same set at the same time; web validates first, plane enforces.
+  2. **The copilot must match the full market list of the system** (about 50 pairs, the same source the Trade screen uses, `phoenixCryptoSymbols`). The 4-coin list was an early mock. Neutral Carry stays limited to Phoenix's collateral registry (currently SOL, cbBTC, wETH, wHYPE); for other coins the copilot proposes Grid or a normal order instead and tells the user to place it themselves (no silent switch to manual).
+  3. Terminology: "Neutral Carry", "delta-neutral carry" and "funding arbitrage / cash-and-carry" may be used as the same thing; never with "risk-free".
+  4. Language: answer in the language of the user's latest typed message (buttons do not count).
+  5. Remove demo UI (the "Demo: ... samples" banner, the free-message counter). Server-side quota stays, only the counter display goes.
+- Plan for the fixes: `.agents/HOTFIX-PROPOSAL-copilot-feedback.md` (v2, confirmed by the operator through the colleague). Build order: demo UI and language (build and test), dynamic market list (short plan, build, review), live-caps expansion (full chain, plane change needed), richer market_brief plus trader-grade answer shape plus eval update (short plan, build, review). Fable audits the result against the proposal before it is called done.
+- Honest-numbers rules, "code builds every number", and "the operator pushes and deploys" stay unchanged.
+
 ## 2026-12-07 02:20 (ICT) - web - Opus (deploy hand-off fix, scenario eval v2, smarter answers; branch web/copilot-merge, local only)
 
 - "Order ran but Running is empty": nothing ran. Under Full access Sigma pressed the ticket's Deploy, which only opens the strategy page; no wallet, no signature. Two real bugs fixed: the fixture plane described every strategy as Neutral Carry (swap and short), now per strategy (`lib/fixturePlane.ts`); Deploy opened `/deploy/grid` with no setup (SOL, 10 USDC), now `deployHref` sends the operator's query (`/deploy/grid?strategy=grid&market=HYPE&preset=standard&leverage=1`, carry to `/hire/fund?...`, regime to its page). Copilot Grid presets now match the operator's (tight, standard, wide). Card note says the page asks for amount and signature.
