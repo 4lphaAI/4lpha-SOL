@@ -13,7 +13,7 @@ import type { CopilotEvent } from "@/lib/types";
 import { grade, type Checks, type CheckResult, type TurnRecord } from "./grade";
 import spec from "./scenarios.json";
 
-type Scenario = { id: string; group: string; pattern: string; page?: unknown; survey?: string[]; turns: Array<{ text: string; checks: Checks }> };
+type Scenario = { id: string; group: string; pattern: string; page?: unknown; surface?: "full" | "panel"; survey?: string[]; turns: Array<{ text: string; checks: Checks }> };
 
 const LIVE = process.env.SIGMA_LIVE_EVAL === "1";
 const WEB = path.resolve(__dirname, "..", "..");
@@ -76,6 +76,8 @@ async function runScenario(s: Scenario, plane: import("@/lib/copilot/engine").Pl
         ? surveyAnswerText(surveyQuestions(), (s.survey ?? []).map((id, i) => ({ questionId: ["horizon", "risk", "amount"][i]!, optionIds: [id] })))
         : t.text;
     session.page = readPageContext(s.page);
+    // The full chat unless the scenario says it runs in a narrow panel.
+    session.surface = s.surface ?? "full";
     const before = session.messages.length;
     const events: CopilotEvent[] = [];
     const emit: Emit = (e) => events.push(e);

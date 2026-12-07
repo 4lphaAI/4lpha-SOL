@@ -14,6 +14,13 @@ Every agent appends an entry before it stops, at the top, under this header. Bot
 - Operator review package: .agents/REVIEW-trader-depth.md (scores, what changed for users, 5 sample transcripts from the qwen run, open items). Recommendation unchanged: LLM_MODEL=qwen3.8-flash.
 - Open for the plane (operator): candles interval=1h and 1d per market, funding and candles for every active market, strategies list beyond the four markets, and the live-caps + POST /v1/sigma/orders full-chain change (the one remaining step of the hotfix plan).
 
+## 2026-12-07 18:15 (ICT) - web - Opus (surface-adaptive answers; branch web/copilot-merge, local only; needs one review)
+
+- Every copilot request now carries `surface` ("full" or "panel"): `/chat` (`SigmaWorkspace`) sends full; the floating panel (`CopilotPanel`), Trade's AI Copilot tab and the strategy Ask AI (`SigmaInline`) send panel; a `Copilot` without the prop uses panel when inline, else full. The turn, answer, retry and edit routes read it with `readSurface` (anything unknown is full); not persisted.
+- The engine adds a code-written surface line after the conversation each step (before the language line): panel = about 80 words, bold read plus at most 3 short lines, no tables, one card, buttons, point to /chat only when it does not fit; full = the 6-part analysis shape, tables welcome, up to 2 proactive strategy cards or next-step buttons when the user seems undecided. Prompt only: no code cap on cards per turn.
+- Eval: scenarios accept `surface`; the harness runs full by default. New group `surface` (SURF-01 to 03, panel, at most 90 words and 1 card). Not run live.
+- Tests: 830 / 830 / 0 skipped, 0 failures. tsc clean. New `test/surface.test.ts` (4); two engine-test mocks look past trailing system messages.
+
 ## 2026-12-07 17:55 (ICT) - web - Opus (money notation in chat orders and amounts; branch web/copilot-merge, local only)
 
 - `lib/copilot/order/parse.ts`: `$10`, `10$`, `10U`/`10u` (USDT shorthand), `10 USD`, `10 USDT`, `10 USDC` all read as USD margin (or notional with "position"/"notional"); a `k` suffix is expanded exactly on the digits (`$1.5k` = 1500) before parsing and before the user-number check, so "$1k" grounds 1000. "m" and "b" stay unread (the order stops and asks), "10 Ukraine" is not money.

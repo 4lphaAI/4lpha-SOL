@@ -39,3 +39,18 @@ export function describePage(p: PageContext): string {
     : "";
   return `The user is on the ${p.market} ${name} page${setup ? `, looking at the setup ${setup}` : ""}. For its figures call setup_report (it reads the same backtest the page shows).${act}`;
 }
+
+/** Where the chat is shown: the full-screen chat at /chat, or a narrow panel (floating Sigma, Ask AI, Trade tab). */
+export type Surface = "full" | "panel";
+
+/** The surface the browser reported; anything else is the full chat. */
+export function readSurface(raw: unknown): Surface {
+  return raw === "panel" ? "panel" : "full";
+}
+
+/** A code-written instruction for the answer's size and shape on this surface (sent after the conversation). */
+export function surfaceInstruction(surface: Surface): string {
+  return surface === "panel"
+    ? "Surface (code-provided): a narrow panel. This overrides the length rules above: about 80 words at most, a bold read plus at most 3 short lines, no tables. Prefer one card over prose, next steps as buttons. Only when the answer truly does not fit, end with one line that the full chat at /chat has room for the deep dive."
+    : "Surface (code-provided): the full-screen chat. Analysis answers use the full analysis shape (120 to 250 words); tables are welcome when they compare. When the user seems undecided, offer up to 2 strategy cards or next-step buttons without being asked.";
+}

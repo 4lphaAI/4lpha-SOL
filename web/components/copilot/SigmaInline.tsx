@@ -30,7 +30,7 @@ export default function SigmaInline({ page, placeholder, suggestions = [], sendR
   }, []);
   return (
     <div className={`sw--compact sigma-inline${className ? ` ${className}` : ""}`}>
-      <Copilot sessionId={sessionId} inline minimalHome page={page} placeholder={placeholder} suggestions={suggestions} sendRef={sendRef} onUserSend={onUserSend} />
+      <Copilot sessionId={sessionId} inline surface="panel" minimalHome page={page} placeholder={placeholder} suggestions={suggestions} sendRef={sendRef} onUserSend={onUserSend} />
     </div>
   );
 }

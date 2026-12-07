@@ -1,4 +1,4 @@
-import { readPageContext } from "@/lib/copilot/page";
+import { readPageContext, readSurface } from "@/lib/copilot/page";
 import { loadSession, userTurn } from "@/lib/copilot/engine";
 import { jsonError, sseResponse } from "@/lib/copilot/http";
 import { guardLlmRun, safeErrorMessage, quotaEvent } from "@/lib/copilot/llm-guard";
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 const MAX_INPUT = 2000;
 
 export async function POST(req: Request) {
-  let body: { page?: unknown; sessionId?: unknown; text?: unknown; select?: unknown; live?: unknown };
+  let body: { page?: unknown; surface?: unknown; sessionId?: unknown; text?: unknown; select?: unknown; live?: unknown };
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -29,6 +29,7 @@ export async function POST(req: Request) {
   const session = await loadSession(sessionId);
   // The screen the user asked from (checked by code); used for this run only.
   session.page = readPageContext(body.page);
+  session.surface = readSurface(body.surface);
   const blocked = await guardLlmRun(req, session, { text, sessionPerMinute: 100 });
   if (blocked) return blocked;
   // Live full access (ruling 12): only when the server allows it; the plane still checks the delegation.

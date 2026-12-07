@@ -1,4 +1,4 @@
-import { readPageContext } from "@/lib/copilot/page";
+import { readPageContext, readSurface } from "@/lib/copilot/page";
 import { loadSession, retryableUserText, retrySession, stripCodeNotes, userTurn } from "@/lib/copilot/engine";
 import { jsonError, sseResponse } from "@/lib/copilot/http";
 import { guardLlmRun, safeErrorMessage, quotaEvent } from "@/lib/copilot/llm-guard";
@@ -9,7 +9,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
-  let body: { page?: unknown; sessionId?: unknown };
+  let body: { page?: unknown; surface?: unknown; sessionId?: unknown };
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -19,6 +19,7 @@ export async function POST(req: Request) {
   const session = await loadSession(body.sessionId);
   // The screen the user asked from (checked by code); used for this run only.
   session.page = readPageContext(body.page);
+  session.surface = readSurface(body.surface);
   if (session.activeTurn) return jsonError(409, "Wait for the current turn to finish before retrying.");
   const pending = retryableUserText(session);
   if (pending === null) return jsonError(409, "There is no assistant turn to retry.");

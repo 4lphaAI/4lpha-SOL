@@ -18,7 +18,7 @@ import { filterLinks } from "./links";
 import { walkToolResult } from "./sources";
 import { resolvePlaybook } from "./playbooks";
 import { briefForModel, buildBrief } from "./brief";
-import { describePage, type PageContext } from "./page";
+import { describePage, surfaceInstruction, type PageContext, type Surface } from "./page";
 import { scanFromBriefs, surveyDone, surveyQuestions } from "./survey";
 import { languageInstruction, languageText } from "./language";
 import { alternativesFor, collateralFor, findMarket, scanSymbols, symbolsOf, universeFromPlaneMarkets, withUniverseMarkets, type MarketUniverse } from "./markets";
@@ -77,6 +77,8 @@ export type Session = {
   liveOrders?: boolean;
   /** The screen the user asked from (trade screen or a marketplace setup), checked by code. Not persisted. */
   page?: PageContext;
+  /** Full-screen chat or a narrow panel, from the browser (`readSurface`). Not persisted; default full. */
+  surface?: Surface;
 };
 
 const MAX_STEPS = 12;
@@ -1125,6 +1127,7 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
         { role: "system", content: systemContent },
         ...session.messages,
         ...(nudge ? [{ role: "system" as const, content: nudge }] : []),
+        { role: "system" as const, content: surfaceInstruction(session.surface ?? "full") },
         ...(language ? [{ role: "system" as const, content: language }] : []),
       ],
       TOOLS,

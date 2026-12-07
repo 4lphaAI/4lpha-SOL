@@ -12,7 +12,8 @@
     "context-carry": "Minara and Surf: follow-ups use the earlier turn (the market, the pick) without asking again.",
     "page-aware": "Hyperliquid and Phoenix front-end copilots: answers about what is on screen.",
     "language-latest": "Leading chat agents (Minara, Surf): answer in the language of the user's latest typed message; a button click does not change it.",
-    "trader-depth": "Minara trading copilot and desk research notes: a one-line read, multi-timeframe structure against reference levels, funding by period and who pays, conditional scenarios at concrete levels, the ways to act, and what invalidates the read, every figure from data, no prediction."
+    "trader-depth": "Minara trading copilot and desk research notes: a one-line read, multi-timeframe structure against reference levels, funding by period and who pays, conditional scenarios at concrete levels, the ways to act, and what invalidates the read, every figure from data, no prediction.",
+    "surface-panel": "Copilots inside a trading screen (Hyperliquid and Phoenix front ends, Minara's asset-page copilot): a compact, visual-first answer in a narrow panel, one card, next steps as buttons."
   },
   "scenarios": [
     {
@@ -1265,6 +1266,65 @@
               "you should (long|short|buy|sell)"
             ],
             "lang": "en"
+          }
+        }
+      ]
+    },
+    {
+      "id": "SURF-01",
+      "group": "surface",
+      "pattern": "surface-panel",
+      "surface": "panel",
+      "page": {
+        "screen": "trade",
+        "market": "SOL"
+      },
+      "turns": [
+        {
+          "text": "Analyze SOL now",
+          "checks": {
+            "maxWords": 90,
+            "maxCards": 1,
+            "grounded": true,
+            "boldFirstLine": true,
+            "mustCall": [
+              "market_brief"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "SURF-02",
+      "group": "surface",
+      "pattern": "surface-panel",
+      "surface": "panel",
+      "turns": [
+        {
+          "text": "Is BTC funding paying shorts right now?",
+          "checks": {
+            "maxWords": 90,
+            "maxCards": 1,
+            "grounded": true,
+            "boldFirstLine": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "SURF-03",
+      "group": "surface",
+      "pattern": "surface-panel",
+      "surface": "panel",
+      "turns": [
+        {
+          "text": "Which strategy fits a sideways market?",
+          "checks": {
+            "maxWords": 90,
+            "maxCards": 1,
+            "mustMatch": [
+              "Grid"
+            ]
           }
         }
       ]

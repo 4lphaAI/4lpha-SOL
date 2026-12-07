@@ -208,6 +208,7 @@ export function CopilotPanel({ open, context, onClose, triggerRef, onBusyChange,
           sessionId={sessionId}
           initialQuestion={buildInitialQuestion(context)}
           suggestions={suggestionsFor(context)}
+          surface="panel"
           onBusyChange={onBusyChange}
           onHasMessages={setHasMessages}
           newChatRef={newChatRef}

@@ -164,6 +164,7 @@ export function SigmaWorkspace({ initialQuestion = "" }: { initialQuestion?: str
           <Copilot
             key={activeId}
             sessionId={activeId}
+            surface="full"
             initialItems={active?.items ?? []}
             initialQuestion={active ? "" : initialQuestion}
             onItems={onItems}

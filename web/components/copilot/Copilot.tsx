@@ -21,7 +21,7 @@ import { MarketBriefCard } from "./MarketBriefCard";
 import { ScanCard } from "./ScanCard";
 import { surveyAnswerText, type ScanBlockData } from "@/lib/copilot/survey";
 import type { BriefBlockData } from "@/lib/copilot/brief";
-import type { PageContext } from "@/lib/copilot/page";
+import type { PageContext, Surface } from "@/lib/copilot/page";
 import type { VerdictBlockData } from "@/lib/copilot/verdict";
 import { DeployCard, type DeployBlockData } from "./DeployCard";
 import { SigmaPet } from "./SigmaPet";
@@ -177,11 +177,15 @@ type Props = {
   inline?: boolean;
   /** The screen the user asks from; sent with each message so Sigma knows the market or setup on screen. */
   page?: PageContext;
+  /** Full-screen chat or a narrow panel; the answer's size follows it. Default: panel when inline, else full. */
+  surface?: Surface;
   /** Called with each message the user sends (the page can react, e.g. pick a setup). */
   onUserSend?: (text: string) => void;
 };
 
-export function Copilot({ sessionId, initialItems = [], initialQuestion = "", suggestions = [], onItems, onBusyChange, onHasMessages, newChatRef, sendRef, placeholder, minimalHome = false, inline = false, page, onUserSend }: Props) {
+export function Copilot({ sessionId, initialItems = [], initialQuestion = "", suggestions = [], onItems, onBusyChange, onHasMessages, newChatRef, sendRef, placeholder, minimalHome = false, inline = false, page, surface, onUserSend }: Props) {
+  const surfaceRef = useRef<Surface>(surface ?? (inline ? "panel" : "full"));
+  surfaceRef.current = surface ?? (inline ? "panel" : "full");
   const router = useRouter();
   const [items, setItems] = useState<Item[]>(() => restoreItems(initialItems));
   const [input, setInput] = useState(initialQuestion);
@@ -428,7 +432,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
       turnSourcesRef.current = [];
       setBusy(true);
       try {
-        await streamCopilot(path, { ...(body as object), ...(pageRef.current ? { page: pageRef.current } : {}) }, handlers(), ac.signal);
+        await streamCopilot(path, { ...(body as object), surface: surfaceRef.current, ...(pageRef.current ? { page: pageRef.current } : {}) }, handlers(), ac.signal);
         flushTurn(false);
       } catch {
         if (!ac.signal.aborted) handlers().error("The connection dropped. Try again.");

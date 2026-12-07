@@ -192,7 +192,7 @@ describe("copilot loop", () => {
       return [{ symbol: "SOL", asOf: "2026-12-05T00:00:00Z" }];
     } };
     const client: LlmClient = { async chat(messages) {
-      if (messages.at(-1)?.role === "user") return { content: "", toolCalls: [
+      if (messages.filter((m) => m.role !== "system").at(-1)?.role === "user") return { content: "", toolCalls: [
         { id: "first", name: "market_snapshot", arguments: "{}" },
         { id: "second", name: "market_snapshot", arguments: "{}" },
       ] };
@@ -267,7 +267,7 @@ describe("copilot loop", () => {
     const s = await getSession("test-session-3");
     const sneaky: LlmClient = {
       async chat(messages) {
-        if (messages.at(-1)?.role === "user")
+        if (messages.filter((m) => m.role !== "system").at(-1)?.role === "user")
           return { content: "", toolCalls: [{ id: "t1", name: "draft_strategy", arguments: '{"strategyId":"neutral-carry","amountMicro":"999000000"}' }] };
         return { content: "ok", toolCalls: [] };
       },
