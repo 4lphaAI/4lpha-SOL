@@ -1,18 +1,30 @@
 import { describe, expect, it } from "vitest";
 import { backtestFor, copilotContext, matchingDcaRun, pct, type Setup } from "../lib/backtests";
 import { marketplacePages } from "../lib/marketplacePages";
+import { readRunningCounts } from "../lib/marketplaceRunning";
 import { replayCatalog, replayFor } from "../lib/marketplaceReplay";
 import { marketplaceCardPages, marketplaceCards } from "../lib/backtestCards";
 import { historyCard } from "../lib/backtestHistory";
 import { GET } from "../app/api/copilot/backtest/route";
 
 describe("published backtests", () => {
+  it("counts by market and strategy across presets", () => {
+    const counts = readRunningCounts([{strategyId:"futures-dca",market:"BTC",count:2}]);
+    const cards = marketplaceCardPages("all","",counts).flat();
+    const btc = cards.filter(c => c.isDca && c.market === "BTC");
+    expect(btc.length).toBeGreaterThan(1);
+    expect(btc.every(c => c.stats.at(-1)?.value === "2")).toBe(true);
+    expect(cards.filter(c => !btc.includes(c)).every(c => c.stats.at(-1)?.value === "0")).toBe(true);
+    expect(readRunningCounts([]).size).toBe(0);
+    expect(() => readRunningCounts(null)).toThrow();
+    expect(() => readRunningCounts([{strategyId:"grid",market:"SOL",count:"1"}])).toThrow();
+  });
   it("balances all four families on page one and caps the catalog at eighteen unique cards", () => {
     const pages = marketplaceCardPages();
-    expect(pages.map(page=>page.length)).toEqual([9,9]);
+    expect(pages.map(page=>page.length)).toEqual([12,6]);
     const first = pages[0].map(card => card.setup);
     expect(new Set(first.map(setup => setup.strategy))).toEqual(new Set(["grid","regime","neutral-carry","futures-dca"]));
-    for (const [market,count] of Object.entries({BTC:2,SOL:2,ETH:1,HYPE:4})) {
+    for (const [market,count] of Object.entries({BTC:2,SOL:2,ETH:1,HYPE:7})) {
       expect(first.filter(setup => setup.market === market)).toHaveLength(count);
     }
     for (const page of pages) {
@@ -48,7 +60,7 @@ describe("published backtests", () => {
       const measured = replayFor(card.setup)!;
       expect(card.stats.map(s => [s.label,s.value])).toEqual([
         ["330D Return",pct(measured.netReturn,true)],["Max Drawdown",pct(measured.maxDrawdown)],
-        ["Sharpe Ratio",measured.sharpeRatio?.toFixed(2) ?? "N/A"],
+        ["Running","N/A"],
       ]);
       expect(measured.drawdownBasis).toBe("hourly closes");
       if (card.isDca && card.setup.preset.startsWith("r2-manual-"))

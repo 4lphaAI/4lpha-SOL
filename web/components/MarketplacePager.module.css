@@ -5,10 +5,6 @@
   align-items: center;
   gap: 4px;
   margin: 24px auto;
-  padding: 4px;
-  border: 1px solid var(--line-2);
-  border-radius: 10px;
-  background: var(--raised);
   color: var(--ink-2);
   font: 500 13px/1 var(--font-sans);
 }
@@ -23,10 +19,10 @@
   text-decoration: none;
 }
 .control { gap: 5px; padding-inline: 9px; }
-.numbers { display: flex; gap: 2px; padding-inline: 4px; border-inline: 1px solid var(--line-1); }
+.numbers { display: flex; gap: 2px; }
 .number { width: 34px; font-variant-numeric: tabular-nums; }
 .pager .number[aria-current="page"] { background: var(--brand-tint); color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand-line); }
-.pager a:hover { background: var(--raised-3); color: var(--ink-1); }
+.pager a:not([aria-current]):hover { color: var(--ink-1); text-decoration: underline; }
 .pager a:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 .pager [aria-disabled="true"] { color: var(--ink-4); }
 @media (pointer: coarse) {

@@ -14,6 +14,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@scure/bip39": "1.5.4",
     "@4lpha/phoenix-manual": "file:../packages/phoenix-manual",
     "@ellipsis-labs/rise": "0.12.1",
     "@solana/kit": "8.6.0",

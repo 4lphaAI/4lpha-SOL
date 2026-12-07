@@ -539,6 +539,7 @@
 .acct-table td.acct-empty { text-align: left; color: var(--ink-3); border-bottom: none; padding: 14px 16px; }
 .acct-table td small { color: inherit; opacity: 0.8; font-size: 11px; }
 .acct-symbol { font-weight: 600; color: var(--ink-1); }
+.acct-market-mark {display:inline-flex;vertical-align:middle;margin-right:10px;margin-block:2px 4px}
 .acct-badge { display: inline-block; margin-left: 6px; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: 600; line-height: 1.2; color: var(--ink-2); background: var(--raised-2); }
 .acct-badge.acct-long { color: var(--profit); background: color-mix(in srgb, var(--profit) 14%, transparent); }
 .acct-badge.acct-short { color: var(--loss); background: color-mix(in srgb, var(--loss) 14%, transparent); }

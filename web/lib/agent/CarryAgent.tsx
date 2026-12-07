@@ -16,20 +16,18 @@ const validateCarry = (draft: unknown, signal: AbortSignal) => client.validateCa
 export function carryRows(ok: CarryOk): [string, string, string?][] {
   const e = ok.estimate, n = ok.normalized;
   return [
-    ['Spot to buy', 'About ' + usdcText(e.spotNotionalMicro) + ' USDC of ' + e.collateralSymbol],
-    ['Short', 'About ' + e.baseQty + ' ' + n.market],
-    ['USDC buffer', 'About ' + usdcText(e.bufferMicro) + ' USDC · covers +' + pctText(e.bufferCoversRise)],
-    ['Funding, 7-day average', e.fundingApr7d === null ? '--' : pctText(e.fundingApr7d, true) + ' a year, history'],
-    ['Entry rule now', e.fundingRuleNow === 'enter' ? 'Met' : 'Not met', e.fundingRuleNow === 'enter' ? 'grid-profit' : 'grid-loss'],
+    ['Spot to buy', usdcText(e.spotNotionalMicro) + ' USDC'],
+    ['Short', e.baseQty + ' ' + n.market],
+    ['Buffer', usdcText(e.bufferMicro) + ' USDC'],
+    ['Funding 7d', e.fundingApr7d === null ? '--' : pctText(e.fundingApr7d, true) + '/yr'],
+    ['Entry rule', e.fundingRuleNow === 'enter' ? 'Met' : 'Not met', e.fundingRuleNow === 'enter' ? 'grid-profit' : 'grid-loss'],
   ];
 }
 
 /** The plane refuses a start while the entry rule does not hold: say so before the user signs anything. */
 export function carryBlock(ok: CarryOk): string | null {
   if (ok.estimate.fundingRuleNow === 'enter') return null;
-  const apr = ok.estimate.fundingApr7d;
-  return 'Funding is below the entry rule right now' + (apr === null ? '' : ' (7-day average ' + pctText(apr, true) + ' a year)') +
-    '. The agent would not enter, so hiring is off until funding rises.';
+  return 'Funding is below the entry rule. Hiring opens when it rises.';
 }
 
 export function carryMinimum(v: CarryValidation | null): string | null {

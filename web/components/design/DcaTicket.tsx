@@ -1,19 +1,19 @@
 "use client";
 // The Futures DCA screen's Manual form, in the Trade ticket's layout and classes (components/manual), as GridTicket:
-// the available line, the side toggle, shape chips, leverage, floating inputs, the allocation slider and the always-on
-// stop. Values and guides come from DcaDetail's renderVals; validation, the estimate table, the review and signing come
-// from DcaDeployPanel (the plane decides every bound and computes every price and size).
+// the available line, the side toggle, the mode line with its leverage trigger (as Grid and Arbitrage), floating
+// inputs, the allocation slider, the always-on stop and then Advanced. Values and guides come from DcaDetail's
+// renderVals; validation, the estimate table, the review and signing come from DcaDeployPanel (the plane decides every
+// bound and computes every price and size).
 import "../manual/manual.css";
 import "../manual/ticket-design.css";
 import "./grid-ticket.css";
 import "./dca-ticket.css";
-import { TicketInput, TicketRange } from "../manual/TicketControls";
+import { useState } from "react";
+import { TicketChoice, TicketInput, TicketRange } from "../manual/TicketControls";
 import { GridFunding, gridFundingAction, openDeposit } from "./GridTicket";
 import { DcaDeployPanel } from "../../lib/agent/DcaAgent";
 import type { DeployAdapter } from "../../lib/agent/GridAgent";
 import type { DcaDraftInput, DcaValidation } from "../../lib/agent/types";
-
-export interface DcaChip { readonly id: string; readonly label: string; readonly sub: string; readonly on: boolean; pick(): void }
 
 export interface DcaTicketView {
   readonly available: string;
@@ -24,7 +24,6 @@ export interface DcaTicketView {
   readonly leverage: number;
   readonly leverageOptions: readonly number[];
   setLeverage(x: number): void;
-  readonly chips: readonly DcaChip[];
   readonly step: string;
   readonly stepScale: string;
   readonly adds: string;
@@ -35,7 +34,9 @@ export interface DcaTicketView {
   set(field: "step" | "stepScale" | "adds" | "baseWeight" | "addWeight" | "takeProfit" | "stopLoss", v: string): void;
   /** One guide for the first field that does not fit the plane's bounds. */
   readonly fieldHint: { readonly field: string; readonly text: string } | null;
-  /** "5 of 8 adds fit 20 USDC" (automatic) or the plane's suggestion when the user typed the adds. */
+  /** Fixes the fields, the adds, the leverage and the amount to values the plane accepts (valid fields stay). */
+  autoFill(): void;
+  /** The plane's suggestion when the adds the user typed do not fit the amount. */
   readonly addsNote: string | null;
   readonly addsFix: { readonly label: string; apply(): void } | null;
   readonly showAdvanced: boolean;
@@ -56,7 +57,10 @@ export interface DcaTicketView {
 }
 
 export default function DcaTicket({ t }: { t: DcaTicketView }) {
+  const [showLeverage, setShowLeverage] = useState(false);
   const long = t.side === "long";
+  const levMin = t.leverageOptions[0] ?? 1;
+  const levMax = t.leverageOptions[t.leverageOptions.length - 1] ?? levMin;
   const hint = (field: string) => (t.fieldHint?.field === field ? <small className="grid-error" role="alert">{t.fieldHint.text}</small> : null);
   const fields = (
     <fieldset className="ticket-fields" aria-label="Futures DCA settings">
@@ -77,24 +81,25 @@ export default function DcaTicket({ t }: { t: DcaTicketView }) {
             </button>
           ))}
         </div>
-        <div className="dca-row">
-          <span className="dca-label">Shape</span>
-          <div className="dca-lev" role="group" aria-label="Leverage">
-            {t.leverageOptions.map((x) => (
-              <button key={x} type="button" className={t.leverage === x ? "on" : ""} aria-pressed={t.leverage === x} onClick={() => t.setLeverage(x)}>{x}x</button>
-            ))}
-          </div>
+        <div className="ticket-mode-line">
+          <TicketChoice label="Margin mode" value="cross" options={[
+            { value: "cross", label: "Cross", note: "Shares margin across positions" },
+            { value: "isolated", label: "Isolated", note: "Not supported in 4lpha yet", disabled: true },
+          ]} />
+          <button type="button" className="leverage-trigger" aria-label="Leverage" aria-expanded={showLeverage}
+            title={"Futures DCA runs at " + levMin + "x to " + levMax + "x"} onClick={() => setShowLeverage(!showLeverage)}>{t.leverage}×</button>
         </div>
-        <div className="dca-chips" role="group" aria-label="Shape">
-          {t.chips.map((c) => (
-            <button key={c.id} type="button" className={"dca-chip" + (c.on ? " on" : "")} aria-pressed={c.on} onClick={c.pick}>
-              <strong>{c.label}</strong><small>{c.sub}</small>
-            </button>
-          ))}
-        </div>
+        {showLeverage ? (
+          <TicketRange label="Leverage" value={t.leverage} min={levMin} max={levMax} ticks={[...t.leverageOptions]} suffix="×"
+            disabled={levMax === levMin} onChange={t.setLeverage} />
+        ) : null}
         <div className="grid-two">
           <TicketInput label={long ? "Price drop step" : "Price rise step"} accessibleLabel="Price step (%)" value={t.step} onChange={(v) => t.set("step", v)}><small>%</small></TicketInput>
           <TicketInput label="Take profit" accessibleLabel="Take profit from the average entry (%)" value={t.takeProfit} onChange={(v) => t.set("takeProfit", v)}><small>%</small></TicketInput>
+        </div>
+        <div className="design-hint">
+          <button type="button" className="grid-link" onClick={t.autoFill}>Auto-fill</button>
+          <span>Mark {t.mark}</span>
         </div>
         {hint("step")}{hint("takeProfit")}
         <TicketInput label="Add orders" accessibleLabel="Number of add orders" value={t.adds} onChange={(v) => t.set("adds", v)}><small>1 - 10</small></TicketInput>
@@ -105,6 +110,20 @@ export default function DcaTicket({ t }: { t: DcaTicketView }) {
             {t.addsFix ? <button type="button" className="grid-link" onClick={t.addsFix.apply}>{t.addsFix.label}</button> : null}
           </div>
         ) : null}
+        <div className="design-margin">
+          <TicketInput label="Investment" accessibleLabel="Investment (USDC)" value={t.amount} onChange={t.setAmount}><small>USDC</small></TicketInput>
+          <div className="design-hint"><span>{t.minText}</span><span>{t.maxText}</span></div>
+        </div>
+        <TicketRange label="Share of available USDC" value={t.pct} min={0} max={100} ticks={[0, 25, 50, 75, 100]} suffix="%"
+          disabled={t.sliderDisabled} onChange={t.setPct} />
+        {t.amtHint ? <small className="grid-error" role="alert">{t.amtHint}</small> : null}
+        <div className="design-options">
+          <label className="ticket-option" title="Always on for Futures DCA">
+            <input type="checkbox" checked disabled readOnly />Stop loss, from the average entry
+          </label>
+          <TicketInput label="Stop loss" accessibleLabel="Stop loss from the average entry (%)" value={t.stopLoss} onChange={(v) => t.set("stopLoss", v)}><small>%</small></TicketInput>
+          {hint("stopLoss")}
+        </div>
         <button type="button" className="dca-adv" aria-expanded={t.showAdvanced} onClick={t.toggleAdvanced}>
           Advanced
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
@@ -122,21 +141,6 @@ export default function DcaTicket({ t }: { t: DcaTicketView }) {
             <p className="ticket-caption">Every add has the same margin (no martingale). The base gets base share / (base share + adds x add share) of the amount.</p>
           </>
         ) : null}
-        <div className="design-margin">
-          <TicketInput label="Investment" accessibleLabel="Investment (USDC)" value={t.amount} onChange={t.setAmount}><small>USDC</small></TicketInput>
-          <div className="design-hint"><span>{t.minText}</span><span>{t.maxText}</span></div>
-        </div>
-        <TicketRange label="Share of available USDC" value={t.pct} min={0} max={100} ticks={[0, 25, 50, 75, 100]} suffix="%"
-          disabled={t.sliderDisabled} onChange={t.setPct} />
-        {t.amtHint ? <small className="grid-error" role="alert">{t.amtHint}</small> : null}
-        <div className="design-options">
-          <label className="ticket-option" title="Always on for Futures DCA">
-            <input type="checkbox" checked disabled readOnly />Stop loss, from the average entry
-          </label>
-          <TicketInput label="Stop loss" accessibleLabel="Stop loss from the average entry (%)" value={t.stopLoss} onChange={(v) => t.set("stopLoss", v)}><small>%</small></TicketInput>
-          {hint("stopLoss")}
-          <p className="ticket-caption">A take profit starts the next round. A stop loss closes everything and ends the agent.</p>
-        </div>
       </div>
     </fieldset>
   );

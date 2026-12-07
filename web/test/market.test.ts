@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isTradeSymbol, phoenixCandles, phoenixOrderBook, phoenixTickers, phoenixTradeMarkets } from "../lib/market/phoenix";
+import { coingeckoHealth } from "../lib/market/coingecko-api";
 import { coingeckoSpot } from "../lib/market/coingecko";
 import { fmtPct, untilNextHour } from "../lib/market/live";
 import { cached, clearMarketCache } from "../lib/market/cache";
@@ -93,12 +94,30 @@ describe("Trade markets", () => {
 });
 
 describe("CoinGecko spot", () => {
+  it("shares a real ping and replaces a previous success when the next check fails", async () => {
+    vi.stubEnv("COINGECKO_API", "test-key");
+    vi.useFakeTimers();
+    try {
+      const fetch = mockFetch({ gecko_says: "OK" });
+      const first = await coingeckoHealth();
+      expect(first).toMatchObject({ configured: true, ok: true, checkedAt: Date.now() });
+      expect(await coingeckoHealth()).toEqual(first);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch).toHaveBeenCalledWith("https://pro-api.coingecko.com/api/v3/ping", expect.objectContaining({
+        headers: { accept: "application/json", "x-cg-pro-api-key": "test-key" },
+      }));
+      vi.advanceTimersByTime(300001);
+      mockFetch({}, 429);
+      expect(await coingeckoHealth()).toMatchObject({ configured: true, ok: false });
+    } finally { vi.useRealTimers(); }
+  });
   it("says what is missing without a key and never calls the network", async () => {
     vi.stubEnv("COINGECKO_API", "");
     vi.stubEnv("COINGECKO_DEMO_API", "");
     vi.stubEnv("WEB_ROOT_ENV_FILE", "./no-such-root.env");
     const fn = mockFetch({});
     const r = await coingeckoSpot("SOL", "1h");
+    expect(await coingeckoHealth()).toMatchObject({ configured: false, ok: false });
     expect(r.spot).toBeNull();
     expect(fn).not.toHaveBeenCalled();
   });

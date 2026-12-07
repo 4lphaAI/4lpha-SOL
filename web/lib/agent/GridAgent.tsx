@@ -13,7 +13,7 @@ import { OwnerCheckError } from './message';
 import type { ActivityItem, AgentView, FieldError, GridDraftInput, GridValidation, OperationView, OwnerAccount, OwnerReview, PreparedOperation, WalletBalances } from './types';
 import { AgentsTable } from './AgentsTable';
 import { GridHireReview, OwnerOpReview, ReviewModal, SwapReview } from './ReviewModal';
-import { PHOENIX_SIGN_IN_COPY, phoenixSignIn, type PhoenixSessionStatus } from './phoenixSession';
+import { PHOENIX_SIGN_IN_COPY, PHOENIX_SIGN_IN_DETAIL, phoenixSignIn, type PhoenixSessionStatus } from './phoenixSession';
 import { isSwapKind } from './swap';
 
 export const client: AgentClient = createAgentClient();
@@ -23,6 +23,25 @@ const listeners = new Set<() => void>();
 const polling = new Set<string>();
 /** The outcome of an operation resumed after a reload, shown once by the agents panel. */
 let resumed: { kind: string; view: OperationView | null } | null = null;
+/**
+ * Owner swaps without an extra click (operator, 2026-12-07): after a confirmed Arbitrage start the swap in, after Stop
+ * the swap back. The agents panel prepares that swap and opens the wallet as soon as the agent waits for it; the owner
+ * still reviews it and signs in Solflare (closing the wallet or the popup cancels it), and the server checks are unchanged.
+ */
+type AutoSwap = { readonly kind: 'swap_in' | 'swap_out'; readonly agentId: string | null; readonly until: number };
+let autoSwap: AutoSwap | null = null;
+const AUTO_SWAP_MS = 5 * 60_000;
+/** Smart Switch swap offers already opened by themselves in this page (agent, kind, offer deadline). */
+const offeredSwaps = new Set<string>();
+export function queueAutoSwap(kind: AutoSwap['kind'], agentId: string | null, now = Date.now()) {
+  autoSwap = { kind, agentId, until: now + AUTO_SWAP_MS };
+  notify();
+}
+/** A refusal that can pass on a later try while the agent gets ready (worker beat, Phoenix data, an open action). */
+function retriable(e: unknown) {
+  return e instanceof AgentApiError && (e.status === 409 || e.status === 429 || e.status >= 500 ||
+    ['worker_not_ready', 'venue_unavailable', 'operation_pending', 'swap_cooldown', 'market_not_ready'].includes(e.code ?? ''));
+}
 function notify() {
   for (const l of listeners) l();
 }
@@ -137,12 +156,16 @@ function useOwnerAccount(address: string | null) {
 
 const errorStyle = { fontSize: '12px', color: 'var(--loss)', lineHeight: 1.45 } as const;
 
+export const AGENT_LOCK_TEXT = 'An agent already holds the trading permission for this account. Stop it first.';
+
 /** Pre-checks before a start: what blocks it, in plain words, or null. */
 export function deployBlock(account: OwnerAccount | null, balances: WalletBalances | null, pending: SavedOperation | null): string | null {
   if (pending) return 'An earlier action is still being checked on Solana. Wait for it before signing again.';
   if (!account) return null;
   if (!account.registered) return 'Your wallet has no Phoenix account yet. Open the Manual tab and use Setup Phoenix Account first.';
-  if (account.manualLocked || account.lockedByAgentId) return 'An agent already holds the trading permission for this account. Stop it, or revoke it, first.';
+  // An active agent must be stopped; a stopped one still holds the permission until Withdraw or Revoke (README section 12).
+  if (account.lockedByAgentId) return AGENT_LOCK_TEXT;
+  if (account.manualLocked) return 'The last agent still holds the trading permission. Withdraw or Revoke it in History first.';
   if (account.positions.length || account.orders.length || account.triggers.length) {
     return 'Your main Phoenix account has open positions, orders or triggers. Close them first: the agent needs an empty main account.';
   }
@@ -194,6 +217,13 @@ export interface DeployAdapter<V extends { readonly ok: boolean }> {
   readonly swapsEnabled: boolean;
   /** Arbitrage: the owner's Phoenix sign-in comes before the start (Phoenix builds the swaps for that session). */
   readonly phoenixSession: boolean;
+  /** Whether the swap in follows the start at once (default: phoenixSession). Smart Switch offers it later, when the rules pick Arbitrage. */
+  readonly swapAfterStart?: boolean;
+  /**
+   * Futures DCA: an active agent's lock is not written under the form; the start stays disabled and its button carries
+   * the reason as a tooltip (operator, 2026-12-07).
+   */
+  readonly quietAgentLock?: boolean;
   readonly feeRow: readonly [string, string];
   validate(draft: unknown, signal: AbortSignal): Promise<V>;
   minimum(v: V | null): string | null;
@@ -335,6 +365,7 @@ export function DeployPanel<V extends { readonly ok: boolean }>({ adapter, draft
 
   const ok = validation?.ok ? (validation as OkOf<V>) : null;
   const block = formHint ?? deployBlock(account, balances, pending) ?? (ok && adapter.block ? adapter.block(ok) : null);
+  const quietLock = !!adapter.quietAgentLock && block === AGENT_LOCK_TEXT;
   const expired = review ? clock >= Date.parse(review.expiresAt) : false;
 
   // Opens the review at once, as the Trade ticket does; the plane's prepared transaction fills it in.
@@ -400,7 +431,10 @@ export function DeployPanel<V extends { readonly ok: boolean }>({ adapter, draft
       setOpen(false);
       setStep(null);
       const tone = r.view?.status === 'confirmed' || !r.view ? 'ok' : 'error';
-      const hired = adapter.phoenixSession && r.view?.status === 'confirmed' ? ' Next: sign the swap in the agents table below.' : '';
+      const swapNext = (adapter.swapAfterStart ?? adapter.phoenixSession) && r.view?.status === 'confirmed';
+      // The swap in opens by itself once the agent waits for it (operator, 2026-12-07).
+      if (swapNext) queueAutoSwap('swap_in', review.agentId ?? null);
+      const hired = swapNext ? ' Next: your wallet asks you to sign the swap.' : '';
       setMessage({ text: (r.sendError && r.view?.status !== 'confirmed' ? r.sendError + ' ' : '') + resultText('deploy', r.view) + hired, tone });
       notify();
       void refresh();
@@ -460,7 +494,7 @@ export function DeployPanel<V extends { readonly ok: boolean }>({ adapter, draft
       <button
         type="button"
         className="grid-start"
-        disabled={busy || session === 'unavailable' || session === null}
+        disabled={busy || session === 'unavailable' || session === null} title={PHOENIX_SIGN_IN_DETAIL}
         onClick={async () => {
           if (!wallet.account) return;
           setBusy(true);
@@ -480,7 +514,7 @@ export function DeployPanel<V extends { readonly ok: boolean }>({ adapter, draft
     );
   } else {
     action = (
-      <button type="button" className="grid-start" disabled={!ready || busy || open} onClick={prepare}>
+      <button type="button" className="grid-start" disabled={!ready || busy || open} onClick={prepare} title={quietLock ? AGENT_LOCK_TEXT : undefined}>
         {'Hire Now'}
       </button>
     );
@@ -495,7 +529,7 @@ export function DeployPanel<V extends { readonly ok: boolean }>({ adapter, draft
       <section className="ticket-card" aria-label={adapter.label}>
         {fields}
         <section className="ticket-pricing" aria-label={adapter.label + ' estimate'}>
-          {block && owner && !(formHintShown && block === formHint) ? <small className="grid-note">{block}</small> : null}
+          {block && owner && !quietLock && !(formHintShown && block === formHint) ? <small className="grid-note">{block}</small> : null}
           {actionNote ? <small className="grid-note">{actionNote}</small> : null}
           {adapter.phoenixSession && sessionIssue ? <small className="grid-error">{sessionIssue}</small> : null}
           {action}
@@ -509,7 +543,7 @@ export function DeployPanel<V extends { readonly ok: boolean }>({ adapter, draft
             </small>
           ))}
           {validationIssue ? <small className="grid-error">{validationIssue}</small> : null}
-          <MetricsTable head="Estimate" rows={estimate} />
+          {estimate.length ? <MetricsTable head="Estimate" rows={estimate} /> : null}
           {validating && !ok ? <p className="ticket-caption">{'Checking this setting...'}</p> : null}
           <div className="ticket-rate"><span>{adapter.feeRow[0]}</span><strong>{adapter.feeRow[1]}</strong></div>
         </section>
@@ -519,7 +553,7 @@ export function DeployPanel<V extends { readonly ok: boolean }>({ adapter, draft
           action={review && expired ? (
             <button type="button" className="fl-btn fl-btn--primary fl-btn--block order-modal-sign" disabled={busy} onClick={prepare}>{'Review again'}</button>
           ) : (
-            <button type="button" className="fl-btn fl-btn--primary fl-btn--block order-modal-sign" disabled={!review || !ok || busy || !!pending} onClick={approve} autoFocus>
+            <button type="button" className="fl-btn fl-btn--primary fl-btn--block order-modal-sign" disabled={!review || !ok || busy || !!pending} onClick={() => void approve()} autoFocus>
               {signing ? 'Working…' : 'Sign with wallet'}
             </button>
           )}
@@ -554,7 +588,8 @@ export type AgentAction = 'pause' | 'resume' | 'stop' | 'withdraw' | 'revoke' | 
  */
 export function agentActions(a: AgentView, current: boolean): AgentAction[] {
   const out: AgentAction[] = [];
-  const phase = a.strategyId === 'neutral-carry' ? a.swap?.phase ?? null : null;
+  // Smart Switch's Arbitrage leg uses the same owner-signed swaps (docs/specs/regime-switch-worker.md section 7).
+  const phase = a.strategyId === 'neutral-carry' || a.strategyId === 'regime' ? a.swap?.phase ?? null : null;
   if (phase === 'awaiting_swap_in' && a.state === 'held') out.push('swap_in', 'stop');
   else if (phase === 'hedging' && (a.state === 'running' || a.state === 'held')) out.push('stop');
   else if (a.state === 'running' || a.state === 'held') out.push('pause', 'stop');
@@ -673,34 +708,10 @@ export function GridAgentsPanel({ tab, empty, onRunning, market = null, onPickMa
   }, [runningN, onRunning]);
 
   const currentId = useMemo(() => agents[0]?.agentId ?? null, [agents]);
-  const act = async (a: AgentView, action: AgentAction) => {
-    if (!owner) return;
-    setBusy(a.agentId + action);
-    setMessage(null);
-    try {
-      if (action === 'pause' || action === 'resume' || action === 'stop') {
-        await client.control(a.agentId, action);
-        await load();
-      } else {
-        const prepared = action === 'withdraw' ? await client.prepareWithdraw(a.agentId)
-          : action === 'revoke' ? await client.prepareRevoke(a.agentId)
-            : await client.prepareSwap(a.agentId);
-        // A swap's direction comes from the agent's phase on the plane: it must be the one the user asked for.
-        if (isSwapKind(action) && prepared.kind !== action) throw new Error('The agent moved on. Check its status, then try again. Nothing was signed.');
-        if (mounted.current) setReview({ agent: a, prepared });
-      }
-    } catch (e) {
-      if (mounted.current) {
-        if (accountLayout && e instanceof AgentApiError && (e.status === 401 || e.code === 'unauthorized')) setActionLogin(true);
-        else setMessage({ text: errorText(e), tone: 'error' });
-      }
-    } finally {
-      if (mounted.current) setBusy(null);
-    }
-  };
-  const approve = async () => {
-    if (!review || !owner || !wallet.account) return;
-    const { agent, prepared } = review;
+  const approve = async (target?: { agent: AgentView; prepared: PreparedOperation }) => {
+    const chosen = target ?? review;
+    if (!chosen || !owner || !wallet.account) return;
+    const { agent, prepared } = chosen;
     const account0 = wallet.account;
     const current = () => mounted.current && wallet.account?.address === owner;
     const kind = prepared.kind === 'withdraw' ? 'withdraw' : isSwapKind(prepared.kind) ? prepared.kind : 'revoke';
@@ -742,6 +753,90 @@ export function GridAgentsPanel({ tab, empty, onRunning, market = null, onPickMa
       if (mounted.current) setBusy(null);
     }
   };
+  const act = async (a: AgentView, action: AgentAction, auto?: AutoSwap) => {
+    if (!owner) return;
+    setBusy(a.agentId + action);
+    setMessage(auto ? { text: action === 'swap_out' ? 'Preparing the swap back for your signature…' : 'Preparing the swap for your signature…', tone: 'ok' } : null);
+    let opened: { agent: AgentView; prepared: PreparedOperation } | null = null;
+    try {
+      if (action === 'pause' || action === 'resume' || action === 'stop') {
+        await client.control(a.agentId, action);
+        // An Arbitrage agent holding spot asks for the swap back by itself once it waits for it.
+        if (action === 'stop' && a.strategyId === 'neutral-carry' && a.swap && Number(a.swap.remaining) > 0) queueAutoSwap('swap_out', a.agentId);
+        await load();
+      } else {
+        const prepared = action === 'withdraw' ? await client.prepareWithdraw(a.agentId)
+          : action === 'revoke' ? await client.prepareRevoke(a.agentId)
+            : await client.prepareSwap(a.agentId);
+        // A swap's direction comes from the agent's phase on the plane: it must be the one the user asked for.
+        if (isSwapKind(action) && prepared.kind !== action) throw new Error('The agent moved on. Check its status, then try again. Nothing was signed.');
+        if (mounted.current) {
+          setReview({ agent: a, prepared });
+          if (auto) opened = { agent: a, prepared };
+        }
+      }
+      if (auto && mounted.current) setMessage(null);
+    } catch (e) {
+      if (mounted.current) {
+        if (auto && retriable(e) && Date.now() < auto.until) {
+          // Not ready yet (the agent's worker, Phoenix data, an open action): the next refresh tries again.
+          autoSwap = auto;
+        } else if (accountLayout && e instanceof AgentApiError && (e.status === 401 || e.code === 'unauthorized')) setActionLogin(true);
+        else setMessage({ text: errorText(e), tone: 'error' });
+      }
+    } finally {
+      if (mounted.current) setBusy(null);
+    }
+    // The wallet opens without a second click; the popup shows the same review meanwhile.
+    if (opened) await approve(opened);
+  };
+  // Smart Switch offers a swap whenever its rules switch into or out of Arbitrage, not after a click: queue each offer once
+  // (per agent, phase and offer deadline), so closing the wallet does not reopen it on every refresh.
+  useEffect(() => {
+    const due: { kind: 'swap_in' | 'swap_out'; agentId: string; key: string }[] = [];
+    for (const a of agents) {
+      if (a.strategyId !== 'regime') continue;
+      const kind = agentActions(a, true).find((x): x is 'swap_in' | 'swap_out' => x === 'swap_in' || x === 'swap_out');
+      if (!kind) continue;
+      const key = a.agentId + ':' + kind + ':' + (a.swap?.swapInDeadline ?? '');
+      if (!offeredSwaps.has(key)) due.push({ kind, agentId: a.agentId, key });
+    }
+    if (!due.length) return;
+    // Deferred out of the effect body, as the queue effect below (no state change during the effect itself).
+    const t = setTimeout(() => {
+      for (const d of due) {
+        if (offeredSwaps.has(d.key)) continue;
+        offeredSwaps.add(d.key);
+        queueAutoSwap(d.kind, d.agentId);
+      }
+    }, 0);
+    return () => clearTimeout(t);
+  }, [agents]);
+  // Opens a queued swap (after a start, after Stop) once the agent waits for it and nothing else is open.
+  const autoBusy = useRef(false);
+  useEffect(() => {
+    const want = autoSwap;
+    if (!want || !owner || busy || review || pending || autoBusy.current) return;
+    if (Date.now() > want.until) {
+      autoSwap = null;
+      const t = setTimeout(() => {
+        if (mounted.current) setMessage((m) => (m?.text.startsWith('Preparing the swap') ? { text: 'The swap did not open by itself. Use the button in the agent row.', tone: 'error' } : m));
+      }, 0);
+      return () => clearTimeout(t);
+    }
+    const a = agents.find((x) => (want.agentId === null || x.agentId === want.agentId) && agentActions(x, true).includes(want.kind));
+    if (!a) return;
+    // Deferred out of the effect body (no state change during the effect itself).
+    const t = setTimeout(() => {
+      if (autoSwap !== want || autoBusy.current) return;
+      autoSwap = null;
+      autoBusy.current = true;
+      void act(a, want.kind, want).finally(() => { autoBusy.current = false; });
+    }, 0);
+    return () => clearTimeout(t);
+    // act is recreated each render; the queue and the agents list decide when to run.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agents, busy, review, pending, owner]);
 
   const rows = agents.filter((a) => (tab === 'running' ? a.state !== 'stopped' : a.state === 'stopped') && (!market || a.market === market));
   // A resumed start needs no line: its row shows the agent.
@@ -753,7 +848,7 @@ export function GridAgentsPanel({ tab, empty, onRunning, market = null, onPickMa
           : review.prepared.kind === 'swap_out' ? 'Sign the swap back' : 'Revoke the agent key'} busy={busy === 'approve'} loading={false} error={null}
           onClose={() => setReview(null)}
           action={
-            <button type="button" className="fl-btn fl-btn--primary fl-btn--block order-modal-sign" disabled={busy === 'approve' || !!pending} onClick={approve} autoFocus>
+            <button type="button" className="fl-btn fl-btn--primary fl-btn--block order-modal-sign" disabled={busy === 'approve' || !!pending} onClick={() => void approve()} autoFocus>
               {busy === 'approve' ? 'Working…' : 'Sign with wallet'}
             </button>
           }

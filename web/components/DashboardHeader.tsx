@@ -86,7 +86,7 @@ export function DashboardHeader() {
         </a>
         <a
           className={"fl-navlink"}
-          href={"https://docs.phoenix.trade"}
+          href={"https://docs.4lpha.tech/sol"} target={"_blank"} rel={"noopener noreferrer"}
           style={{
             display: "flex",
             alignItems: "center",

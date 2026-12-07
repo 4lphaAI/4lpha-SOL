@@ -10,6 +10,26 @@ import CarryDetail from "../components/design/CarryDetail.jsx";
 const screens = {"futures-dca":DcaDetail, grid:GridDetail, regime:SwitchDetail, "neutral-carry":CarryDetail};
 
 describe("related strategy cards", () => {
+  it("opens catalog presets in Ask AI and keeps the selected DCA replay when moving to Manual", () => {
+    for (const card of marketplaceCards()) {
+      const url = new URL(card.href,"http://localhost");
+      expect(url.pathname).toBe(new URL(card.detail,"http://localhost").pathname);
+      expect(readSetup(url.searchParams)).toEqual(card.setup);
+      expect(url.searchParams.get("panel")).toBe("ai");
+      const Screen = screens[card.setup.strategy];
+      const screen = new Screen({availableUsdc:null});
+      screen.setState = patch => Object.assign(screen.state,patch);
+      screen.openSetup(card.setup,"ai");
+      expect(screen.state).toMatchObject({mode:"ai",market:card.market});
+      if (card.isDca) {
+        const view = screen.renderVals();
+        expect(view.ai.apr).toBe(card.apr);
+        view.useAi();
+        const {params} = replayFor(card.setup);
+        expect(screen.state).toMatchObject({mode:"manual",side:params.side,step:String(params.step),takeProfit:String(params.tp),lev:Math.min(3,card.setup.leverage)});
+      }
+    }
+  });
   it("links each compact card to the measured market, preset and leverage of its four metrics", () => {
     const published = marketplaceCards();
     for (const strategy of Object.keys(screens)) {
@@ -26,7 +46,7 @@ describe("related strategy cards", () => {
           expect(c.metric).toBe("Backtest APR");
           expect(c.stats.map(s=>s.label)).toEqual(["330D Return","Max Drawdown","Sharpe Ratio"]);
           const outside = published.find(featured=>featured.detail===c.detail);
-          if (outside) expect([c.apr,c.stats,c.presetLabel]).toEqual([outside.apr,outside.stats,outside.presetLabel]);
+          if (outside) expect([c.apr,c.stats.slice(0,2),c.presetLabel]).toEqual([outside.apr,outside.stats.slice(0,2),outside.presetLabel]);
         }
       }
     }

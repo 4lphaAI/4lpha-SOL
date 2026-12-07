@@ -4,7 +4,7 @@
 import type { Bar, Market, SpotSeries, Timeframe } from "./types";
 import { weekly } from "./types";
 import { cached } from "./cache";
-import { webEnv } from "../serverEnv";
+import { coingeckoEndpoint } from "./coingecko-api";
 
 /** One liquid Solana pool per market, for the collateral Phoenix holds (mints from
  *  GET /v1/collateral/assets). Prices are in USD with the collateral token as base. */
@@ -25,19 +25,11 @@ const FRAME: Record<Timeframe, { timeframe: "minute" | "hour" | "day"; aggregate
   "1w": { timeframe: "day", aggregate: 1 },
 };
 
-function endpoint(): { base: string; header: string; key: string } | null {
-  const pro = webEnv("COINGECKO_API");
-  if (pro) return { base: "https://pro-api.coingecko.com/api/v3", header: "x-cg-pro-api-key", key: pro };
-  const demo = webEnv("COINGECKO_DEMO_API");
-  if (demo) return { base: "https://api.coingecko.com/api/v3", header: "x-cg-demo-api-key", key: demo };
-  return null;
-}
-
 export type SpotResult = { spot: SpotSeries } | { spot: null; missing: string };
 
 export async function coingeckoSpot(symbol: Market, timeframe: Timeframe): Promise<SpotResult> {
   const pool = POOLS[symbol];
-  const ep = endpoint();
+  const ep = coingeckoEndpoint();
   if (!ep) return { spot: null, missing: "Add COINGECKO_API to the root .env to show CoinGecko spot." };
   const f = FRAME[timeframe];
   const url =

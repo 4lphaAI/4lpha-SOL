@@ -3,7 +3,8 @@
 // comes from Phoenix's public mark, and a simulation on the web RPC bounds what the owner's wallet can lose. Then the
 // exact signed bytes are broadcast once. Nothing here signs.
 import { getAssociatedTokenAccountAddress, getPhoenixTraderSubaccountAddress, getPhoenixTraderWalletAddress, type Authority, type MintAddress } from '@ellipsis-labs/rise';
-import { address, getBase58Decoder, getPublicKeyFromAddress, getTransactionDecoder, verifySignature, type SignatureBytes } from '@solana/kit';
+import { address, getBase58Decoder, getPublicKeyFromAddress, getTransactionDecoder, getTransactionEncoder, verifySignature, type SignatureBytes } from '@solana/kit';
+import { checkSwapVariant, decodeSwapWire } from '@4lpha/phoenix-manual/solflare-swap';
 import { fail, OwnerCheckError, PHOENIX_CANONICAL_MINT, sameBytes, USDC_MINT } from './message';
 import {
   checkSwapMessage, isSwapMarket, swapAmountCap, swapDirection, swapLookupTableAddresses, swapPhaseOk, SWAP_ASSETS, USDC_DECIMALS,
@@ -56,6 +57,8 @@ export interface SwapDeps {
   /** Phoenix's mark for the market, with its time (ms). */
   mark(market: SwapMarket): Promise<{ price: number; timestampMs: number } | null>;
   now(): number;
+  /** Hands a Solflare-changed swap to the plane, which binds it and relays it once (ruling 12, as for owner actions). */
+  submit?: (operationId: string, signedWire: string) => Promise<{ signature: string }>;
 }
 
 function fromBase64(s: string): Uint8Array {
@@ -123,7 +126,7 @@ export async function checkSwapOnServer(intent: SwapIntent, messageBytes: Uint8A
     const pre = before[i + 1], post = sim.accounts[i + 1];
     if (pre?.tokenAmount != null && (post?.tokenAmount ?? 0n) < pre.tokenAmount) fail('the swap moves tokens out of your wallet');
   });
-  return { facts, market, direction, fair };
+  return { facts, market, direction, fair, tables };
 }
 
 export async function checkSwapUnsigned(intent: SwapIntent, wire: unknown, d: SwapDeps) {
@@ -133,14 +136,45 @@ export async function checkSwapUnsigned(intent: SwapIntent, wire: unknown, d: Sw
   return { ok: true as const, unitsConsumed: null };
 }
 
-/** The signed swap: exactly the reviewed bytes (a wallet-changed swap is refused), checked again, signed by the owner alone, sent once. */
-export async function checkSwapSignedAndSend(intent: SwapIntent, reviewedMessageBase64: unknown, signedWire: unknown, d: SwapDeps, refusedCode: string) {
+/**
+ * A swap Solflare changed (Lighthouse assertions and their compute units, as for owner actions under ruling 12):
+ * the reviewed bytes pass the whole check, the returned message is exactly their Lighthouse variant, the owner signed
+ * it and it simulates; then the plane binds it and relays it once (POST /v1/operations/:id/submit).
+ */
+async function checkChangedSwapAndSubmit(intent: SwapIntent, reviewed: Uint8Array, signedWire: string, d: SwapDeps, refusedCode: string,
+  operationId: unknown, submit: SwapDeps['submit']) {
+  if (!submit || typeof operationId !== 'string' || !/^op_[0-9a-f-]{36}$/.test(operationId)) {
+    throw new SwapRefusal('Solflare changed this swap and this server cannot relay it. Nothing was sent.', 400, refusedCode);
+  }
+  const unsigned = Buffer.from(getTransactionEncoder().encode({ messageBytes: reviewed as never, signatures: { [intent.owner]: null } as never })).toString('base64');
+  const { market, tables } = await checkSwapOnServer(intent, reviewed, unsigned, d);
+  let actual: ReturnType<typeof decodeSwapWire>;
+  try {
+    actual = decodeSwapWire(signedWire, intent.owner, true);
+    await checkSwapVariant(reviewed, actual.messageBytes, intent.owner, SWAP_ASSETS[market].mint, tables);
+  } catch {
+    throw new SwapRefusal('Solflare changed this swap in a way 4lpha does not accept. Nothing was sent.', 400, refusedCode);
+  }
+  const sig = actual.tx.signatures[intent.owner as keyof typeof actual.tx.signatures] as SignatureBytes | null | undefined;
+  if (!sig || !(await verifySignature(await getPublicKeyFromAddress(address(intent.owner)), sig, actual.messageBytes))) {
+    throw new SwapRefusal('The owner signature is invalid. Nothing was sent.', 400, refusedCode);
+  }
+  const sim = await d.rpc.simulateWithAccounts(signedWire, [intent.owner]);
+  if (sim.err !== null && sim.err !== undefined) throw new SwapRefusal('The swap Solflare returned fails its simulation. Nothing was sent.', 400, refusedCode);
+  const signature = getBase58Decoder().decode(sig);
+  const r = await submit(operationId, signedWire);
+  if (r.signature !== signature) throw new SwapRefusal('The server bound another signature. Check the swap before signing again.', 502);
+  return { signature, submitted: true as const };
+}
+
+/** The signed swap: the reviewed bytes (or Solflare's checked variant of them), checked again, signed by the owner alone, sent once. */
+export async function checkSwapSignedAndSend(intent: SwapIntent, reviewedMessageBase64: unknown, signedWire: unknown, d: SwapDeps, refusedCode: string,
+  operationId?: unknown) {
   const tx = decodeWire(signedWire);
   if (typeof reviewedMessageBase64 !== 'string' || reviewedMessageBase64.length > MAX_WIRE) throw new SwapRefusal('Invalid request.');
   const messageBytes = new Uint8Array(tx.messageBytes);
-  if (!sameBytes(messageBytes, fromBase64(reviewedMessageBase64))) {
-    throw new SwapRefusal('Solflare changed this swap, and 4lpha does not accept a changed swap yet. Nothing was sent.', 400, refusedCode);
-  }
+  const reviewed = fromBase64(reviewedMessageBase64);
+  if (!sameBytes(messageBytes, reviewed)) return checkChangedSwapAndSubmit(intent, reviewed, signedWire as string, d, refusedCode, operationId, d.submit);
   await checkSwapOnServer(intent, messageBytes, signedWire as string, d);
   const keys = Object.keys(tx.signatures);
   const sig = tx.signatures[intent.owner as keyof typeof tx.signatures] as SignatureBytes | null | undefined;

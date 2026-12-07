@@ -9,7 +9,10 @@ import { shortAddress } from '../wallet/WalletProvider';
 import { pctText, usdcText } from './draft';
 import { createAgentClient } from './client';
 import { atomsText, isSwapMarket, SWAP_ASSETS, USDC_DECIMALS } from './swap';
-import type { AgentView, CarryBacktest, CarryRun, CarryValidation, DcaValidation, GridValidation, Permission, PreparedOperation } from './types';
+import type { AgentView, CarryBacktest, CarryValidation, DcaValidation, GridValidation, Permission, PreparedOperation } from './types';
+import type { RegimeValidation } from './types';
+import type { SwitchHistory } from './regime-history';
+import { ARBITRAGE_LEG_ACTIVE, modeNowLabel, signedPct, SWITCH_HONEST, SWITCH_STAGE_NOTE } from './regime';
 
 const reviewClient = createAgentClient();
 
@@ -178,27 +181,12 @@ export function OwnerOpReview({ agent, prepared }: { agent: AgentView; prepared:
   );
 }
 
+/** "+25%" from the plane's bufferCoversRise ("0.25"). */
+const coverPct = (rise: string) => (Number.isFinite(Number(rise)) ? '+' + Math.round(Number(rise) * 100) + '%' : '--');
+
 const LEVEL_LABEL: Record<string, string> = {
   conservative: 'Conservative', standard: 'Standard', efficient: 'Efficient', 'conservative-hype': 'Conservative', 'standard-hype': 'Standard',
 };
-
-/** "+5.88%" per calendar year with the days of data, the honest form for carry (history, not an expected return). */
-function YearRow({ label, run }: { label: string; run: CarryRun | null | undefined }) {
-  if (!run) return <div className="agent-review-years"><small>{label}</small><span className="order-review-dim">No history</span></div>;
-  return (
-    <div className="agent-review-years">
-      <small>{label}</small>
-      <span>
-        {Object.entries(run.byYear).sort(([a], [b]) => a.localeCompare(b)).map(([year, value]) => (
-          <span key={year} title={(run.byYearDays[year] ?? 0) + ' days of data'}>
-            {year} <strong className={value.startsWith('-') ? 'agent-review-loss' : undefined}>{pctText(value, true)}</strong>
-            {(run.byYearDays[year] ?? 365) < 300 ? <small> ({run.byYearDays[year]}d)</small> : null}
-          </span>
-        ))}
-      </span>
-    </div>
-  );
-}
 
 /** The carry backtest for this market and safety level, read from the plane (rules mode only). */
 function useCarryHistory(market: string, preset: string) {
@@ -213,21 +201,24 @@ function useCarryHistory(market: string, preset: string) {
   return { level, loading: !data && !failed };
 }
 
-/**
- * The start of an Arbitrage (Neutral Carry) agent: the plane's plan, the carry history by year next to Phoenix's own
- * shorter history, funding now labelled "now", the two signatures that follow, and the agent key's permissions.
- */
+/** The carry history for one safety level, as read from the plane (kept for callers and tests). */
 export type CarryLevelHistory = NonNullable<ReturnType<typeof useCarryHistory>['level']>;
-export function CarryHireReview({ v, prepared, fundingNow, history }: {
-  v: Extract<CarryValidation, { ok: true }>; prepared: PreparedOperation; fundingNow?: string | null;
-  /** A fixed history (tests and previews); read from the plane otherwise. */
+const LEG_ROW = { display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: 'var(--ink-1)' } as const;
+const LEG_MARK = { width: '12px', fontSize: '10px', fontWeight: 600 } as const;
+const LEG_TAG = { height: '17px', padding: '0 5px', fontSize: '10px', color: '#FFFFFF', backgroundColor: '#3A3F43' } as const;
+
+/**
+ * The start of an Arbitrage (Neutral Carry) agent: the two legs (S the perp short, B the spot the swap buys), the
+ * plane's plan, the signatures that follow and the fees. Every figure is the plane's.
+ */
+export function CarryHireReview({ v, prepared }: {
+  v: Extract<CarryValidation, { ok: true }>; prepared: PreparedOperation;
+  /** Kept for callers; the start popup no longer shows funding or the backtest (operator, 2026-12-07). */
+  fundingNow?: string | null;
   history?: CarryLevelHistory | null;
 }) {
   const e = v.estimate, n = v.normalized;
   const deposit = prepared.expected.depositMicro ?? '0';
-  const fetched = useCarryHistory(n.market, n.preset);
-  const level = history !== undefined ? history : fetched.level;
-  const loading = history !== undefined ? false : fetched.loading;
   const bufferPct = +(n.params.bufferBps / 100).toFixed(2) + '%';
   return (
     <section className="order-review" aria-label="Review the start">
@@ -237,44 +228,39 @@ export function CarryHireReview({ v, prepared, fundingNow, history }: {
         <span className="order-review-at">·</span>
         <span className="num">{usdcText(n.amountMicro)} USDC</span>
       </header>
-      <dl className="order-review-rows">
-        <Row label="Safety level">{LEVEL_LABEL[n.preset] ?? n.preset} · {bufferPct} buffer<span className="order-review-dim"> · covers a rise of +{pctText(e.bufferCoversRise)}</span></Row>
-        <Row label="Spot to buy">About {usdcText(e.spotNotionalMicro)} USDC of {e.collateralSymbol}<span className="order-review-dim"> · you sign this swap next</span></Row>
-        <Row label="Short">About {e.baseQty} {n.market}<span className="order-review-dim"> · the agent opens it after the swap lands</span></Row>
-        <Row label="USDC buffer">About {usdcText(e.bufferMicro)} USDC</Row>
-        <Row label="Swap price limit">At most 2% below Phoenix's mark</Row>
-        <Row label="Leverage">None. The short matches the spot</Row>
-        <Row label="From your wallet">{deposit === '0' ? 'Nothing, uses your Phoenix USDC' : usdcText(deposit) + ' USDC'}</Row>
-        <Row label="Signatures" tone="warn">This start, then the swap. Stop takes two: the swap back, then the withdrawal</Row>
-      </dl>
-      <div className="agent-review-history">
-        <div className="agent-review-history-head">
-          <span>Carry backtest by year, {bufferPct} buffer</span>
-          <span>Rules mode</span>
+      {/* The two legs, as the Portfolio box shows them (operator, 2026-12-07): S the perp short, B the spot. */}
+      <div aria-label="The two legs" style={{ display: 'flex', flexDirection: 'column', gap: '8px', margin: '0 0 10px' }}>
+        <div style={LEG_ROW}>
+          <span style={{ ...LEG_MARK, color: 'var(--loss)' }}>S</span>
+          <span style={{ fontWeight: 600 }}>{n.market}-PERP</span>
+          <span className="sol-tag" style={LEG_TAG}>Perp</span>
+          <span style={{ flex: '1' }} />
+          <span className="num">{e.baseQty} {n.market}</span>
+          <span className="order-review-dim">after the swap</span>
         </div>
-        {loading ? <p className="agent-review-caption">Loading the history…</p> : (
-          <>
-            <YearRow label="Hyperliquid funding" run={level?.hyperliquid} />
-            <YearRow label="Phoenix funding" run={level?.phoenix} />
-          </>
-        )}
-        <div className="agent-review-years">
-          <small>Funding now</small>
-          <span>{fundingNow ? fundingNow + ' an hour, now' : '--'}{e.fundingApr7d !== null ? <span className="order-review-dim"> · 7-day average {pctText(e.fundingApr7d)} a year</span> : null}</span>
+        <div style={LEG_ROW}>
+          <span style={{ ...LEG_MARK, color: 'var(--profit)' }}>B</span>
+          <span style={{ fontWeight: 600 }}>{e.collateralSymbol}</span>
+          <span style={{ fontSize: '11px', color: 'var(--ink-3)' }}>spot</span>
+          <span style={{ flex: '1' }} />
+          <span className="num">{usdcText(e.spotNotionalMicro)} USDC</span>
+          <span className="order-review-dim">your swap, next</span>
         </div>
-        <p className="agent-review-caption">
-          History, not an expected return. Returns within each calendar year; partial years show their days. Funding can fall or turn negative.
-          {level ? ' ' + level.hyperliquid.from + ' to ' + level.hyperliquid.to + '.' : ''}
-        </p>
       </div>
-      <p className="order-review-note">Until the short fills after your swap, the {e.collateralSymbol} is unhedged.</p>
-      <p className="order-review-note">If funding turns negative the agent keeps the hedge and asks you to press Stop: leaving needs your swap back.</p>
+      <dl className="order-review-rows">
+        <Row label="Safety level">{LEVEL_LABEL[n.preset] ?? n.preset} · {bufferPct}<span className="order-review-dim"> · covers {coverPct(e.bufferCoversRise)}</span></Row>
+        <Row label="Buffer">{usdcText(e.bufferMicro)} USDC</Row>
+        <Row label="Leverage">1x</Row>
+        <Row label="Swap limit">2% below mark</Row>
+        <Row label="From your wallet">{deposit === '0' ? 'Nothing, uses your Phoenix USDC' : usdcText(deposit) + ' USDC'}</Row>
+        <Row label="Signatures" tone="warn">Start, swap · Stop: swap back, withdraw</Row>
+      </dl>
       {reviewNotes(v.warnings).map((w) => <p key={w} className="order-review-note">{w}</p>)}
-      <Permissions items={prepared.permissions} />
+      {/* Operator, 2026-12-07: no backtest, unhedged note or permission lines in the start popup. */}
       <dl className="order-review-rows order-review-fees">
         <Row label="Agent key">{shortAddress(prepared.agentKey)}</Row>
-        <Row label="Taker fee">0.035% on the short</Row>
-        <Row label="Network fee">Paid in SOL by your wallet, here and for each swap</Row>
+        <Row label="Taker fee">0.035%</Row>
+        <Row label="Network fee">SOL, from your wallet</Row>
       </dl>
       <TransactionDetails prepared={prepared} />
     </section>
@@ -286,28 +272,16 @@ const DCA_SHAPE_LABEL: Record<string, string> = {
   'ladder-2-15': '2% steps / 1.5% TP', 'ladder-3-15': '3% steps / 1.5% TP', custom: 'Custom',
 };
 const bpsText = (bps: number) => +(bps / 100).toFixed(2) + '%';
-const frac = (v: number, signed = false) => (Number.isFinite(v) ? (signed && v > 0 ? '+' : '') + (v * 100).toFixed(2) + '%' : '--');
 
 /**
- * The start of a Futures DCA agent (docs/agents-ui/futures-dca.md "Review popup body"): the plane's round-1 plan, the
- * outcome distribution of exactly this setting labelled history, the plane's warnings and disclosures, and the key's
- * permissions. Every figure is the plane's.
+ * The start of a Futures DCA agent: the plane's round-1 plan in short rows and the fees. Operator, 2026-12-07: no
+ * backtest card, warnings, disclosures or permission lines in the start popup (as Arbitrage), and no add ladder,
+ * all-filled or worst-loss rows. Every figure is the plane's.
  */
 export function DcaHireReview({ v, prepared }: { v: Extract<DcaValidation, { ok: true }>; prepared: PreparedOperation }) {
-  const e = v.estimate, n = v.normalized, p = n.params, d = e.distribution.base, s = e.distribution.stress;
+  const e = v.estimate, n = v.normalized, p = n.params;
   const deposit = prepared.expected.depositMicro ?? '0';
   const long = n.side === 'long';
-  const first = e.adds[0], last = e.adds[e.adds.length - 1];
-  const cells: [string, string, boolean?][] = [
-    ['Made money', frac(d.positiveShare)],
-    ['Median 30d', frac(d.median, true)],
-    ['Worst 10%', frac(d.p10, true)],
-    ['Worst', frac(d.worst, true)],
-    ['Stopped out', frac(d.stoppedShare), d.stoppedShare >= 0.5],
-    ['Cost stress worst', frac(s.worst, true)],
-  ];
-  // The loss line and the backtest lines are rows and cells already.
-  const notes = v.warnings.filter((w) => !w.startsWith('If the price runs through every add') && !w.startsWith('In the backtest'));
   return (
     <section className="order-review" aria-label="Review the start">
       <header className="order-review-head">
@@ -320,38 +294,81 @@ export function DcaHireReview({ v, prepared }: { v: Extract<DcaValidation, { ok:
         <Row label="Side">{long ? 'Long: adds buy below the price' : 'Short: adds sell above the price'}</Row>
         <Row label="Leverage">{p.leverage}x</Row>
         <Row label="Shape">{DCA_SHAPE_LABEL[n.shape] ?? n.shape}<span className="order-review-dim"> · {bpsText(p.stepBps)} steps{p.stepScalePct > 100 ? ' x' + (p.stepScalePct / 100).toFixed(2) : ''}, {p.adds} adds, base {p.baseWeight} : add {p.addWeight}</span></Row>
-        <Row label="Base order">{e.base.qty} {n.market} at market<span className="order-review-dim"> · limit {e.baseLimitPrice}{e.baseMarginMicro ? ' · ' + usdcText(e.baseMarginMicro) + ' USDC margin' : ''}</span></Row>
-        <Row label="Add ladder">{first && last ? first.price + ' to ' + last.price : '--'}<span className="order-review-dim"> · {e.adds.length} adds{e.addMarginMicro ? ' of ' + usdcText(e.addMarginMicro) + ' USDC margin' : ''}</span></Row>
+        {/* one line: size and margin (the market order's price limit is the code's slippage guard, in the details) */}
+        <Row label="Base order"><span style={{ whiteSpace: 'nowrap' }}>{e.base.qty} {n.market}{e.baseMarginMicro ? <span className="order-review-dim"> · {usdcText(e.baseMarginMicro)} USDC margin</span> : null}</span></Row>
         <Row label="Take profit">{bpsText(p.takeProfitBps)} from the average entry<span className="order-review-dim"> · now {e.provisionalBracket.takeProfitPrice}</span></Row>
         <Row label="Stop loss" tone="loss">{bpsText(p.stopLossBps)} from the average entry<span className="order-review-dim"> · ends the agent</span></Row>
-        {e.allFilled ? <Row label="If every add fills">Average {e.allFilled.averagePrice}<span className="order-review-dim"> · TP {e.allFilled.takeProfitPrice} · SL {e.allFilled.stopLossPrice}</span></Row> : null}
-        <Row label="Worst loss at stop" tone="loss">{usdcText(e.worstLossMicro)} USDC<span className="order-review-dim"> · {pctText(e.worstLossShare)}, fees in, ex. funding</span></Row>
+        <Row label="From your wallet">{deposit === '0' ? 'Nothing, uses your Phoenix USDC' : usdcText(deposit) + ' USDC'}</Row>
+      </dl>
+      <dl className="order-review-rows order-review-fees">
+        <Row label="Agent key">{shortAddress(prepared.agentKey)}</Row>
+        <Row label="Fees"><span style={{ whiteSpace: 'nowrap' }}>Taker 0.035% · maker 0.005%</span></Row>
+        <Row label="Network fee">Paid in SOL by your wallet</Row>
+      </dl>
+      <TransactionDetails prepared={prepared} />
+    </section>
+  );
+}
+
+/**
+ * The start of a Smart Switch agent (docs/specs/regime-switch-worker.md sections 1 and 3): the mode the rules pick now,
+ * the grid and Arbitrage previews at today's price, the safety level, the replay by year with the honest line, and the
+ * key's permissions from the plane. The start is Grid's transaction (swaps off): the owner signs each Arbitrage swap.
+ */
+export function SwitchHireReview({ v, prepared, history }: {
+  v: Extract<RegimeValidation, { ok: true }>; prepared: PreparedOperation;
+  /** The regime replay by year for this market and level (regime-history.ts), or null. */
+  history: SwitchHistory | null;
+}) {
+  const e = v.estimate, n = v.normalized, g = e.grid, c = e.carry;
+  const deposit = prepared.expected.depositMicro ?? '0';
+  const bufferPct = +(n.params.bufferBps / 100).toFixed(2) + '%';
+  return (
+    <section className="order-review" aria-label="Review the start">
+      <header className="order-review-head">
+        <span className="order-side long">Smart Switch</span>
+        <span className="num">{n.market}-PERP</span>
+        <span className="order-review-at">·</span>
+        <span className="num">{usdcText(n.amountMicro)} USDC</span>
+      </header>
+      <dl className="order-review-rows">
+        <Row label="Mode now">{modeNowLabel(e.now.mode)}{e.now.reason ? <span className="order-review-dim"> · {e.now.reason}</span> : null}</Row>
+        <Row label="Grid preview">{g ? g.lowerPrice + ' - ' + g.upperPrice : '--'}{g ? <span className="order-review-dim"> · {g.gridCount} grids, {g.qtyPerOrder} {n.market} each</span> : null}</Row>
+        {g ? <Row label="Grid stops">{g.stopLowerPrice} / {g.stopUpperPrice}</Row> : null}
+        {g ? <Row label="Loss at stop" tone="loss">{usdcText(g.worstLossMicro)} USDC<span className="order-review-dim"> · ex. funding</span></Row> : null}
+        <Row label="Arbitrage preview">{c ? usdcText(c.spotNotionalMicro) + ' USDC of ' + c.collateralSymbol : '--'}{c ? <span className="order-review-dim"> · short {c.baseQty} {n.market}</span> : null}</Row>
+        <Row label="Safety level">{LEVEL_LABEL[n.preset] ?? n.preset} · {bufferPct}{c ? <span className="order-review-dim"> · covers {coverPct(c.bufferCoversRise)}</span> : null}</Row>
+        <Row label="Leverage">1x</Row>
         <Row label="From your wallet">{deposit === '0' ? 'Nothing, uses your Phoenix USDC' : usdcText(deposit) + ' USDC'}</Row>
       </dl>
       <div className="agent-review-history">
         <div className="agent-review-history-head">
-          <span>Backtest of this setting, 30-day windows</span>
-          <span title="Research rules: hourly prices, continuous sizes. The cost stress doubles the price impact and the stop slippage.">{d.windows} windows</span>
+          <span>Backtest by year · {bufferPct} buffer</span>
+          <span>Replay</span>
         </div>
-        <div className="agent-review-cells">
-          {cells.map(([label, value, warn]) => (
-            <span key={label}>
-              <small>{label}</small>
-              <strong className={warn ? 'agent-review-warn' : value.startsWith('-') ? 'agent-review-loss' : undefined}>{value}</strong>
+        {history ? (
+          <div className="agent-review-years">
+            <small>Smart Switch</small>
+            <span>
+              {history.years.map((y) => (
+                <span key={y.year} title={y.days + ' days of data'}>
+                  {y.year} <strong className={y.ret < 0 ? 'agent-review-loss' : undefined}>{signedPct(y.ret)}</strong>
+                  {y.days < 300 ? <small> ({y.days}d)</small> : null}
+                </span>
+              ))}
             </span>
-          ))}
-        </div>
-        <p className="agent-review-caption">History, not an expected return. {d.from} to {d.to}.</p>
+          </div>
+        ) : <p className="agent-review-caption">No history for this setting.</p>}
+        <p className="agent-review-caption">{SWITCH_HONEST}</p>
+        {SWITCH_STAGE_NOTE ? <p className="agent-review-caption">{SWITCH_STAGE_NOTE}</p> : null}
+        <p className="agent-review-caption">History, not an expected return.{history ? ' ' + history.from + ' to ' + history.to + '.' : ''}</p>
       </div>
-      {notes.map((w) => <p key={w} className="order-review-note">{w}</p>)}
-      <details className="agent-review-details">
-        <summary>What the backtest leaves out</summary>
-        <ul>{v.disclosures.map((t) => <li key={t}>{t}</li>)}</ul>
-      </details>
+      <p className="order-review-note">{ARBITRAGE_LEG_ACTIVE ? 'Arbitrage mode: you sign each swap. Until you do, the agent waits in USDC.' : 'Arbitrage mode is not active yet. When the rules pick it, the agent waits in USDC.'}</p>
+      {reviewNotes(v.warnings).map((w) => <p key={w} className="order-review-note">{w}</p>)}
       <Permissions items={prepared.permissions} />
       <dl className="order-review-rows order-review-fees">
         <Row label="Agent key">{shortAddress(prepared.agentKey)}</Row>
-        <Row label="Fees">Taker 0.035% on the base and exits, maker 0.005% on adds</Row>
+        <Row label="Fees">Maker 0.005% on grid orders, taker 0.035% on exits</Row>
         <Row label="Network fee">Paid in SOL by your wallet</Row>
       </dl>
       <TransactionDetails prepared={prepared} />
@@ -378,12 +395,11 @@ export function SwapReview({ agent, prepared }: { agent: AgentView; prepared: Pr
       <dl className="order-review-rows">
         <Row label="You give">{fmt(s?.amountInAtoms, buy)}</Row>
         <Row label="You get at least">{fmt(s?.minOutAtoms, !buy)}</Row>
-        <Row label="At the mark">{fmt(s?.fairOutAtoms, !buy)}<span className="order-review-dim"> · the limit is 2% below</span></Row>
-        <Row label="Where">Inside your Phoenix account. Nothing leaves it</Row>
-        <Row label="Then">{buy ? 'The agent opens a short of the same size' : 'The agent closes the short; then you withdraw'}</Row>
-        <Row label="Network fee">Paid in SOL by your wallet</Row>
+        <Row label="At mark">{fmt(s?.fairOutAtoms, !buy)}<span className="order-review-dim"> · limit 2% below</span></Row>
+        <Row label="Then">{buy ? 'The agent shorts the same size' : 'The agent closes the short'}</Row>
+        <Row label="Network fee">SOL, from your wallet</Row>
       </dl>
-      {buy ? <p className="order-review-note">Until the short fills, the {asset?.symbol ?? 'spot'} is unhedged.</p> : null}
+      {buy ? <p className="order-review-note">Unhedged until the short fills. Stays inside your Phoenix account.</p> : <p className="order-review-note">Stays inside your Phoenix account. Then withdraw.</p>}
       <TransactionDetails prepared={prepared} />
     </section>
   );

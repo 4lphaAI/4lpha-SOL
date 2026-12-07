@@ -2,22 +2,32 @@
 import type { Bar, BookLevel, FundingResponse, Market, OrderBook, Ticker, Timeframe, TradeMarket } from "./types";
 import { MARKETS, weekly } from "./types";
 import { cached } from "./cache";
+import { assertPhoenixReady, notePhoenixRateLimit } from "./phoenix-cooldown";
 
 const PHOENIX_API = "https://perp-api.phoenix.trade";
 const TIMEOUT_MS = 8000;
 
-function getJson(path: string, ttlSeconds: number): Promise<unknown> {
-  return cached("phoenix:" + path, ttlSeconds * 1000, 10 * 60 * 1000, async () => {
+// After a 429, no call to Phoenix until Retry-After has passed; meanwhile cached() serves the last good value.
+function getJson(path: string, ttlSeconds: number, key: string = path): Promise<unknown> {
+  return cached("phoenix:" + key, ttlSeconds * 1000, 10 * 60 * 1000, async () => {
+    const name = path.split("?")[0];
+    assertPhoenixReady(name);
     const res = await fetch(PHOENIX_API + path, {
       headers: { accept: "application/json" },
       signal: AbortSignal.timeout(TIMEOUT_MS),
       cache: "no-store",
     });
-    if (!res.ok) throw new Error("Phoenix answered " + res.status + " for " + path.split("?")[0]);
+    if (res.status === 429) {
+      notePhoenixRateLimit(res.headers.get("retry-after"));
+      throw new Error("Phoenix answered 429 for " + name);
+    }
+    if (!res.ok) throw new Error("Phoenix answered " + res.status + " for " + name);
     const body: unknown = await res.json();
     // Phoenix may report a rate limit in the body.
     if (typeof body === "object" && body !== null && !Array.isArray(body) && "error" in body) {
-      throw new Error("Phoenix error for " + path.split("?")[0] + ": " + String((body as { error: unknown }).error));
+      const error = String((body as { error: unknown }).error);
+      if (error === "rate_limited") notePhoenixRateLimit(null);
+      throw new Error("Phoenix error for " + name + ": " + error);
     }
     return body;
   });
@@ -50,6 +60,8 @@ async function phoenixCandlesRaw(symbol: string, timeframe: Exclude<Timeframe, "
   const body = record(await getJson(
     "/v1/candles_v2/" + symbol + "?timeframe=" + timeframe + "&from=" + (to - limit * step) + "&to=" + to + "&limit=" + limit,
     timeframe === "1m" ? 5 : timeframe === "1d" ? 30 : 15,
+    // Keyed without the window so the last good bars survive a 429 across a minute boundary.
+    "/v1/candles_v2/" + symbol + ":" + timeframe + ":" + limit,
   ));
   const raw = body.bars;
   if (!Array.isArray(raw)) throw new Error("Phoenix candles: unexpected payload");
@@ -137,7 +149,9 @@ const HOURS_PER_YEAR = 8760;
 export async function phoenixFunding(symbol: Market, nowMs: number): Promise<FundingResponse> {
   const end = Math.floor(nowMs / 300000) * 300000;
   const start = end - 30 * 86400000;
-  const raw = record(await getJson("/v1/funding/" + symbol + "/rates?startTime=" + start + "&endTime=" + end + "&limit=1000", 300));
+  const raw = record(await getJson("/v1/funding/" + symbol + "/rates?startTime=" + start + "&endTime=" + end + "&limit=1000", 300,
+    // Keyed without the window so the last good rates survive a 429 when the window moves.
+    "/v1/funding/" + symbol + "/rates:30d"));
   const rates = Array.isArray(raw.rates) ? raw.rates : [];
   const points = rates
     .map((r) => {

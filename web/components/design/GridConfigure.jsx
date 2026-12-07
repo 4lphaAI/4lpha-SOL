@@ -4,24 +4,27 @@
 // /api/market. Backtest rows are keyed by market, exact geometry and leverage.
 /* eslint-disable */
 import { TokenMark } from "../market/MarketPicker";
+import { requestAnalysis } from "../../lib/copilot/analyzeClient";
+import { positiveSetups } from "../../lib/strategyPicks";
 import React from "react";
 import { UsdcAllocation } from "../UsdcAllocation";
 import { RelatedStrategyCards } from "../RelatedStrategyCards";
 import { DCLogic, css } from "./runtime";
 import { backtestFor, gridPresets, pct as reportPct, readSetup } from "../../lib/backtests";
 import { replayCatalog, replayFor } from "../../lib/marketplaceReplay";
+import { WallpaperButton } from "../wallpaper/Wallpaper";
 import WalletButton from "../wallet/WalletButton";
 import { availableUsdcLabel } from "../../lib/wallet/useAvailableUsdc";
-import { freshTicker } from "../../lib/market/live";
+import { DEFAULT_CHART_TIMEFRAME, freshTicker } from "../../lib/market/live";
 import AgentModeTabs, { linkedMarket } from "../market/AgentModeTabs";
 import AgentMarketMenu from "../market/AgentMarketMenu";
 import { subscribeTickers, subscribeCandles, subscribeTradeMarkets, designTf, fmtUsdCompact, fmtPct, untilNextHour } from "../../lib/market/live";
 import GridChart from "./GridChart";
 import { GridOpenOrders, OpenOrdersCount } from "./GridOrders";
 import TickerScreen from "./Ticker";
-import { GridAgentsPanel, GridDeployPanel } from "../../lib/agent/GridAgent";
+import { GridAgentsPanel } from "../../lib/agent/GridAgent";
 import { gridDraft } from "../../lib/agent/draft";
-import GridTicket, { GridFunding, gridFundingAction } from "./GridTicket";
+import GridTicket from "./GridTicket";
 
 const PRESETS = Object.fromEntries(gridPresets.map(p => [p.id, {
   title: p.label + ' range', label: p.label, sub: '±' + (p.halfWidthBps / 100) + '% · ' + (2*p.levelsPerSide) + ' grids',
@@ -76,7 +79,7 @@ export default class GridConfigureScreen extends DCLogic {
   constructor(props) {
     super(props);
     // Opens on Manual: its auto-fill fits the grid count to the 10 USDC minimum and sets the stops.
-    this.state = { market: 'SOL', mode: 'manual', preset: 'standard', lower: '', upper: '', pendingRange: true, grids: '30', lev: 1, amount: '10', chart: 'chart', tf: '1D', kind: 'grid', pos: 'running', guide: false, adv: false, prompt: '', aiNote: '', stopLo: '', stopHi: '', stopAuto: true, hideOther: false, phoenixMicro: null, minMicro: null, details: false, rightW: 400, topH: 520, drag: null, agentsRunning: 0 };
+    this.state = { market: 'SOL', mode: 'manual', preset: 'standard', lower: '', upper: '', pendingRange: true, grids: '30', lev: 1, amount: '10', chart: 'chart', tf: DEFAULT_CHART_TIMEFRAME, kind: 'grid', pos: 'running', guide: false, adv: false, aiPick: null, aiBusy: false, aiError: '', stopLo: '', stopHi: '', stopAuto: true, hideOther: false, phoenixMicro: null, minMicro: null, details: false, rightW: 400, topH: 520, drag: null, agentsRunning: 0, ...props.initialSettings };
     this.TOTAL = 880;
     this.onAgentsRunning = (n) => { if (this.state.agentsRunning !== n) this.setState({ agentsRunning: n }); };
     // The deploy panel reports the USDC already in the Phoenix account and the plane's minimum for this setting.
@@ -99,22 +102,32 @@ export default class GridConfigureScreen extends DCLogic {
     if (prevState.market !== this.state.market) {
       this.syncCandles();
     }
+    // Ask AI shows only positive ranges that fit the maximum (aiPoolIds, set by the last render): open on the best one,
+    // except a range a Marketplace link opened in Ask AI (aiLinked), which stays as linked.
+    if (this.state.mode === 'ai') {
+      const ids = this.aiPoolIds || [];
+      const k = ids[0];
+      if (k && PRESETS[k] && !ids.includes(this.state.preset) && this.state.preset !== this.state.aiLinked) {
+        this.setState({ preset: k, ...this.renderVals().presetInputs(k, this.state.market) });
+      }
+    }
   }
-  openSetup(setup) {
+  openSetup(setup, mode = 'manual') {
     if (setup?.strategy === 'grid' && PRESETS[setup.preset] && evidence(setup.market,setup.preset,setup.leverage).dist) {
       // A Marketplace link opens its tested range, with the grid count cut to what the 10 USDC minimum carries (the
       // review shows the plane's own backtest of exactly that setting).
       const inputs = this.renderVals().presetInputs(setup.preset, setup.market, true);
       // Grid runs at 1x only: a link to an archived 2x row opens the same range at 1x.
       this.setState({ ...inputs, market: setup.market, preset: setup.preset, lev: 1, stopAuto: true,
-        mode: 'manual', chart: 'chart' });
+        mode, chart: 'chart', aiLinked: mode === 'ai' ? setup.preset : null });
     }
   }
   componentDidMount() {
-    const market = linkedMarket();
+    const market = this.props.initialSettings ? null : linkedMarket();
     if (market && market !== this.state.market) this.renderVals().setMarket({ target: { value: market } });
-    const setup = readSetup(new URLSearchParams(window.location.search));
-    if (setup) this.openSetup(setup);
+    const params = new URLSearchParams(window.location.search);
+    const setup = readSetup(params);
+    if (!this.props.initialSettings && setup) this.openSetup(setup, params.get('panel') === 'ai' ? 'ai' : 'manual');
     this.unTk = subscribeTickers((tickers) => this.setState({ tickers }));
     this.unM = subscribeTradeMarkets((markets) => this.setState({ markets }));
     // The plane's Grid limits: maxAmountMicro is the server's agent ceiling (the launcher's -MaxUsdc) when one is set.
@@ -123,7 +136,7 @@ export default class GridConfigureScreen extends DCLogic {
       const g = Array.isArray(body?.data) ? body.data.find((x) => x?.id === 'grid') : null;
       const max = Number(g?.maxAmountMicro) / 1e6;
       if (!(Number.isFinite(max) && max > 0)) throw Error('no grid limits');
-      this.setState((prev) => ({ gridMaxUsdc: max, amount: Number(prev.amount) > max ? String(max) : prev.amount }));
+      this.setState((prev) => ({ gridMaxUsdc: max, amount: !this.props.initialSettings && Number(prev.amount) > max ? String(max) : prev.amount }));
     }).catch(() => {
       if (tries > 0 && !this.gone) this.limitsRetry = setTimeout(() => loadLimits(tries - 1), 3000);
     });
@@ -178,7 +191,8 @@ export default class GridConfigureScreen extends DCLogic {
     const fmtP = (v) => !Number.isFinite(v) ? '--' : v >= 1000 ? Math.round(v).toLocaleString('en-US') : v.toFixed(2);
     const tone = (s) => s.charAt(0) === '-' ? 'var(--loss)' : 'var(--profit)';
     const pctS = (v, dp) => (v > 0 ? '+' : '') + v.toFixed(dp === undefined ? 1 : dp) + '%';
-    const m = { id, coin: COIN[id], price: fmtP(d.price), change: liveChange };
+    // The price and its 24h change follow the sign of the change (they were always red).
+    const m = { id, coin: COIN[id], price: fmtP(d.price), change: liveChange, color: liveChange === '--' ? 'var(--ink-3)' : liveChange.charAt(0) === '-' ? 'var(--loss)' : 'var(--profit)' };
     const stats = [
       { label: 'Mark', value: fmtP(d.price), color: 'var(--ink-1)' },
       { label: 'Index', value: fmtP(d.index), color: 'var(--ink-1)' },
@@ -209,6 +223,9 @@ export default class GridConfigureScreen extends DCLogic {
       return { pendingRange: false, presetLower: r2(g.lo), presetUpper: r2(g.hi), lower: r2(g.lo), upper: r2(g.hi), grids: String(n), exactFill: !fit };
     };
     const pk = PRESETS[st.preset];
+    // The model's pick from Analyze, while it is valid (30 minutes) and for this market. "AI pick" marks only that.
+    const pickNow = st.aiPick && st.aiPick.market === id && (st.clock || Date.now()) < st.aiPick.expiresAtLocal ? st.aiPick : null;
+    const shownPick = !!pickNow && pickNow.preset === st.preset;
     const aiG = presetGrid(st.preset);
     const lo = parseFloat(st.lower), hi = parseFloat(st.upper), n = parseInt(st.grids, 10);
     const manG = gridOf(lo, hi, n, false);
@@ -309,7 +326,7 @@ export default class GridConfigureScreen extends DCLogic {
     const chip = (on) => 'display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 4px; border-radius: 8px; cursor: pointer; font: 600 12px/1 var(--font-sans); border: 1px solid ' + (on ? 'var(--ink-1)' : 'var(--line-2)') + '; background: ' + (on ? 'var(--ink-1)' : 'transparent') + '; color: ' + (on ? 'var(--ink-inverse)' : 'var(--ink-2)');
     const presetBtns = visiblePresets.map((k) => ({ label: PRESETS[k].label, sub: PRESETS[k].sub, on: st.preset === k ? 'true' : 'false', style: chip(st.preset === k), pick: () => pickPreset(k) }));
     const ai = {
-      apr: median(id,st.preset,1), runtime: pk.runtime, runtimeLabel: 'Window', title: pk.title, lev: '1x', isPick: REC[id] === st.preset,
+      apr: median(id,st.preset,1), runtime: pk.runtime, runtimeLabel: 'Window', title: pk.title, lev: '1x', isPick: shownPick,
       levStyle: 'height: 18px; padding: 0 6px; font-size: 10px; background: rgb(134 220 87 / 0.14); color: #86dc57',
       dist: bt.stats.map(stat => ({ ...stat, cell: 'display: flex; flex-direction: column; gap: 7px' })),
       rows: [
@@ -320,15 +337,29 @@ export default class GridConfigureScreen extends DCLogic {
         { label: 'Leverage', value: '1x', color: 'var(--ink-1)' }
       ]
     };
-    const more = visiblePresets.filter((k) => k !== st.preset).map((k) => ({ title: PRESETS[k].title, apr: median(id,k,1), runtime: PRESETS[k].runtime, runtimeLabel: 'Window', pick: () => pickPreset(k) }));
+    // Ask AI: only ranges with a positive 2026 backtest (median 30-day result above zero; lib/strategyPicks.ts) whose
+    // minimum amount (grids x mark x lot size) fits this server's maximum, so the pick can be deployed as shown.
+    // The cap is the server's maximum, or the USDC the owner holds when that is lower (and enough for a grid at all).
+    const capUsdc = FUNDS !== null && FUNDS >= GRID_RULES.minUsdc ? Math.min(maxUsdc, FUNDS) : maxUsdc;
+    const presetMin = (k) => gridMinUsdc(PRESETS[k].n, d.price, lotDec);
+    const fitsMax = (k) => presetMin(k) <= capUsdc;
+    const aiPool = positiveSetups('grid', id, 100).filter((r) => PRESETS[r.preset] && fitsMax(r.preset)).slice(0, 8);
+    this.aiPoolIds = aiPool.map((r) => r.preset);
+    const more = aiPool.filter((r) => r.preset !== st.preset).slice(0, 2).map((r) => ({ title: PRESETS[r.preset].title, apr: median(id,r.preset,1), runtime: PRESETS[r.preset].runtime, runtimeLabel: 'Window', pick: () => pickPreset(r.preset) }));
     const maxPick = FUNDS === null ? null : Math.min(maxUsdc, Math.floor(FUNDS * 100) / 100);
     const quick = [['10', 10], ['20', 20], ['50', 50], ['Max', maxPick]].map(([label, v]) => ({ label, disabled: v === null || v > maxUsdc || (FUNDS !== null && v > FUNDS), pick: () => this.setState({ amount: String(v) }), style: 'height: 32px; border: none; border-radius: 8px; cursor: pointer; font: 600 12px/1 var(--font-sans); background: ' + (parseFloat(st.amount) === v ? 'var(--ink-1)' : 'var(--raised-3)') + '; color: ' + (parseFloat(st.amount) === v ? 'var(--ink-inverse)' : 'var(--ink-1)') }));
-    const ask = () => {
-      const q = (st.prompt || '').trim();
-      if (!q) return;
-      const t = q.toLowerCase();
-      const k = /week|day|short|quick|7|14/.test(t) ? 'tight' : (/quarter|months|long|hold|3 month|6 month|120/.test(t) ? 'wide' : 'standard');
-      this.setState({ preset: k, prompt: '', aiNote: 'Picked ' + PRESETS[k].label + ' (' + PRESETS[k].sub + ') for: ' + q });
+    // Analyze: the server reads the market and the backtests, the model picks one range, code builds its lines.
+    const analyze = async () => {
+      if (st.aiBusy || !aiPool.length) return;
+      const market = id, allowed = aiPool.map((r) => r.preset);
+      this.setState({ aiBusy: true, aiError: '' });
+      const res = await requestAnalysis({ kind: 'strategy', strategy: 'grid', market, allowed });
+      if (this.state.market !== market) { this.setState({ aiBusy: false }); return; }
+      if (!res.ok) { this.setState({ aiBusy: false, aiError: res.message }); return; }
+      const k = res.data.pick.preset;
+      if (!PRESETS[k] || !allowed.includes(k)) { this.setState({ aiBusy: false, aiError: 'The analysis is unavailable right now. Try again in a minute.' }); return; }
+      this.setState({ aiBusy: false, preset: k, ...fillManual(k), details: false,
+        aiPick: { market, preset: k, read: res.data.read, expiresAtLocal: res.expiresAtLocal } });
     };
     // Arithmetic lines and 1x only: the plane's plan has no geometric spacing and its validator refuses any other leverage.
     const levBtns = [1].map((x) => ({ label: x + 'x', on: 'true', pick: () => {}, style: chip(true).replace('flex-direction: column; ', '') }));
@@ -390,15 +421,23 @@ export default class GridConfigureScreen extends DCLogic {
       marketOpts: ['SOL', 'BTC', 'ETH', 'HYPE'].map((k) => ({ id: k })),
       setMarket: (e) => setMarketTo(e.target.value),
       modeTabs, isAi, isManual: !isAi,
-      askPh: 'e.g. ' + id + ' stays sideways for a month', prompt: st.prompt,
-      setPrompt: (e) => this.setState({ prompt: e.target.value }),
-      askKey: (e) => { if (e.key === 'Enter') ask(); }, ask,
-      hasAiNote: !!st.aiNote, aiNote: st.aiNote,
+      analyze, aiBusy: st.aiBusy, aiError: st.aiError, analyzeLabel: st.aiBusy ? 'Reading ' + id : 'Analyze ' + id,
+      aiThinking: 'Reading ' + id + ': trend, volatility, funding and the backtests',
+      aiEmpty: aiPool.length ? '' : 'No Grid range on ' + id + ' with a positive 2026 backtest fits ' + (capUsdc < maxUsdc ? 'your ' + (Math.floor(capUsdc * 100) / 100).toFixed(2) + ' USDC' : 'the ' + maxLabel + ' maximum') + '.',
+      aiRead: shownPick ? pickNow.read : null,
+      aiUntil: shownPick ? new Date(pickNow.expiresAtLocal).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',
       presetBtns, ai, more, quick,
-      aiIntro: 'I read trend, volatility and funding on ' + id + '-PERP and pick the grid setup that held up best in backtests. Code sets every price. You only enter the amount.',
+      aiIntro: 'Analyze reads trend, volatility and funding on ' + id + '-PERP and picks from the ranges below.',
       showDetails: st.details, toggleDetails: () => this.setState({ details: !st.details }), detailsChevron: st.details ? 'transform: rotate(180deg)' : '',
       aiCreateStyle: 'height: 44px; background: var(--brand); color: var(--ink-inverse); font-weight: 600',
       editManual: () => this.setState(Object.assign({ mode: 'manual', lev: 1, stopAuto: true }, fillManual(st.preset))),
+      // Ask AI's "Use this setup": the range exactly as backtested (no grid-count fitting), and an amount that meets its
+      // minimum within the cap. The Manual form shows the review and Hire Now.
+      useAi: () => {
+        const k = st.preset, min = presetMin(k), now = Number(st.amount);
+        const amount = Number.isFinite(now) && now >= min && now <= capUsdc ? st.amount : String(Math.min(capUsdc, min));
+        this.setState(Object.assign({ mode: 'manual', lev: 1, stopAuto: true, amount }, fillManual(k, id, false)));
+      },
       autoFill: () => this.setState({ ...fillManual(st.preset), stopAuto: true, ...(isFinite(amt) && amt >= GRID_RULES.minUsdc ? (amt > maxUsdc ? { amount: String(maxUsdc) } : {}) : { amount: String(GRID_RULES.minUsdc) }) }),
       lower: st.lower, upper: st.upper, grids: st.grids,
       loCls: inCls(!!rangeHint && rangeHint !== gridsHint), hiCls: inCls(!!rangeHint && rangeHint !== gridsHint), gridsCls: inCls(rangeHint === gridsHint),
@@ -472,7 +511,7 @@ export default class GridConfigureScreen extends DCLogic {
 {"Account"}
 </a>
 {" "}
-<a href="https://docs.phoenix.trade" className="fl-navlink" style={{ display: "flex", alignItems: "center", gap: "6px", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--text-muted)", textDecoration: "none" }}>
+<a href="https://docs.4lpha.tech/sol" target="_blank" rel="noopener noreferrer" className="fl-navlink" style={{ display: "flex", alignItems: "center", gap: "6px", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--text-muted)", textDecoration: "none" }}>
 {"Docs"}
 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
 <path d="M13.6 4.6h5.8v5.8M19.4 4.6 11 13" />
@@ -494,6 +533,7 @@ export default class GridConfigureScreen extends DCLogic {
 </svg>
 </button>
 {" "}
+<WallpaperButton />
 <WalletButton />
 {" "}
 </div>
@@ -538,11 +578,11 @@ export default class GridConfigureScreen extends DCLogic {
 {" "}
 <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
 {" "}
-<span style={{ font: "700 17px/1 var(--font-sans)", color: "var(--loss)" }}>
+<span style={{ font: "700 17px/1 var(--font-sans)", color: v.m.color }}>
 {v.m.price}
 </span>
 {" "}
-<span style={{ fontSize: "11px", color: "var(--loss)" }}>
+<span style={{ fontSize: "11px", color: v.m.color }}>
 {v.m.change}
 </span>
 {" "}
@@ -734,13 +774,24 @@ export default class GridConfigureScreen extends DCLogic {
 </svg>
 </span>
 {" "}
+{v.aiBusy ? (
+<span role="status" style={{ display: "flex", alignItems: "center", gap: "8px", minHeight: "26px", fontSize: "13px", lineHeight: "1.5", color: "var(--ink-2)" }}>
+<span className="cp__working__dots" aria-hidden="true"><span /><span /><span /></span>
+{v.aiThinking}
+</span>
+) : (
 <span style={{ fontSize: "13px", lineHeight: "1.5", color: "var(--ink-2)" }}>
 {v.aiIntro}
 </span>
+)}
 {" "}
 </div>
 {" "}
-<div style={{ display: "flex", flexDirection: "column", gap: "14px", padding: "16px", border: "1px solid var(--line-2)", borderRadius: "12px", background: "var(--raised)" }}>
+<button type="button" className="fl-btn fl-btn--secondary fl-btn--lg fl-btn--block" onClick={v.analyze} disabled={v.aiBusy || !!v.aiEmpty}>{v.analyzeLabel}</button>
+{v.aiError ? <p role="status" style={{ margin: 0, fontSize: "13px", color: "var(--ink-2)" }}>{v.aiError}</p> : null}
+{v.aiEmpty ? <p role="status" style={{ margin: 0, fontSize: "13px", color: "var(--ink-2)" }}>{v.aiEmpty}</p> : null}
+{" "}
+<div style={{ display: "flex", flexDirection: "column", gap: "14px", padding: "16px", border: "1px solid var(--line-2)", borderRadius: "12px", background: "var(--raised)", opacity: v.aiBusy ? 0.45 : 1, transition: "opacity 160ms" }}>
 {" "}
 <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
 {" "}
@@ -792,54 +843,6 @@ export default class GridConfigureScreen extends DCLogic {
 {" "}
 </div>
 {" "}
-<div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-{" "}
-<label htmlFor="aiamt" style={{ font: "600 13px/1 var(--font-sans)" }}>
-{"Investment"}
-</label>
-{" "}
-<div className="fl-input-wrap">
-{" "}
-<input id="aiamt" className={v.amtCls} inputMode="decimal" placeholder="> 50" value={v.amount} onChange={v.setAmount} style={{ height: "42px", borderColor: "transparent", background: "var(--raised-3)" }} />
-{" "}
-<span className="fl-input__affix fl-input__affix--suffix" style={{ color: "var(--ink-1)", fontWeight: "600" }}>
-{"USDC"}
-</span>
-{" "}
-</div>
-{" "}
-<div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "6px" }}>
-{" "}
-{(v.quick || []).map((q, __i0) => (<React.Fragment key={__i0}>
-<button type="button" onClick={q.pick} disabled={q.disabled} style={css(q.style)}>
-{q.label}
-</button>
-</React.Fragment>))}
-{" "}
-</div>
-{" "}
-{v.amtBad ? (<>
-<span className="fl-field__hint fl-field__hint--error">
-{v.amtHint}
-</span>
-</>) : null}
-{v.amtNote ? (<span style={{ fontSize: "12px", color: "var(--ink-3)" }}>{v.amtNote}</span>) : null}
-{" "}
-<div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px" }}>
-<span style={{ color: "var(--ink-3)" }}>
-{"Available"}
-</span>
-<span style={{ fontWeight: "600" }}>
-{v.availableText}
-</span>
-</div>
-{" "}
-</div>
-{" "}
-<span style={{ fontSize: "11px", lineHeight: "1.5", color: "var(--ink-3)" }}>
-{v.bt.caption}
-</span>
-{" "}
 <button type="button" onClick={v.toggleDetails} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0", border: "none", background: "none", cursor: "pointer", color: "var(--ink-1)", font: "600 13px/1 var(--font-sans)" }}>
 {"Details"}
 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={css(v.detailsChevron)}>
@@ -851,6 +854,12 @@ export default class GridConfigureScreen extends DCLogic {
 {" "}
 <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
 {" "}
+{v.aiRead ? (
+<div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+<p style={{ margin: 0, fontSize: "13px", lineHeight: "1.5", color: "var(--ink-1)" }}>{v.aiRead}</p>
+<span style={{ fontSize: "11px", color: "var(--ink-3)" }}>{"AI read, valid until " + v.aiUntil + "."}</span>
+</div>
+) : null}
 <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "8px", padding: "12px", borderRadius: "8px", background: "var(--raised-2)" }}>
 {" "}
 {(v.ai.dist || []).map((s, __i0) => (<React.Fragment key={__i0}>
@@ -885,23 +894,24 @@ export default class GridConfigureScreen extends DCLogic {
 {" "}
 </div>
 {" "}
-<button type="button" className="gc-link" onClick={v.editManual} style={{ alignSelf: "flex-start" }}>
-{"Edit in Manual"}
-</button>
-{" "}
 </div>
 {" "}
 </>) : null}
 {" "}
-<GridFunding><GridDeployPanel draft={v.deployDraft} formHint={v.deployHint} onStatus={v.ticket.onStatus} depositHref={v.ticket.depositHref} accountAction={gridFundingAction} /></GridFunding>
+{/* As on Futures DCA: the setup goes to the Manual form, where the amount, the review and Hire Now live. */}
+<button type="button" className="fl-btn fl-btn--block" onClick={v.useAi} style={css(v.aiCreateStyle)}>
+{"Use this setup"}
+</button>
 {" "}
 </div>
 {" "}
 <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
 {" "}
+{(v.more || []).length ? (
 <span style={{ fontSize: "13px", color: "var(--ink-2)" }}>
 {"Want another setup? Pick one below."}
 </span>
+) : null}
 {" "}
 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
 {" "}

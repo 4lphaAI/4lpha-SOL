@@ -1,3 +1,4 @@
+import { appOrigin } from '../origin';
 const ownerPath = '[1-9A-HJ-NP-Za-km-z]{32,44}';
 // Agent ids and operation ids as the plane mints them: 'ag_' or 'op_' plus a lowercase UUID.
 const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
@@ -8,7 +9,7 @@ const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 export function agentPath(path: string, method: string): boolean {
   if (method === 'GET')
     return (
-      path === 'strategies' || path === 'strategies/grid/backtest' || path === 'strategies/neutral-carry/backtest' ||
+      path === 'marketplace/running' || path === 'strategies' || path === 'strategies/grid/backtest' || path === 'strategies/neutral-carry/backtest' ||
       // Arbitrage: the owner's Phoenix session status (Phoenix builds the owner-signed swaps for that session).
       path === 'phoenix-session' ||
       new RegExp('^agents/ag_' + uuid + '(/activity)?$').test(path) ||
@@ -57,13 +58,13 @@ export async function planeProxy(req: Request, segments: string[], upstream: str
   if (cookies && !path.startsWith('markets/')) headers.set('cookie', cookies);
   if (req.method === 'POST') {
     if (
-      req.headers.get('origin') !== new URL(req.url).origin ||
+      req.headers.get('origin') !== appOrigin(req) ||
       req.headers.get('sec-fetch-site') === 'cross-site' ||
       req.headers.get('content-type')?.split(';')[0] !== 'application/json'
     ) {
       return Response.json({ error: { message: 'Open this action from the trading page.' } }, { status: 403 });
     }
-    headers.set('origin', new URL(req.url).origin);
+    headers.set('origin', appOrigin(req));
     headers.set('content-type', 'application/json');
   }
   const body = req.method === 'POST' ? await req.text() : undefined;

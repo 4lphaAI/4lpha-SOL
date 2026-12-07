@@ -3,10 +3,10 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
-  addsThatFit, bpsFromPct, dcaDraft, dcaFormHint, dcaLevels, dcaStatusLine, DCA_DEFAULT, findShape, namedShapeOf, shapeForm, shapeFrom, type DcaForm,
+  addsThatFit, bpsFromPct, dcaDraft, dcaFormHint, dcaLevels, dcaRoundLines, dcaStatusLine, DCA_DEFAULT, findShape, namedShapeOf, shapeForm, shapeFrom, type DcaForm,
 } from '../lib/agent/dca';
 import { dcaMinimum, dcaPlaneRows } from '../lib/agent/DcaAgent';
-import { AgentsTable, accountBook } from '../lib/agent/AgentsTable';
+import { AgentsTable, DcaRounds, accountBook } from '../lib/agent/AgentsTable';
 import { DcaHireReview } from '../lib/agent/ReviewModal';
 import type { AgentView, DcaStatus, DcaValidation, PreparedOperation } from '../lib/agent/types';
 
@@ -96,26 +96,23 @@ const prepared = {
 } as unknown as PreparedOperation;
 
 describe('Futures DCA start review', () => {
-  it('shows the head, the plane plan, the distribution of this setting as history, notes and permissions', () => {
+  it('shows the head, the plane plan in short rows and the fees; no backtest, notes, permissions, ladder, all-filled or worst-loss rows', () => {
     const html = renderToStaticMarkup(<DcaHireReview v={v} prepared={prepared} />);
-    for (const text of ['Futures DCA · Long', 'SOL-PERP', '20.00 USDC', '2x', 'Custom', '5 adds, base 30 : add 15', '0.18 SOL at market', 'limit 61.14',
-      '5.71 USDC margin', '59.94 to 57.51', '2.86 USDC margin', '1.2% from the average entry', '12% from the average entry', 'ends the agent',
-      'Average 59.12', '5.10 USDC', '25.50%', 'Made money', '46.00%', 'Median 30d', '-1.20%', 'Worst 10%', '-21.00%', 'Stopped out', '31.00%',
-      'Cost stress worst', '-36.00%', 'History, not an expected return. 2023-07-07 to 2026-11-27.', 'research threshold', 'What the backtest leaves out',
-      'Cannot: Swap your collateral', 'Taker 0.035%', '20.00 USDC'])
+    for (const text of ['Futures DCA · Long', 'SOL-PERP', '20.00 USDC', '2x', 'Custom', '5 adds, base 30 : add 15', '0.18 SOL',
+      '5.71 USDC margin', '1.2% from the average entry', '12% from the average entry', 'ends the agent', 'Taker 0.035% · maker 0.005%'])
       expect(html).toContain(text);
-    // the loss warning and the backtest median are a row and a cell already: not repeated as notes
-    expect(html).not.toContain('If the price runs through every add');
-    expect(html).not.toContain('it lost money in a typical month');
+    // Operator, 2026-12-07: the start popup keeps the plan and the fees only
+    for (const gone of ['Add ladder', 'If every add fills', 'Worst loss at stop', 'Backtest of this setting', 'Made money', 'History, not an expected return',
+      'What the backtest leaves out', 'research threshold', 'Cannot: Swap your collateral', 'limit 61.14', 'at market'])
+      expect(html).not.toContain(gone);
     expect(html).not.toContain(String.fromCharCode(0x2014));
   });
-  it('builds the estimate rows from the plane plan', () => {
-    const rows = Object.fromEntries(dcaPlaneRows(v).map(([k, val]) => [k, val]));
-    expect(rows['Base order']).toBe('0.18 SOL · 5.71 USDC margin');
-    expect(rows['Add orders']).toBe('5 × 2.86 USDC margin');
-    expect(rows['Add prices']).toBe('59.94 to 57.51');
-    expect(rows['Avg entry if all fill']).toBe('59.12');
-    expect(rows['Worst loss at stop, ex. funding']).toBe('5.10 USDC (25.50%)');
+  it('builds the estimate rows from the plane plan; the review keeps the add prices, average and worst loss', () => {
+    const rows = dcaPlaneRows(v);
+    expect(rows.map(([k]) => k)).toEqual(['Base order', 'Add orders', 'Stop if all fill']);
+    const byLabel = Object.fromEntries(rows.map(([k, val]) => [k, val]));
+    expect(byLabel['Base order']).toBe('0.18 SOL · 5.71 USDC margin');
+    expect(byLabel['Add orders']).toBe('5 × 2.86 USDC margin');
   });
 });
 
@@ -123,8 +120,8 @@ describe('Futures DCA status and chart lines', () => {
   const status: DcaStatus = { roundNo: 3, roundPhase: 'active', phase: 'running', heldReason: null, stopReason: null, lastRefusal: null, side: 'long',
     addsTotal: 5, addsFilled: 2, adds: [{ k: 1, price: '59.94', filled: true }, { k: 2, price: '59.33', filled: true }, { k: 3, price: '58.72', filled: false }],
     basisPrice: '59.80', takeProfitPrice: '60.52', stopLossPrice: '52.63', roundsSettled: 2, settledNetMicro: '400000', capitalMicro: '20400000', observedSlot: '1' };
-  it('reads Round 3 · 2/5 adds · TP 60.52, between rounds, and how it ended', () => {
-    expect(dcaStatusLine(status)).toBe('Round 3 · 2/5 adds · TP 60.52');
+  it('reads Round 3 · TP 60.52 (no adds count), between rounds, and how it ended', () => {
+    expect(dcaStatusLine(status)).toBe('Round 3 · TP 60.52');
     expect(dcaStatusLine({ ...status, roundPhase: 'idle', roundNo: 4 })).toBe('Round 4 · next round after the cooldown');
     expect(dcaStatusLine({ ...status, roundPhase: 'idle', roundNo: 1, roundsSettled: 0 })).toBe('Round 1 · opening soon');
     expect(dcaStatusLine({ ...status, phase: 'stopped_out', stopReason: 'stop_loss' })).toBe('Ended at its stop loss after 2 rounds');
@@ -144,7 +141,7 @@ describe('Futures DCA status and chart lines', () => {
     const book = accountBook({ equityMicro: '20000000', orders: [], positions: [{ symbol: 'SOL', side: 'long', size: '0.36', liquidationPrice: '31.25', markPrice: '59.9' }] });
     const html = renderToStaticMarkup(<AgentsTable owner={null} book={book} rows={[agent]} activity={{}} now={Date.parse('2026-12-06T14:30:00Z')}
       actionsFor={() => ['pause', 'stop', 'revoke']} disabled={false} onAct={() => {}} />);
-    for (const text of ['SOL-PERP', 'Futures DCA', '2x', 'Long', 'Round 3 · 2/5 adds · TP 60.52', '31.25', 'Running', 'Pause', 'Stop', 'Revoke']) expect(html).toContain(text);
+    for (const text of ['SOL-PERP', 'Futures DCA', '2x', 'Long', 'Round 3 · TP 60.52', '31.25', 'Running', 'Pause', 'Stop', 'Revoke']) expect(html).toContain(text);
     // between rounds: no position, no liquidation value
     const flat = renderToStaticMarkup(<AgentsTable owner={null} book={accountBook({ equityMicro: '20000000', orders: [], positions: [] })}
       rows={[{ ...agent, dca: { ...status, roundPhase: 'idle' } }]} activity={{}} now={0} actionsFor={() => []} disabled={false} onAct={() => {}} />);
@@ -152,5 +149,38 @@ describe('Futures DCA status and chart lines', () => {
     const paused = renderToStaticMarkup(<AgentsTable owner={null} book={book} rows={[{ ...agent, state: 'paused' }]} activity={{}} now={0}
       actionsFor={() => []} disabled={false} onAct={() => {}} />);
     expect(paused).toContain('Add orders cancelled; the position keeps its take profit and stop');
+  });
+  const rounds = [
+    { roundNo: 3, result: 'open', netMicro: null, openedAt: '2026-12-07T07:44:10Z', closedAt: null, openSignature: 'sig3' },
+    { roundNo: 2, result: 'take_profit', netMicro: '-10000', openedAt: null, closedAt: '2026-12-07T08:00:00Z', openSignature: null },
+    { roundNo: 1, result: 'take_profit', netMicro: '60530', openedAt: null, closedAt: '2026-12-07T07:42:51Z', openSignature: null },
+  ];
+  it('reads the rounds: the current one with its adds and take profit, each settled net with its tone, how the agent ended', () => {
+    const lines = dcaRoundLines({ ...status, rounds });
+    expect(lines.map((l) => [l.roundNo, l.result, l.net, l.tone])).toEqual([
+      [3, 'Running · TP 60.52', '--', null],
+      [2, 'Take profit', '-0.0100 USDC', 'loss'],
+      [1, 'Take profit', '+0.0605 USDC', 'profit'],
+    ]);
+    expect(dcaRoundLines({ ...status, rounds: [{ ...rounds[1]!, netMicro: '1250000' }] })[0]!.net).toBe('+1.25 USDC');
+    const ended = dcaRoundLines({ ...status, phase: 'stopped', stopReason: 'user_stop', rounds: [{ ...rounds[0]!, result: 'ended' }] });
+    expect(ended[0]!.result).toBe('Stopped by you');
+    expect(dcaRoundLines({ ...status, roundPhase: 'opening', rounds: [rounds[0]!] })[0]!.result).toBe('Opening');
+    expect(dcaRoundLines(status)).toEqual([]); // an older plane sends no rounds
+    expect(dcaRoundLines(null)).toEqual([]);
+  });
+  it('the Status cell has a Rounds toggle; the list it opens has every round with its net and Solscan link', () => {
+    const agent = { agentId: 'ag_1', owner: 'owner', agentKey: '5rTvvzG1HrcZtaCA796pvBXrBNAf74qYFDSQUxyRn6ZT', state: 'running', heldReason: null,
+      strategyId: 'futures-dca', market: 'HYPE', preset: 'custom', params: { leverage: 2 }, startedAt: '2026-12-07T07:37:00Z', depositedMicro: '20000000',
+      equityMicro: null, positions: [], dca: { ...status, rounds }, asOf: '' } as unknown as AgentView;
+    const html = renderToStaticMarkup(<AgentsTable owner={null} book={null} rows={[agent]} activity={{}} now={0} actionsFor={() => []} disabled={false} onAct={() => {}} />);
+    expect(html).toContain('aria-label="Show the 3 rounds"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain('dca-rounds-table'); // closed until the toggle is pressed
+    const list = renderToStaticMarkup(<DcaRounds rows={dcaRoundLines({ ...status, rounds })} />);
+    for (const text of ['Round 3', 'Running · TP 60.52', 'Round 1', '+0.0605 USDC', '-0.0100 USDC', 'dca-round-profit', 'dca-round-loss', 'https://solscan.io/tx/sig3'])
+      expect(list).toContain(text);
+    const none = renderToStaticMarkup(<AgentsTable owner={null} book={null} rows={[{ ...agent, dca: status }]} activity={{}} now={0} actionsFor={() => []} disabled={false} onAct={() => {}} />);
+    expect(none).not.toContain('dca-rounds-toggle');
   });
 });

@@ -1,14 +1,31 @@
+import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./fonts.css";
 import "./design.css";
+import "./globals.css";
 import "./overlay.css";
+import "./copilot/copilot.css";
 import { WalletProvider } from "../lib/wallet/WalletProvider";
+import { WallpaperProvider } from "../components/wallpaper/Wallpaper";
+import { GlobalLauncher } from "../components/copilot/GlobalLauncher";
 
-export const metadata = {
+// The public address, for absolute link-preview URLs (override with SITE_URL on another domain).
+const SITE_URL = process.env.SITE_URL?.trim() || "https://sol.4lpha.tech";
+const TITLE = "4lpha | AI Trading Agent";
+const DESCRIPTION =
+  "AI agents that trade Phoenix perps on Solana around the clock. Your Solflare wallet stays the owner: agents can trade, only your wallet can withdraw.";
+
+export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
-    default: '4lpha | AI Trading Agent',
+    default: TITLE,
     template: '4lpha | AI Trading Agent | %s',
   },
+  description: DESCRIPTION,
+  applicationName: "4lpha SOL",
+  // The image comes from app/opengraph-image.tsx; X uses it for the large card.
+  openGraph: { type: "website", url: "/", siteName: "4lpha SOL", title: TITLE, description: DESCRIPTION },
+  twitter: { card: "summary_large_image", site: "@4lpha_agent", creator: "@4lpha_agent", title: TITLE, description: DESCRIPTION },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -22,7 +39,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         />
       </head>
       <body>
-        <WalletProvider>{children}</WalletProvider>
+        <WallpaperProvider>
+          <WalletProvider>
+            {children}
+            <GlobalLauncher />
+          </WalletProvider>
+        </WallpaperProvider>
       </body>
     </html>
   );

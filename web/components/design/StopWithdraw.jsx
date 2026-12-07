@@ -71,7 +71,7 @@ export default class StopWithdrawScreen extends DCLogic {
 </div>
 {" "}
 <div style={{ marginTop: "2px", fontSize: "12px", color: "var(--ink-3)" }}>
-{"SOL Neutral Carry · your main Phoenix account"}
+{"SOL Arbitrage · your main Phoenix account"}
 </div>
 {" "}
 </div>

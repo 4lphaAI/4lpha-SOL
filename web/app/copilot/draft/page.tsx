@@ -159,7 +159,7 @@ export default function Page() {
             </p>
             <p style={{ margin: "0px", color: "var(--ink-2)" }}>
               {
-                "Funding is a payment between traders on a perpetual: when it trades above spot, longs pay shorts every hour. Neutral Carry holds spot SOL and an equal short, so price moves cancel and you keep the funding."
+                "Funding is a payment between traders on a perpetual: when it trades above spot, longs pay shorts every hour. Arbitrage holds spot SOL and an equal short, so price moves cancel and you keep the funding."
               }
             </p>
           </div>
@@ -447,7 +447,7 @@ export default function Page() {
               }}
             >
               <span style={{ font: "600 14px/1.3 var(--font-sans)" }}>
-                {"SOL Neutral Carry, Standard"}
+                {"SOL Arbitrage, Standard"}
               </span>
               <span className={"fl-status fl-status--live"}>
                 <span className={"fl-status__dot"} />

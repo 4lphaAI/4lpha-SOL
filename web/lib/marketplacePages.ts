@@ -1,4 +1,5 @@
-export const marketplacePageSize = 9;
+export const marketplacePageSize = 12;
+const marketplaceCatalogLimit = 18;
 export const firstPageAprFloor = 0.03;
 
 type Ranked = { strategy: string; market?: string; apr: number };
@@ -28,6 +29,6 @@ export function marketplacePages<T extends Ranked>(entries: readonly T[], filter
     if (filtered || row.apr > firstPageAprFloor) selected.add(row);
   }
   const first = sorted.filter(row => selected.has(row));
-  const second = sorted.filter(row => !selected.has(row) && (filtered || row.apr > firstPageAprFloor)).slice(0,marketplacePageSize);
+  const second = sorted.filter(row => !selected.has(row) && (filtered || row.apr > firstPageAprFloor)).slice(0,marketplaceCatalogLimit - first.length);
   return second.length ? [first,second] : [first];
 }

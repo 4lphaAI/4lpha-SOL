@@ -3,7 +3,7 @@
 // and a searchable table of the most traded crypto perps on Phoenix. Read-only.
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { TradeMarket } from "../../lib/market/types";
-import { fmtPct, fmtPrice } from "../../lib/market/live";
+import { fmtPct, fmtPrice, subscribeTradeMarkets } from "../../lib/market/live";
 
 function usd(v: number | null): string {
   if (v === null || !Number.isFinite(v)) return "-";
@@ -23,14 +23,15 @@ export function hrefFor(symbol: string): string {
 }
 
 /** Token logo from Phoenix's CDN with a small Phoenix badge: this market trades on Phoenix. */
-export function TokenMark({ symbol, logo, size = 28, badge = true }: { symbol: string; logo: string | null; size?: number; badge?: boolean }) {
-  const [broken, setBroken] = useState(false);
+export function TokenMark({ symbol, logo, size = 28, badge = true, fallbackLogo }: { symbol: string; logo: string | null; size?: number; badge?: boolean; fallbackLogo?: string | null }) {
+  const [failed, setFailed] = useState<string[]>([]);
+  const src = [logo, fallbackLogo].find(url => url && !failed.includes(url));
   const b = Math.max(13, Math.round(size * 0.56));
   return (
     <span style={{ position: "relative", display: "inline-flex", flex: "0 0 auto", width: size + "px", height: size + "px" }}>
-      {logo && !broken ? (
+      {src ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={logo} alt="" width={size} height={size} onError={() => setBroken(true)} style={{ width: size + "px", height: size + "px", borderRadius: "999px", display: "block" }} />
+        <img src={src} alt="" width={size} height={size} onError={() => setFailed(prev => [...prev, src])} style={{ width: size + "px", height: size + "px", borderRadius: "999px", display: "block" }} />
       ) : (
         <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: size + "px", height: size + "px", borderRadius: "999px", background: "var(--raised-3)", font: "600 " + Math.round(size * 0.34) + "px/1 var(--font-sans)", color: "var(--ink-1)" }}>
           {symbol.slice(0, 3)}
@@ -44,6 +45,20 @@ export function TokenMark({ symbol, logo, size = 28, badge = true }: { symbol: s
       ) : null}
     </span>
   );
+}
+
+const localTokens: Record<string, string> = {
+  SOL: '/assets/design/coin-sol.svg', ETH: '/assets/design/coin-eth.svg', BTC: '/assets/design/coin-btc.svg',
+  HYPE: '/assets/design/coin-hype.svg', USDC: '/assets/usdc.svg',
+};
+const collateralMarkets: Record<string, string> = { WETH: 'ETH', CBBTC: 'BTC', WHYPE: 'HYPE' };
+export function MarketTokenMark({ symbol, size = 22 }: { symbol: string; size?: number }) {
+  const base = symbol.replace(/-PERP$/i, '').toUpperCase();
+  const market = collateralMarkets[base] ?? base;
+  const [markets, setMarkets] = useState<readonly TradeMarket[]>([]);
+  useEffect(() => subscribeTradeMarkets(setMarkets), []);
+  return <TokenMark key={market} symbol={base} size={size}
+    logo={markets.find(m => m.symbol.toUpperCase() === market)?.logo ?? null} fallbackLogo={localTokens[market]} />;
 }
 
 type SortKey = "symbol" | "maxLeverage" | "price" | "change24hPct" | "volume24hUsd" | "openInterestUsd" | "marketCapUsd" | "fundingHourlyPct";

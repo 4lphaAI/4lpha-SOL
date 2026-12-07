@@ -1,6 +1,8 @@
 import { backtestFor, names, pct, setupQuery, type Setup } from "./backtests";
 import { marketplaceRows, replayCatalog, replayFor, type MarketplaceReplay } from "./marketplaceReplay";
 import { marketplacePages } from "./marketplacePages";
+import type { RunningCounts } from "./marketplaceRunning";
+import { strategyRoutes } from "./strategyRoutes";
 
 function chart(points: number[][]) {
   if (points.length < 2) return "";
@@ -68,17 +70,16 @@ function replayFacts(r: MarketplaceReplay) {
 
 function marketplaceCard(r: MarketplaceReplay) {
   const kinds = { "neutral-carry": "carry", grid: "grid", regime: "regime", "futures-dca": "dca" };
-  const routes = { "neutral-carry": "/strategies/neutral-carry", grid: "/deploy/grid", regime: "/strategies/regime-switch", "futures-dca": "/strategies/futures-dca" };
     const { market, strategy, preset, leverage } = r;
     const setup = {market,strategy,preset,leverage}, score = r.apr;
     const facts = replayFacts(r), kind = kinds[strategy], query = setupQuery(setup);
     const name = market + " " + names[strategy];
     const researchOnly = r.simulationOnly;
     const side = r.params.side === "short" ? "Short" : "Long";
-    const detail = routes[strategy] + "?" + query;
+    const detail = strategyRoutes[strategy] + "?" + query;
     const presetLabel = kind === "dca" && preset.startsWith("r2-manual-") ? r.params.step+"%/"+r.params.tp+"%" : r.label;
     return { ...facts, name, kind, market, setup, researchOnly, detail, presetLabel, aprValue:r.apr,
-      href: kind === "carry" ? "/hire/fund?" + query : detail,
+      href: detail + "&panel=ai",
       coin: "/assets/design/coin-" + market.toLowerCase() + ".svg", cat: kind === "carry" ? "Arbitrage" : names[strategy],
       hasSide: kind === "dca", side, sideColor: side === "Long" ? "var(--profit)" : "var(--loss)",
       sideBg: side === "Long" ? "rgb(47 212 140 / 0.14)" : "rgb(229 72 77 / 0.16)",
@@ -87,14 +88,20 @@ function marketplaceCard(r: MarketplaceReplay) {
       apr: facts.value, aprColor: score === null ? "var(--ink-3)" : score < 0 ? "var(--loss)" : "var(--profit)",
       hasChart: !!facts.poly, noChart: !facts.poly, area: facts.poly + " 640,150 0,150",
       line: score !== null && score < 0 ? "var(--loss)" : "var(--brand)", areaFill: score !== null && score < 0 ? "rgb(229 72 77 / 0.10)" : "rgb(134 220 87 / 0.10)",
-      stats: facts.stats.map(([label,value]) => ({label,value,color:"var(--ink-1)"})) };
+      // 330D Return in profit or loss colors, like the APR above it (operator, 2026-12-07).
+      stats: facts.stats.map(([label,value]) => ({label,value,color:label !== "330D Return" ? "var(--ink-1)" : value.startsWith("+") ? "var(--profit)" : value.startsWith("-") ? "var(--loss)" : "var(--ink-1)"})) };
 }
 
-export function marketplaceCardPages(family = "all", market = "") {
+export function marketplaceCardPages(family = "all", market = "", running?: RunningCounts) {
   const families: Record<string,string> = {carry:"neutral-carry",grid:"grid",regime:"regime",dca:"futures-dca"};
   const filtered = family !== "all" || Boolean(market);
   const rows = marketplaceRows.filter(r => (family === "all" || families[family] === r.strategy) && (!market || market === r.market));
-  return marketplacePages(rows,filtered).map(page => page.map(marketplaceCard));
+  const pages = marketplacePages(rows,filtered);
+  return pages.map(page => page.map(r => {
+    const card = marketplaceCard(r);
+    const count = running ? String(running.get(r.strategy + "/" + r.market) ?? 0) : "N/A";
+    return { ...card, stats: [...card.stats.slice(0,2), { label: "Running", value: count, color: "var(--ink-1)" }] };
+  }));
 }
 
 export function marketplaceCards() {
@@ -103,7 +110,8 @@ export function marketplaceCards() {
 
 // Keep one measured setup per alternative market. Use the same card facts and
 // deep link as Marketplace, including the exact preset and leverage.
-const relatedRanked = replayCatalog.filter(r => r.rankable && r.apr > 0).sort((a,b) => b.apr-a.apr);
+const rankedCatalog = replayCatalog.filter(r => r.rankable).sort((a,b) => b.apr-a.apr);
+const relatedRanked = rankedCatalog.filter(r => r.apr > 0);
 export function relatedMarketplaceCards(strategy: Setup["strategy"], currentMarket: string) {
   const seen = new Set([currentMarket]);
   const limit = strategy === "neutral-carry" ? 2 : 3;

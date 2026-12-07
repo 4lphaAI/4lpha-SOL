@@ -32,6 +32,7 @@ export function fmtNum(v: number): string {
 
 export const CHART_BASE = {
   autoSize: true,
+  localization: { locale: "en-US" },
   grid: {
     vertLines: { color: "rgba(255, 255, 255, 0.04)" },
     horzLines: { color: "rgba(255, 255, 255, 0.05)" },

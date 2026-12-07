@@ -84,9 +84,6 @@ export function WalletModal() {
             </a>
           ) : null}
           {error ? <span role="alert" style={{ fontSize: "12px", color: "var(--loss)" }}>{error}</span> : null}
-          <span style={{ fontSize: "11px", lineHeight: 1.45, color: "var(--ink-3)" }}>
-            {"4lpha never asks for your seed phrase or private key. If anyone does, it is not us."}
-          </span>
         </div>
       </div>
     </div>,

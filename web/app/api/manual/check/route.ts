@@ -1,10 +1,11 @@
+import { appOrigin } from '../../../../lib/origin';
 import { verifyOnWebRpc } from '../../../../lib/manual/check';
 import { verifyDepositOnWebRpc } from '../../../../lib/manual/deposit-check';
 import { verifyWithdrawalOnWebRpc } from '../../../../lib/manual/withdraw-check';
 import { webEnv } from '../../../../lib/serverEnv';
 export async function POST(req: Request) {
   if (
-    req.headers.get('origin') !== new URL(req.url).origin ||
+    req.headers.get('origin') !== appOrigin(req) ||
     req.headers.get('content-type')?.split(';')[0] !== 'application/json'
   )
     return Response.json({ error: { message: 'Invalid request.' } }, { status: 403 });

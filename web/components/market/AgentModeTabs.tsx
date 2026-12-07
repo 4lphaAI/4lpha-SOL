@@ -1,7 +1,7 @@
 import { isMarket } from "../../lib/market/types";
 
 const modes = [
-  ["carry", "Neutral Carry", "/strategies/neutral-carry"],
+  ["carry", "Arbitrage", "/strategies/neutral-carry"],
   ["grid", "Grid", "/deploy/grid"],
   ["regime", "Smart Switch", "/strategies/regime-switch"],
   ["dca", "Futures DCA", "/strategies/futures-dca"],

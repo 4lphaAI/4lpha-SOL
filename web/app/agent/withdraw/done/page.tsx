@@ -38,7 +38,7 @@ export default function Page() {
                   color: "var(--ink-3)",
                 }}
               >
-                {"SOL Neutral Carry · your main Phoenix account"}
+                {"SOL Arbitrage · your main Phoenix account"}
               </div>
             </div>
             <a aria-label={"Close"} className={"fl-iconbtn"} href={"/agent"}>

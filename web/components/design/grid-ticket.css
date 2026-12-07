@@ -73,7 +73,8 @@
 .grid-agent-name .acct-badge { margin-left: 6px; }
 .grid-agent-state { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 999px; font-weight: 600; color: var(--ink-2); background: var(--raised-2); }
 .grid-agent-state i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.grid-agents-table .grid-agent-pnl { opacity: 1; color: var(--ink-3); }
+.grid-agents-table td .grid-agent-pnl { display: flex; align-items: center; justify-content: end; white-space: nowrap; opacity: 1; }
+.grid-agents-table .grid-agent-pnl.flat { color: var(--ink-3); }
 .grid-agents-table .grid-agent-pnl.up { color: var(--profit); }
 .grid-agents-table .grid-agent-pnl.down { color: var(--loss); }
 .grid-agent-state.running { color: var(--profit); background: color-mix(in srgb, var(--profit) 12%, transparent); }
@@ -81,6 +82,25 @@
 .grid-agent-state.held, .grid-agent-state.stopping, .grid-agent-state.preparing { color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
 .grid-agent-state.error { color: var(--loss); background: color-mix(in srgb, var(--loss) 12%, transparent); }
 @keyframes grid-agent-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+/* Futures DCA: the Rounds toggle under the status line and the list it opens under the row. */
+.grid-agents-table td small.dca-status-sub { display: flex; align-items: center; gap: 4px; }
+/* scoped to the table: a generic button padding (4px 10px, from a stylesheet the page cannot override by specificity)
+   squeezed the 20 px icon button to a zero-width icon, so the padding is forced off here */
+.grid-agents-table td .dca-rounds-toggle { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px;
+  min-width: 20px; padding: 0 !important; border: none; border-radius: 4px; background: none; cursor: pointer; color: var(--brand); }
+.grid-agents-table td .dca-rounds-toggle svg { flex: none; width: 14px; height: 14px; }
+.grid-agents-table td .dca-rounds-toggle:hover { color: var(--ink-1); background: var(--raised-2); }
+.dca-rounds-row > td { padding: 0 16px 12px !important; text-align: left; white-space: normal; }
+.dca-rounds { margin-left: 34px; border: 1px solid var(--line-1); border-radius: 8px; background: var(--surface-card); overflow: hidden; }
+.dca-rounds-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.dca-rounds-table th, .dca-rounds-table td { padding: 7px 12px; text-align: left; border-bottom: 1px solid var(--line-1); }
+.dca-rounds-table th { font-weight: 500; color: var(--ink-3); }
+.dca-rounds-table td { color: var(--ink-1); font-variant-numeric: tabular-nums; }
+.dca-rounds-table tr:last-child td { border-bottom: none; }
+.dca-rounds-table td a { margin-left: 6px; color: var(--ink-3); text-decoration: none; }
+.dca-rounds-table td a:hover { color: var(--ink-1); }
+.dca-rounds-table .dca-round-profit { color: var(--profit); }
+.dca-rounds-table .dca-round-loss { color: var(--loss); }
 @media (prefers-reduced-motion: reduce) { .grid-agent-state.running i { animation: none; } }
 .grid-agent-activity { display: grid; color: var(--ink-2); }
 .grid-agent-activity > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -113,17 +133,9 @@
 .gc-source { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font: 500 10px/1 var(--font-mono); letter-spacing: 0.06em; color: var(--ink-3); white-space: nowrap; }
 .gc-source img { display: block; border-radius: 2px; }
 
-/* Arbitrage (Neutral Carry): history by year in the review, safety level chips and info lines in the form. */
+/* Arbitrage (Neutral Carry): history by year in the review popup. */
 .agent-review-years { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px; align-items: baseline; margin-top: 8px; font-size: 12px; }
 .agent-review-years > small { color: var(--ink-3); font-size: 11px; }
 .agent-review-years > span { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--ink-2); }
 .agent-review-years strong { font: 600 12px/1.2 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-1); }
 .agent-review-years strong.agent-review-loss { color: var(--loss); }
-.carry-levels { display: grid; gap: 6px; }
-.carry-level { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border-radius: 8px; border: 1px solid var(--line-2); background: transparent; color: var(--ink-2); cursor: pointer; font: 600 12px/1.15 var(--font-sans); }
-.carry-level small { font-size: 11px; font-weight: 500; opacity: 0.8; }
-.carry-level[aria-checked="true"] { border-color: var(--ink-1); background: var(--ink-1); color: var(--ink-inverse); }
-.carry-level:disabled { cursor: not-allowed; opacity: 0.5; }
-.carry-info { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--ink-3); }
-.carry-info strong { color: var(--ink-1); font-weight: 600; }
-.carry-note { color: var(--ink-3); font-size: 11px; line-height: 1.4; }

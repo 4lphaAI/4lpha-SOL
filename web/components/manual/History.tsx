@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { api, ApiError, walletLogin } from '../../lib/manual/client';
 import { useWallet } from '../../lib/wallet/WalletProvider';
 import { price, qty, Side, Table, usd } from './AccountTables';
+import { MarketTokenMark } from '../market/MarketPicker';
 
 export const historyTabs = [['trades', 'Account Trade History'], ['funding', 'Funding History'], ['history', 'Order History']] as const;
 
@@ -40,6 +41,7 @@ function Time({ r }: { r: Row }) {
 function Market({ r, side }: { r: Row; side?: string }) {
   return (
     <td className="acct-l">
+      <span className="acct-market-mark"><MarketTokenMark symbol={r.symbol}/></span>
       <span className="acct-symbol">{r.symbol}</span> {side ? <Side side={side.toLowerCase()} /> : null}
     </td>
   );
@@ -104,7 +106,7 @@ function rows(tab: string, items: Row[]): { head: (string | [string, 'l' | 'r'])
   };
 }
 
-export function History({ tab, owner }: { tab: string; owner: string }) {
+export function History({ tab, owner, readOnly = false }: { tab: string; owner: string; readOnly?: boolean }) {
   const { account } = useWallet();
   const mounted = useRef(false);
   const [needsLogin, setNeedsLogin] = useState(false), [signing, setSigning] = useState(false), [version, setVersion] = useState(0);
@@ -113,8 +115,26 @@ export function History({ tab, owner }: { tab: string; owner: string }) {
     [error, setError] = useState('');
   useEffect(() => {
     const ctl = new AbortController();
+    let retryTimer: ReturnType<typeof setTimeout>;
     mounted.current = true;
     async function load(): Promise<Page> {
+      if (readOnly) {
+        const params = new URLSearchParams({ owner, part: tab === 'history' ? 'orders' : tab });
+        if (cursor) params.set('cursor', cursor);
+        const getPage = () => fetch('/api/account?' + params, { signal: ctl.signal, credentials: 'omit', cache: 'no-store' });
+        let res = await getPage();
+        const retry = Number(res.headers.get('Retry-After'));
+        if (res.status === 503 && retry > 0 && retry <= 60) {
+          await new Promise<void>((resolve, reject) => {
+            ctl.signal.throwIfAborted();
+            retryTimer = setTimeout(resolve, retry * 1000);
+            ctl.signal.addEventListener('abort', () => reject(ctl.signal.reason), { once: true });
+          });
+          res = await getPage();
+        }
+        if (!res.ok) throw Error('Public history unavailable');
+        return (await res.json()).data;
+      }
       const base = 'owners/' + owner + '/';
       const path = tab === 'trades' ? 'fills' : tab === 'funding' ? 'funding' : 'orders/history';
       return api<Page>(base + path + (cursor ? '?cursor=' + encodeURIComponent(cursor) : ''), undefined, ctl.signal);
@@ -129,15 +149,16 @@ export function History({ tab, owner }: { tab: string; owner: string }) {
       })
       .catch((e: unknown) => {
         if (ctl.signal.aborted) return;
-        const login = e instanceof ApiError && e.code === 'unauthorized';
+        const login = !readOnly && e instanceof ApiError && e.code === 'unauthorized';
         setNeedsLogin(login);
         setError(login ? '' : 'Account history is unavailable.');
       });
     return () => {
       mounted.current = false;
+      clearTimeout(retryTimer);
       ctl.abort();
     };
-  }, [owner, tab, cursor, version]);
+  }, [owner, tab, cursor, version, readOnly]);
   async function signIn() {
     if (!account || account.address !== owner || signing) return;
     setSigning(true);

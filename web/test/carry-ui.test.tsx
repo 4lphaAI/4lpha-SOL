@@ -31,6 +31,8 @@ const v = {
     { kind: 'allow', text: 'Trade the SOL perpetual on Phoenix from your main Phoenix account.' },
     { kind: 'allow', text: 'Swap between USDC and SOL inside your Phoenix account. 4lpha sets a slippage limit on every swap; the chain does not enforce it.' },
     { kind: 'deny', text: 'Withdraw funds from your Phoenix account. Only your wallet can.' },
+    { kind: 'info', text: 'You can revoke this at any time, on-chain, from your wallet.' },
+    { kind: 'info', text: 'Do not trade by hand in your main Phoenix account while the agent runs.' },
   ],
   minimums: { amountMicro: '10000000' }, warnings: [],
   estimate: { markPrice: '61.3', baseQty: '0.13', collateralSymbol: 'SOL', spotNotionalMicro: '7969000', bufferMicro: '2031000', bufferCoversRise: '0.25',
@@ -81,10 +83,10 @@ describe('Arbitrage row actions and status', () => {
     expect(html).toContain('Sign the swap');
     expect(html).toContain('20m left');
     expect(html).toContain('262.50');
-    expect(html).toContain('Neutral Carry');
+    expect(html).toContain('Arbitrage');
     const negative = renderToStaticMarkup(<AgentsTable owner={OWNER} rows={[agent({ state: 'held', heldReason: 'exit_needs_owner' })]} activity={{}}
       actionsFor={() => []} disabled={false} onAct={() => {}} now={NOW} book={book} />);
-    expect(negative).toContain('funding turned negative: press Stop');
+    expect(negative).toContain('funding negative: press Stop');
   });
 });
 
@@ -105,32 +107,33 @@ describe('Phoenix sign-in message', () => {
 describe('Arbitrage form and review', () => {
   it('estimate rows and the entry-rule block come from the plane', () => {
     const rows = carryRows(v);
-    expect(rows.map((r) => r[0])).toEqual(['Spot to buy', 'Short', 'USDC buffer', 'Funding, 7-day average', 'Entry rule now']);
-    expect(rows[2]![1]).toContain('covers +25.00%');
-    expect(rows[3]![1]).toBe('+7.50% a year, history');
+    expect(rows.map((r) => r[0])).toEqual(['Spot to buy', 'Short', 'Buffer', 'Funding 7d', 'Entry rule']);
+    expect(rows.map((r) => r[1])).toEqual(['7.97 USDC', '0.13 SOL', '2.03 USDC', '+7.50%/yr', 'Met']);
     const missingFunding = { ...v, estimate: { ...v.estimate, fundingApr7d: null } };
-    expect(carryRows(missingFunding)[3]).toEqual(['Funding, 7-day average', '--']);
+    expect(carryRows(missingFunding)[3]).toEqual(['Funding 7d', '--']);
     expect(carryBlock(v)).toBeNull();
     const out = { ...v, estimate: { ...v.estimate, fundingRuleNow: 'stay_out' as const, fundingApr7d: '0.012' } };
-    expect(carryBlock(out)).toMatch(/below the entry rule .*\+1\.20% a year.*hiring is off/);
+    expect(carryBlock(out)).toBe('Funding is below the entry rule. Hiring opens when it rises.');
     expect(carryMinimum({ ok: false, errors: [{ field: 'amountMicro', rule: 'max', message: 'The maximum on this server is 20 USDC.', nearestValid: '20000000' }] })).toBe('20000000');
   });
 
-  it('the review shows the plan, history by year next to Phoenix, funding labelled now, the swap permission and both signatures', () => {
+  it('the review shows the two legs (S perp, B spot), the plan and both signatures; no backtest, unhedged note or permission lines (operator, 2026-12-07)', () => {
     const html = renderToStaticMarkup(<CarryHireReview v={v} prepared={prepared} fundingNow="+0.0007%" history={history} />);
     expect(html).toContain('Arbitrage');
     expect(html).toContain('SOL-PERP');
-    expect(html).toContain('covers a rise of +25.00%');
-    expect(html).toContain('you sign this swap next');
-    expect(html).toContain('Hyperliquid funding');
-    expect(html).toContain('Phoenix funding');
-    expect(html).toContain('+27.58%');
-    expect(html).toContain('-0.13%');
-    expect(html).toContain('(44d)');
-    expect(html).toContain('+0.0007% an hour, now');
-    expect(html).toContain('History, not an expected return.');
-    expect(html).toContain('Can: Swap between USDC and SOL');
-    expect(html).toContain('Stop takes two: the swap back, then the withdrawal');
+    expect(html).toContain('covers +25%');
+    expect(html).toContain('your swap, next');
+    expect(html).toContain('aria-label="The two legs"');
+    expect(html).toMatch(/>S<\/span>.*SOL-PERP.*Perp.*0\.13 SOL/);
+    expect(html).toMatch(/>B<\/span>.*>SOL<.*spot.*7\.97 USDC/);
+    expect(html).not.toContain('Backtest by year');
+    expect(html).not.toContain('Hyperliquid');
+    expect(html).not.toContain('Unhedged until the short fills');
+    expect(html).not.toContain('You can revoke');
+    expect(html).not.toContain('Do not trade by hand');
+    expect(html).not.toContain('Can: ');
+    expect(html).not.toContain('Cannot: ');
+    expect(html).toContain('Stop: swap back, withdraw');
     expect(html).not.toMatch(/expected return of|will earn/);
   });
 
@@ -140,8 +143,8 @@ describe('Arbitrage form and review', () => {
     const html = renderToStaticMarkup(<SwapReview agent={agent({ state: 'held', swap: swap({ phase: 'awaiting_swap_in' }) })} prepared={p} />);
     expect(html).toContain('7.96 USDC');
     expect(html).toContain('0.1268 SOL');
-    expect(html).toContain('the limit is 2% below');
-    expect(html).toContain('unhedged');
+    expect(html).toContain('limit 2% below');
+    expect(html).toContain('Unhedged until the short fills');
   });
 
   it('the screen opens at 10 USDC and Standard, with the plane\'s preset ids, and never drafts below the minimum', () => {
@@ -172,7 +175,27 @@ describe('Positions tab', () => {
     expect(rows.map((r) => [r.market, r.leg, r.size])).toEqual([['SOL-PERP', 'Short', '-0.13 SOL'], ['SOL', 'Spot', '0.13 SOL']]);
     expect(carryPositionRows([agent()], book, 'HYPE')).toEqual([]);
     const html = renderToStaticMarkup(<CarryPositionsTable rows={rows} />);
-    expect(html).toContain('Collateral bought by the swap you signed');
-    expect(renderToStaticMarkup(<CarryPositionsTable rows={[]} />)).toContain('No Arbitrage position open.');
+    expect(html).toContain('Bought by your swap');
+    expect(renderToStaticMarkup(<CarryPositionsTable rows={[]} />)).toContain('No open positions');
+  });
+
+  it('links each leg to its transaction: the swap for the spot, the short entry or its verified fill for the short', () => {
+    const book = accountBook({ equityMicro: '10000000', positions: [{ symbol: 'SOL', side: 'short', size: '0.12', liquidationPrice: '487.69', markPrice: '61.99' }], orders: [] });
+    const a = agent();
+    const items = [
+      { t: '2026-12-06T17:16:30Z', kind: 'rebalanced', text: 'Placed a protective buy-back stop.', signature: 'StopSig' },
+      { t: '2026-12-06T17:16:00Z', kind: 'rebalanced', text: 'Short entry order confirmed. Position credit requires a verified fill.', signature: 'ShortSig1111' },
+      { t: '2026-12-06T17:15:06Z', kind: 'swapped', text: 'Swapped 8 USDC for 0.128776852 SOL of spot collateral.', signature: 'SwapSig22222' },
+      { t: '2026-12-06T17:17:15Z', kind: 'error', text: 'The hedge is not complete yet.', signature: null },
+    ];
+    const rows = carryPositionRows([a], book, null, { [a.agentId]: items });
+    expect(rows.map((r) => [r.leg, r.tx])).toEqual([['Short', 'ShortSig1111'], ['Spot', 'SwapSig22222']]);
+    const html = renderToStaticMarkup(<CarryPositionsTable rows={rows} />);
+    expect(html).toContain('https://solscan.io/tx/ShortSig1111');
+    expect(html).toContain('https://solscan.io/tx/SwapSig22222');
+    expect(rows.map((r) => r.href)).toEqual(['https://www.phoenix.trade/portfolio/value/1w?ghost=' + encodeURIComponent(a.owner), 'https://solscan.io/tx/SwapSig22222']);
+    expect(html).toContain('Open your positions on Phoenix');
+    expect(carryPositionRows([a], book, null).every((r) => r.tx === null)).toBe(true);
+    expect(carryPositionRows([a], book, null).map((r) => r.href === null)).toEqual([false, true]);
   });
 });

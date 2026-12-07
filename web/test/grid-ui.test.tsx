@@ -1,7 +1,7 @@
 // The Grid screen's review popup, agents table and chart fill marks (display only).
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AgentsTable, accountBook, bookFor, liquidationBySide, pnlOf, span } from '../lib/agent/AgentsTable';
+import { AgentsTable, accountBook, agentCardPrices, bookFor, liquidationBySide, pnlOf, span } from '../lib/agent/AgentsTable';
 import { GridHireReview, OwnerOpReview, reviewNotes } from '../lib/agent/ReviewModal';
 import { fillMarkers } from '../components/market/PerpChart';
 import { fillMarks } from '../components/design/GridChart';
@@ -73,6 +73,23 @@ describe('Grid start review', () => {
 });
 
 describe('agents table', () => {
+  it('shares the matching perp prices and never borrows live prices for a stopped run', () => {
+    const live = accountBook({ orders: [], positions: [
+      { symbol: 'BTC', size: '1', side: 'long', entryPrice: '100000', markPrice: '99000' },
+      { symbol: 'HYPE-PERP', size: '3', side: 'short', entryPrice: '62.64', markPrice: '62.483' },
+    ] });
+    expect(agentCardPrices(agent, live)).toEqual({ entry: '$62.64', mark: '$62.483', side: 'Short' });
+    expect(agentCardPrices({ ...agent, state: 'stopped' }, live, 68)).toMatchObject({ entry: '--', mark: '--' });
+    expect(agentCardPrices({ ...agent, heldReason: 'foreign_positions' }, live, 62.49)).toMatchObject({ entry: '--', mark: '$62.49' });
+  });
+  it('keeps the details toggle and omits owner actions in a shared account', () => {
+    const html = renderToStaticMarkup(<AgentsTable owner={null} book={book} rows={[agent]} activity={{}}
+      actionsFor={() => ['pause', 'stop', 'revoke', 'withdraw']} disabled renderDetails={() => null}/>);
+    expect(html).toContain('aria-label="Agent details"');
+    expect(html).toContain('aria-label="Share HYPE Grid agent PnL"');
+    expect(html.match(/<button\b/g)).toHaveLength(2);
+    expect(html).toContain('<th>Details</th>');
+  });
   it('shows equity with PnL and the liquidation estimate on both sides', () => {
     const html = renderToStaticMarkup(
       <AgentsTable owner={null} book={book} rows={[agent]} activity={{}} now={Date.parse('2026-12-06T14:30:00Z')}

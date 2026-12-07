@@ -1,42 +1,13 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { usePart } from './usePart';
 import type { Point, Range, Snapshot } from '../../lib/account/phoenix';
 import { GridAgentsPanel } from '../../lib/agent/GridAgent';
-import { AccountAgents, type AccountTab } from './AccountAgents';
+import { AccountAgents, PublicAgentPanel, type AccountTab } from './AccountAgents';
 import { amount, money, tone } from '../../lib/account/format';
 import './account.css';
 
 const DAY = 86_400_000;
-function usePart<T>(owner: string | null, part: string, interval: number) {
-  const [result, setResult] = useState<{ key: string; data: T | null; failed: boolean; at: number } | null>(null);
-  const key = owner + ':' + part;
-  useEffect(() => {
-    if (!owner) return;
-    const ctl = new AbortController();
-    let timer: ReturnType<typeof setTimeout>, busy = false;
-    async function refresh() {
-      clearTimeout(timer);
-      if (busy || document.hidden || ctl.signal.aborted) return;
-      busy = true;
-      try {
-        const res = await fetch('/api/account?owner=' + owner + '&part=' + part, { cache: 'no-store', signal: ctl.signal });
-        if (!res.ok) throw Error();
-        const { data } = await res.json();
-        if (!ctl.signal.aborted) setResult({ key, data, failed: false, at: Date.now() });
-      } catch {
-        if (!ctl.signal.aborted) setResult({ key, data: null, failed: true, at: Date.now() });
-      } finally {
-        busy = false;
-        if (!ctl.signal.aborted) timer = setTimeout(refresh, interval);
-      }
-    }
-    void refresh();
-    document.addEventListener('visibilitychange', refresh);
-    return () => { ctl.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', refresh); };
-  }, [owner, part, interval, key]);
-  return result?.key === key ? result : null;
-}
-
 export function chartWindow(points: Point[], range: Range, now: number) {
   if (range === 'all') return points;
   const from = Math.floor(now / DAY) * DAY - (range === '7d' ? 7 : 30) * DAY;
@@ -92,11 +63,11 @@ function PnlChart({ series, range, setRange, status }: { series: Point[]; range:
   </div>;
 }
 
-export function AccountContent({ owner }: { owner: string | null }) {
+export function AccountContent({ owner, readOnly = false }: { owner: string | null; readOnly?: boolean }) {
   const [range, setRange] = useState<Range>('30d');
   const [tab, setTab] = useState<AccountTab>(() => {
     const view = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('view');
-    return view === 'running' || view === 'history' ? view : 'positions';
+    return view === 'running' || view === 'history' || view === 'positions' ? view : 'all';
   });
   const view = usePart<Snapshot>(owner, 'snapshot', 15000);
   const flows = usePart<{ deposited: number | null; withdrawn: number | null; oldest: number | null }>(owner, 'flows', 60000);
@@ -129,6 +100,7 @@ export function AccountContent({ owner }: { owner: string | null }) {
       <PnlChart range={range} setRange={setRange} series={chartWindow(points ?? [], range, now)}
         status={!owner ? 'Connect your wallet' : chart?.failed ? 'PnL unavailable' : !chart ? 'Loading…' : 'No PnL history'}/>
     </section>
-    <GridAgentsPanel tab={tab === 'history' ? 'history' : 'running'}><AccountAgents owner={owner} snapshot={view?.data ?? null} tab={tab} setTab={setTab} /></GridAgentsPanel>
+    {readOnly && owner ? <PublicAgentPanel owner={owner} snapshot={view?.data ?? null} snapshotFailed={view?.failed} tab={tab} setTab={setTab}/>
+      : !readOnly && <GridAgentsPanel tab={tab === 'history' ? 'history' : 'running'}><AccountAgents owner={owner} snapshot={view?.data ?? null} snapshotFailed={view?.failed} tab={tab} setTab={setTab} /></GridAgentsPanel>}
   </>;
 }
