@@ -45,7 +45,8 @@ test('accepts one owner-only Lighthouse assertion inserted among read-only keys 
 test('refuses every other change to a reviewed order', () => {
   refuse(reviewed); // no change is not a variant
   refuse(compile([...computeBudgetInstructions(140_001, 100_000n), flightIx, guard()]));
-  refuse(compile([...computeBudgetInstructions(120_000, 100_000n), flightIx, guard()]));
+  // An assertion with the compute budget untouched is no longer refused: it is Phantom's shape (docs/specs/phantom-wallet-guards.md).
+  accept(compile([...computeBudgetInstructions(120_000, 100_000n), flightIx, guard()]));
   refuse(compile([...computeBudgetInstructions(140_000, 100_001n), flightIx, guard()]));
   refuse(compile([...computeBudgetInstructions(140_000, 100_000n), { ...flightIx, data: Uint8Array.from([7, 1, 2, 4]) }, guard()]));
   refuse(compile([...computeBudgetInstructions(140_000, 100_000n), flightIx, guard(), guard()]));

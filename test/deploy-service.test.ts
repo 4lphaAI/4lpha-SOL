@@ -742,6 +742,39 @@ describe('submit: the owner-signed agent action, exact or Solflare-changed (ruli
     assert.equal((await w.store.getAgent(p.agentId))?.state, 'running');
   });
 
+  // docs/specs/phantom-wallet-guards.md: Phantom adds assertions before and after the action and leaves the compute budget alone.
+  it("binds Phantom's guard change the same way, and refuses it with a Lighthouse memory write or with the flag off", async () => {
+    const phantom = (owner: string, p: PreparedOperation, tag: number, first = 6) => {
+      const m = getCompiledTransactionMessageDecoder().decode(Buffer.from(p.expected.messageBase64, 'base64')) as unknown as
+        { readonly instructions: readonly { readonly data?: Uint8Array }[]; readonly lifetimeToken: string };
+      const limit = Buffer.from(m.instructions[0]!.data!).readUInt32LE(1);
+      const floor = Buffer.alloc(8);
+      floor.writeBigUInt64LE(1_000_000n);
+      const guard = (d: number): Instruction => ({ programAddress: address(lighthouse), accounts: [{ address: address(owner), role: AccountRole.READONLY }],
+        data: Buffer.concat([Buffer.of(d), Buffer.from('040300', 'hex'), floor, Buffer.from('0403000001000000000000000000', 'hex')]) });
+      return compileV0Message(owner, [...computeBudgetInstructions(limit, 100_000n), guard(first), stubIx(owner, tag), guard(6)],
+        { blockhash: m.lifetimeToken as never, lastValidBlockHeight: 150n }).messageBytes;
+    };
+    {
+      const { w, owner, sign } = await signedWorld();
+      const p = await w.ops.prepareDeploy(owner, gridDraft());
+      await rejects(w.ops.submit(owner, p.operationId, (await sign(phantom(owner, p, 1, 0))).wire), 'validation_failed');
+      await rejects(w.ops.submit(owner, p.operationId, (await sign(phantom(owner, p, 7))).wire), 'validation_failed');
+      assert.deepEqual(w.broadcasts, []);
+      const s = await sign(phantom(owner, p, 1));
+      const r = await w.ops.submit(owner, p.operationId, s.wire);
+      assert.equal(r.operation.status, 'submitted');
+      assert.deepEqual(w.broadcasts, [s.wire]);
+      await rejects(w.ops.submit(owner, p.operationId, (await sign(exact(p))).wire), 'operation_pending');
+    }
+    {
+      const { w, owner, sign } = await signedWorld({ assertions: false });
+      const p = await w.ops.prepareDeploy(owner, gridDraft());
+      await rejects(w.ops.submit(owner, p.operationId, (await sign(phantom(owner, p, 1))).wire), 'validation_failed');
+      assert.deepEqual(w.broadcasts, []);
+    }
+  });
+
   it('refuses a changed message with the flag off, any other change, a foreign signature and an expired review; nothing is sent', async () => {
     {
       const { w, owner, sign, solflare } = await signedWorld({ assertions: false });

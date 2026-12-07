@@ -1,6 +1,7 @@
 import { address, getAddressEncoder, type ReadonlyUint8Array } from '@solana/kit';
 import { getAssociatedTokenAccountAddress, USDC_MINT_ADDRESS, type MintAddress } from '@ellipsis-labs/rise';
 import { decodeDepositWire } from './solflare-deposit.ts';
+import { checkWalletGuards } from './wallet-guards.ts';
 
 // The agent path's owner actions (deploy start-1, withdraw-1, revoke-1) as Solflare returns them. Solflare signs a
 // recompiled message with Lighthouse assertions added at the end: one on the owner's SOL balance, and around token
@@ -37,10 +38,16 @@ function checkTokenGuard(data: ReadonlyUint8Array, ownerBytes: ReadonlyUint8Arra
 }
 
 /**
- * Matches a wallet-returned owner action against the plane-built baseline (never one a client supplies). Returns the
+ * Matches a wallet-returned owner action against the plane-built baseline (never one a client supplies): Solflare's
+ * exact shape below, or the wallet-neutral guard grammar (Phantom, docs/specs/phantom-wallet-guards.md). Returns the
  * number of assertions added. Throws on anything else.
  */
 export async function checkOwnerOpVariant(original: Decoded, actual: Decoded, owner: string): Promise<number> {
+  try { return await checkSolflareOwnerOp(original, actual, owner); } catch { /* not Solflare's shape */ }
+  try { return checkWalletGuards(original.m, actual.m, owner); } catch { return invalid(); }
+}
+
+async function checkSolflareOwnerOp(original: Decoded, actual: Decoded, owner: string): Promise<number> {
   const a = original.m, b = actual.m;
   const added = b.instructions.length - a.instructions.length;
   if (a.staticAccounts[0] !== owner || b.staticAccounts[0] !== owner || a.lifetimeToken !== b.lifetimeToken ||

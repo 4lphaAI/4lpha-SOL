@@ -376,6 +376,20 @@ for (const opts of [{ flag: false, feeShown: true }, { flag: true, feeShown: fal
   });
 }
 
+// docs/specs/phantom-wallet-guards.md: Phantom adds its assertion and leaves the compute budget alone.
+test('a Phantom-style changed order (assertion added, compute budget untouched) is bound once under the same flag', async () => {
+  const w = await solflareWorld({ flag: true, feeShown: true });
+  const send = { operationId: w.prepared.operationId, wire: await w.sign(w.variant(0)) };
+  assert.equal((await w.post('submit', send)).status, 200);
+  assert.equal((await w.post('submit', send)).status, 200);
+  assert.deepEqual(w.counts(), { sends: 1, simulated: 1 });
+  const op = await w.store.getOperation(w.prepared.operationId);
+  assert.equal(op?.transactions[0]?.depositBinding?.hash, messageHashHex(w.variant(0)));
+  const off = await solflareWorld({ flag: false, feeShown: true });
+  assert.equal((await off.post('submit', { operationId: off.prepared.operationId, wire: await off.sign(off.variant(0)) })).status, 400);
+  assert.deepEqual(off.counts(), { sends: 0, simulated: 0 });
+});
+
 test('a Phoenix 429 during review answers 503 with a plain busy message, wrapped or not', async () => {
   const { isPhoenixRateLimit, PHOENIX_BUSY } = await import('../src/venue/phoenix/rate-limit.ts');
   const { VenueError } = await import('../src/venue/phoenix/types.ts');

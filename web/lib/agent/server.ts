@@ -125,7 +125,7 @@ async function checkChangedAndSubmit(intent: OwnerIntent, reviewed: Uint8Array, 
     await checkOwnerOpVariant(decodeOwnerOpWire(unsigned, intent.owner, false), actual, intent.owner);
     sig = tx.signatures[intent.owner as keyof typeof tx.signatures] as SignatureBytes | null | undefined;
   } catch {
-    throw new RouteRefusal('Solflare changed this transaction in a way 4lpha does not accept. Nothing was sent.', 400, WALLET_CHANGE_REFUSED);
+    throw new RouteRefusal('Your wallet changed this transaction in a way 4lpha does not accept. Nothing was sent.', 400, WALLET_CHANGE_REFUSED);
   }
   const messageBytes = new Uint8Array(tx.messageBytes);
   if (!sig || !(await verifySignature(await getPublicKeyFromAddress(address(intent.owner)), sig, messageBytes))) {
@@ -133,7 +133,7 @@ async function checkChangedAndSubmit(intent: OwnerIntent, reviewed: Uint8Array, 
   }
   const sim = await rpc.simulate(signedWire);
   if (sim.err !== null && sim.err !== undefined) {
-    throw new RouteRefusal('The transaction Solflare returned fails its simulation on the network. Nothing was sent.', 400, WALLET_CHANGE_REFUSED);
+    throw new RouteRefusal('The transaction your wallet returned fails its simulation on the network. Nothing was sent.', 400, WALLET_CHANGE_REFUSED);
   }
   const signature = getBase58Decoder().decode(sig);
   const r = await submit(operationId, signedWire);

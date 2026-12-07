@@ -156,7 +156,7 @@ export function manualRoutes(deps: AppDeps) {
             const wire = Array.isArray(p.transactions) && p.transactions.length === 1 ? p.transactions[0]?.base64 : null;
             if (typeof wire !== 'string' || typeof p.amountMicro !== 'string') throw new AppError('validation_failed');
             try {
-              if (d.walletAssertions !== true || p.walletAssertions !== true) throw new AppError('validation_failed', 'Solflare deposit checks are disabled.');
+              if (d.walletAssertions !== true || p.walletAssertions !== true) throw new AppError('validation_failed', 'Wallet-changed deposits are disabled.');
               await d.venue.verifyDepositVariant(owner, BigInt(p.amountMicro), wire, tx.messageHash, deposit);
             } catch (e) {
               const m = deposit.candidate.m;
@@ -240,7 +240,7 @@ export function manualRoutes(deps: AppDeps) {
       if (Date.parse(op.expiresAt) <= deps.now()) throw new AppError('expired');
       const stored = Array.isArray(p.transactions) && p.transactions.length === 1 ? p.transactions[0]?.base64 : null;
       try {
-        if (!live(true)) throw new AppError('validation_failed', 'Solflare order checks are disabled.');
+        if (!live(true)) throw new AppError('validation_failed', 'Wallet-changed orders are disabled.');
         if (typeof stored !== 'string' || typeof p.createConditions !== 'boolean') throw new AppError('validation_failed');
         await d.venue.verifyOrderVariant(owner, stored, tx.messageHash, p.createConditions, signed);
       } catch (e) {

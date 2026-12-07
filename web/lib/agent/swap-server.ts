@@ -144,7 +144,7 @@ export async function checkSwapUnsigned(intent: SwapIntent, wire: unknown, d: Sw
 async function checkChangedSwapAndSubmit(intent: SwapIntent, reviewed: Uint8Array, signedWire: string, d: SwapDeps, refusedCode: string,
   operationId: unknown, submit: SwapDeps['submit']) {
   if (!submit || typeof operationId !== 'string' || !/^op_[0-9a-f-]{36}$/.test(operationId)) {
-    throw new SwapRefusal('Solflare changed this swap and this server cannot relay it. Nothing was sent.', 400, refusedCode);
+    throw new SwapRefusal('Your wallet changed this swap and this server cannot relay it. Nothing was sent.', 400, refusedCode);
   }
   const unsigned = Buffer.from(getTransactionEncoder().encode({ messageBytes: reviewed as never, signatures: { [intent.owner]: null } as never })).toString('base64');
   const { market, tables } = await checkSwapOnServer(intent, reviewed, unsigned, d);
@@ -153,14 +153,14 @@ async function checkChangedSwapAndSubmit(intent: SwapIntent, reviewed: Uint8Arra
     actual = decodeSwapWire(signedWire, intent.owner, true);
     await checkSwapVariant(reviewed, actual.messageBytes, intent.owner, SWAP_ASSETS[market].mint, tables);
   } catch {
-    throw new SwapRefusal('Solflare changed this swap in a way 4lpha does not accept. Nothing was sent.', 400, refusedCode);
+    throw new SwapRefusal('Your wallet changed this swap in a way 4lpha does not accept. Nothing was sent.', 400, refusedCode);
   }
   const sig = actual.tx.signatures[intent.owner as keyof typeof actual.tx.signatures] as SignatureBytes | null | undefined;
   if (!sig || !(await verifySignature(await getPublicKeyFromAddress(address(intent.owner)), sig, actual.messageBytes))) {
     throw new SwapRefusal('The owner signature is invalid. Nothing was sent.', 400, refusedCode);
   }
   const sim = await d.rpc.simulateWithAccounts(signedWire, [intent.owner]);
-  if (sim.err !== null && sim.err !== undefined) throw new SwapRefusal('The swap Solflare returned fails its simulation. Nothing was sent.', 400, refusedCode);
+  if (sim.err !== null && sim.err !== undefined) throw new SwapRefusal('The swap your wallet returned fails its simulation. Nothing was sent.', 400, refusedCode);
   const signature = getBase58Decoder().decode(sig);
   const r = await submit(operationId, signedWire);
   if (r.signature !== signature) throw new SwapRefusal('The server bound another signature. Check the swap before signing again.', 502);
