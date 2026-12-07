@@ -14,6 +14,12 @@ Every agent appends an entry before it stops, at the top, under this header. Bot
 - Operator review package: .agents/REVIEW-trader-depth.md (scores, what changed for users, 5 sample transcripts from the qwen run, open items). Recommendation unchanged: LLM_MODEL=qwen3.8-flash.
 - Open for the plane (operator): candles interval=1h and 1d per market, funding and candles for every active market, strategies list beyond the four markets, and the live-caps + POST /v1/sigma/orders full-chain change (the one remaining step of the hotfix plan).
 
+## 2026-12-07 17:40 (ICT) - web - Opus (test infra: suite fully green; branch web/copilot-merge, local only)
+
+- `test/backgrounds.test.ts`: the "window is not defined" failures were the test, not the feature. It now stubs a minimal window (an `EventTarget` with an in-memory `localStorage`) with `vi.stubGlobal`, the same way the repo's other DOM-free tests stub `window`; no jsdom in the repo. `lib/copilot/backgrounds.ts` unchanged.
+- `test/eval/live-scenarios.test.ts` is now excluded in `vitest.config.ts` unless `SIGMA_LIVE_EVAL=1` (a file with no registered test fails in vitest, so the conditional lives in the config). With the flag set, nothing changes.
+- Tests: 807 / 807 / 0 skipped, 0 failures (74 files). tsc clean.
+
 ## 2026-12-07 17:20 (ICT) - web - Opus (FULL CHAIN, author: live full access on every active market; reviewer: Fable; branch web/copilot-merge, local only)
 
 - Spec first, own commit: `docs/specs/full-access-all-markets.md` (amends ruling 12 section 4; the operator's spec file is untouched). Markets: every active Phoenix market (the Trade screen's source); leverage up to the market's own max from metadata; all other caps unchanged (100 USDC margin, 20 a day, 10 % daily loss stop, mandatory stop with the 10 % default, kill switch, fail-closed flags).

@@ -1,8 +1,21 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BACKGROUNDS, BACKGROUND_KEY, DEFAULT_BACKGROUND, loadBackground, parseBackground, saveBackground, subscribeBackground } from "@/lib/copilot/backgrounds";
 
+/** A minimal browser window, as the repo's other DOM-free tests stub it: events plus an in-memory localStorage. */
+function fakeWindow() {
+  const store = new Map<string, string>();
+  const localStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, String(v)),
+    removeItem: (k: string) => void store.delete(k),
+    clear: () => store.clear(),
+  };
+  return Object.assign(new EventTarget(), { localStorage });
+}
+
 describe("Sigma backgrounds", () => {
-  beforeEach(() => window.localStorage.clear());
+  beforeEach(() => vi.stubGlobal("window", fakeWindow()));
+  afterEach(() => vi.unstubAllGlobals());
 
   it("offers five to eight looks with unique ids and the default among them", () => {
     expect(BACKGROUNDS.length).toBeGreaterThanOrEqual(5);
