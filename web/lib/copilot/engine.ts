@@ -32,7 +32,8 @@ export type PlaneReads = {
   strategies(): Promise<Strategy[]>;
   markets(): Promise<unknown>;
   funding(symbol: string, source: string): Promise<unknown>;
-  candles?(symbol: string): Promise<unknown>;
+  /** Candles for one market; interval defaults to 4h. A series for another interval is ignored by the brief. */
+  candles?(symbol: string, interval?: "1h" | "4h" | "1d"): Promise<unknown>;
   /** True when the data is fixtures, not live. */
   readonly sample?: boolean;
   /** True when markets, funding and candles are live even though strategy data is sample (no plane yet). */
@@ -593,19 +594,32 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       const found = findMarket(u, asked);
       if (!found && u.markets.length) return JSON.stringify(notAMarket(asked, u));
       const symbol = found?.symbol ?? asked.toUpperCase();
-      const [markets, candles, funding, strategies] = await Promise.all([
+      const candlesOf = (sym: string, tf: "1h" | "4h" | "1d") => (plane.candles ? plane.candles(sym, tf).catch(() => null) : Promise.resolve(null));
+      const [markets, candles, candles1h, candles1d, btcCandles, funding, strategies] = await Promise.all([
         plane.markets().then((l) => withUniverseMarkets(l, u)).catch(() => withUniverseMarkets([], u)),
-        plane.candles ? plane.candles(symbol).catch(() => null) : Promise.resolve(null),
+        candlesOf(symbol, "4h"),
+        candlesOf(symbol, "1h"),
+        candlesOf(symbol, "1d"),
+        symbol === "BTC" ? Promise.resolve(null) : candlesOf("BTC", "4h"),
         plane.funding(symbol, "phoenix").catch(() => null),
         plane.strategies().catch(() => [] as Strategy[]),
       ]);
-      const brief = buildBrief({ symbol, markets, candles, funding, carry: carryOnRegistry(strategies.find((x) => x.id === "neutral-carry"), u), live: !plane.sample || !!plane.liveMarkets });
+      const carry = carryOnRegistry(strategies.find((x) => x.id === "neutral-carry"), u);
+      const brief = buildBrief({ symbol, markets, candles, candles1h, candles1d, btcCandles, indexPrice: found?.indexPrice ?? null, funding, carry, live: !plane.sample || !!plane.liveMarkets });
+      const grid = strategies.find((x) => x.id === "grid");
+      const ways = {
+        normalOrder: true,
+        grid: !!grid && grid.markets.includes(symbol),
+        neutralCarry: !!carry && carry.markets.includes(symbol),
+        spotCollateral: collateralFor(u, symbol)?.asset ?? null,
+        note: collateralFor(u, symbol) ? "Spot collateral is accepted, so carry (funding arbitrage) is possible where neutralCarry is true." : `Phoenix does not accept ${symbol} as spot collateral, so no carry on it: offer a normal order${!!grid && grid.markets.includes(symbol) ? " or Grid" : ""}, which the user places themselves.`,
+      };
       const cardId = `b_${symbol}`;
       if (!session.shownCards.has(cardId)) {
         session.shownCards.add(cardId);
         emitBlock(emit, "brief", 1, brief);
       }
-      return JSON.stringify({ ...briefForModel(brief), sources: [sourceRef("phoenix", "Phoenix market data", markets)] });
+      return JSON.stringify({ ...briefForModel(brief), waysToActWith4lpha: ways, sources: [sourceRef("phoenix", "Phoenix market data", markets)] });
     }
     case "market_snapshot": {
       const u = await universeOf(plane);

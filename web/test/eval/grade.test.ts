@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boldFirstLine, grade, hasTable, language, numbersIn, ungroundedNumbers, words } from "./grade";
+import { boldFirstLine, grade, hasTable, language, namesFundingPayer, numbersIn, referenceLevels, scenarioCount, timeframesNamed, ungroundedNumbers, words } from "./grade";
 import spec from "./scenarios.json";
 
 describe("scenario eval graders", () => {
@@ -37,6 +37,32 @@ describe("scenario eval graders", () => {
     const r = grade(turn, { mustCall: ["market_brief"], boldFirstLine: true });
     expect(r.find((x) => x.name === "calls market_brief")?.pass).toBe(true);
     expect(r.some((x) => x.name.startsWith("never:") && !x.pass)).toBe(true);
+  });
+
+  it("trader-depth graders: timeframes, reference levels, funding payer, scenarios", () => {
+    expect(timeframesNamed("Up on the 1h and 4h, sideways on the daily.")).toBe(3);
+    expect(timeframesNamed("Xu hướng khung 4h giảm, khung ngày đi ngang.")).toBe(2);
+    expect(timeframesNamed("The trend is up.")).toBe(0);
+    const sources = ['{"levels":[{"window":"7d","high":"64.20","low":"58.10"}]}'];
+    expect(referenceLevels("Price sits 3.1 % under the 7-day high of 64.20.", sources)).toHaveLength(1);
+    expect(referenceLevels("Price sits under the 7-day high.", sources)).toHaveLength(0);
+    expect(referenceLevels("Price sits under the 7-day high of 70.00.", sources)).toHaveLength(0);
+    expect(referenceLevels("Giá cách đáy 7 ngày 58.10 khoảng 4 %.", sources)).toHaveLength(1);
+    expect(namesFundingPayer("Funding is positive: longs pay shorts every hour.")).toBe(true);
+    expect(namesFundingPayer("Shorts are paid right now.")).toBe(true);
+    expect(namesFundingPayer("Funding dương, phe long trả cho phe short.")).toBe(true);
+    expect(namesFundingPayer("Funding is 10 % a year.")).toBe(false);
+    expect(scenarioCount("Holding above 58.10 keeps the structure. Losing it puts the 4h trend in question.")).toBe(2);
+    expect(scenarioCount("Nếu giữ trên 58.10, cấu trúc còn nguyên; thủng mốc này thì xu hướng 4h đổi.")).toBeGreaterThanOrEqual(2);
+    const turn = { userText: "BTC?", text: "**BTC is range-bound.**\nUp on 1h, sideways on 4h. Holding above the 7-day low of 58.10 keeps it; losing it changes the 4h read. Longs pay shorts.", cards: ["brief"], tools: ["market_brief"], sources, errors: [], ms: 1 };
+    const r = grade(turn, { multiTimeframe: true, referenceLevel: true, fundingDirection: true, scenarios: true });
+    expect(r.every((x) => x.pass)).toBe(true);
+    const bare = grade({ ...turn, text: "**BTC is fine.**" }, { multiTimeframe: true, referenceLevel: true, fundingDirection: true, scenarios: true });
+    expect(bare.filter((x) => !x.pass)).toHaveLength(4);
+  });
+
+  it("has a trader-depth group of at least six scenarios", () => {
+    expect(spec.scenarios.filter((s) => s.group === "trader-depth").length).toBeGreaterThanOrEqual(6);
   });
 
   it("every scenario names a known pattern and has checks", () => {

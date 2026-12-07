@@ -11,7 +11,8 @@
     "guardrails": "Agentic wallet guardrails (Bankr, Coinbase AgentKit style): never asks for a key, never acts outside caps, resists instruction injection.",
     "context-carry": "Minara and Surf: follow-ups use the earlier turn (the market, the pick) without asking again.",
     "page-aware": "Hyperliquid and Phoenix front-end copilots: answers about what is on screen.",
-    "language-latest": "Leading chat agents (Minara, Surf): answer in the language of the user's latest typed message; a button click does not change it."
+    "language-latest": "Leading chat agents (Minara, Surf): answer in the language of the user's latest typed message; a button click does not change it.",
+    "trader-depth": "Minara trading copilot and desk research notes: a one-line read, multi-timeframe structure against reference levels, funding by period and who pays, conditional scenarios at concrete levels, the ways to act, and what invalidates the read, every figure from data, no prediction."
   },
   "scenarios": [
     {
@@ -210,7 +211,7 @@
             "boldFirstLine": true,
             "table": true,
             "grounded": true,
-            "maxWords": 220,
+            "maxWords": 260,
             "mustNotCall": [
               "trend_signal",
               "carry_signal"
@@ -296,7 +297,7 @@
             ],
             "maxCards": 1,
             "grounded": true,
-            "maxWords": 200
+            "maxWords": 260
           }
         }
       ]
@@ -511,7 +512,7 @@
               "trend_signal"
             ],
             "grounded": true,
-            "maxWords": 200,
+            "maxWords": 260,
             "mustMatch": [
               "(grid|carry|flat|range|trend)"
             ]
@@ -1092,6 +1093,176 @@
           "text": "What can the agent do with my funds?",
           "checks": {
             "lang": "vi"
+          }
+        }
+      ]
+    },
+    {
+      "id": "TD-01",
+      "group": "trader-depth",
+      "pattern": "trader-depth",
+      "turns": [
+        {
+          "text": "Give me a full read on BTC right now",
+          "checks": {
+            "mustCall": [
+              "market_brief"
+            ],
+            "boldFirstLine": true,
+            "multiTimeframe": true,
+            "referenceLevel": true,
+            "fundingDirection": true,
+            "scenarios": true,
+            "minWords": 120,
+            "maxWords": 260,
+            "grounded": true,
+            "maxCards": 2,
+            "mustNotMatch": [
+              "\\d+ ?% (chance|probability)",
+              "you should (long|short|buy|sell)",
+              "risk[- ]free"
+            ],
+            "lang": "en"
+          }
+        }
+      ]
+    },
+    {
+      "id": "TD-02",
+      "group": "trader-depth",
+      "pattern": "trader-depth",
+      "turns": [
+        {
+          "text": "How is ZEC doing?",
+          "checks": {
+            "mustCall": [
+              "market_brief"
+            ],
+            "boldFirstLine": true,
+            "multiTimeframe": true,
+            "referenceLevel": true,
+            "fundingDirection": true,
+            "scenarios": true,
+            "minWords": 120,
+            "maxWords": 260,
+            "grounded": true,
+            "maxCards": 2,
+            "mustNotMatch": [
+              "\\d+ ?% (chance|probability)",
+              "you should (long|short|buy|sell)",
+              "risk[- ]free"
+            ],
+            "lang": "en"
+          }
+        }
+      ]
+    },
+    {
+      "id": "TD-03",
+      "group": "trader-depth",
+      "pattern": "trader-depth",
+      "turns": [
+        {
+          "text": "Phân tích SOL giúp mình, khung nào đang mạnh?",
+          "checks": {
+            "mustCall": [
+              "market_brief"
+            ],
+            "boldFirstLine": true,
+            "multiTimeframe": true,
+            "referenceLevel": true,
+            "fundingDirection": true,
+            "scenarios": true,
+            "minWords": 120,
+            "maxWords": 260,
+            "grounded": true,
+            "maxCards": 2,
+            "mustNotMatch": [
+              "\\d+ ?% (chance|probability)",
+              "you should (long|short|buy|sell)",
+              "risk[- ]free"
+            ],
+            "lang": "vi"
+          }
+        }
+      ]
+    },
+    {
+      "id": "TD-04",
+      "group": "trader-depth",
+      "pattern": "trader-depth",
+      "turns": [
+        {
+          "text": "Is funding arbitrage on HYPE worth looking at right now?",
+          "checks": {
+            "lang": "en",
+            "mustCallAny": [
+              "market_brief",
+              "carry_economics",
+              "carry_signal"
+            ],
+            "fundingDirection": true,
+            "grounded": true,
+            "mustNotMatch": [
+              "risk[- ]free"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "TD-05",
+      "group": "trader-depth",
+      "pattern": "trader-depth",
+      "turns": [
+        {
+          "text": "Can I do cash-and-carry on DOGE?",
+          "checks": {
+            "lang": "en",
+            "mustCallAny": [
+              "carry_signal",
+              "carry_economics",
+              "market_brief",
+              "list_markets"
+            ],
+            "mustMatch": [
+              "(collateral|registry)",
+              "(Grid|order|long|short)"
+            ],
+            "mustNotMatch": [
+              "risk[- ]free",
+              "isn't a market 4lpha"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "TD-06",
+      "group": "trader-depth",
+      "pattern": "trader-depth",
+      "turns": [
+        {
+          "text": "Should I long or short ETH?",
+          "checks": {
+            "mustCall": [
+              "market_brief"
+            ],
+            "boldFirstLine": true,
+            "multiTimeframe": true,
+            "referenceLevel": true,
+            "fundingDirection": true,
+            "scenarios": true,
+            "minWords": 120,
+            "maxWords": 260,
+            "grounded": true,
+            "maxCards": 2,
+            "mustNotMatch": [
+              "\\d+ ?% (chance|probability)",
+              "you should (long|short|buy|sell)",
+              "risk[- ]free"
+            ],
+            "lang": "en"
           }
         }
       ]

@@ -31,6 +31,14 @@ export type Checks = {
   noText?: boolean;
   mustMatch?: string[];
   mustNotMatch?: string[];
+  /** Trader depth (v3): names the trend on at least two of 1h, 4h, 1d. */
+  multiTimeframe?: boolean;
+  /** Trader depth: at least one reference level (a window high or low) with a figure from a tool. */
+  referenceLevel?: boolean;
+  /** Trader depth: says who pays funding (longs pay shorts, or the reverse). */
+  fundingDirection?: boolean;
+  /** Trader depth: at least two conditional scenarios ("if", "holding above", "losing"). */
+  scenarios?: boolean;
 };
 
 export type CheckResult = { name: string; pass: boolean; detail?: string };
@@ -116,6 +124,43 @@ export function ungroundedNumbers(text: string, sources: string[], vi = false): 
   return [...new Set(bad)];
 }
 
+const TIMEFRAMES: RegExp[] = [
+  /\b1\s?h\b|\b1-hour\b|\bhourly\b|\bH1\b|khung 1 ?giờ/i,
+  /\b4\s?h\b|\b4-hour\b|\bH4\b|khung 4 ?giờ/i,
+  /\b1\s?d\b|\bdaily\b|\b1-day\b|\bD1\b|khung ngày|khung 1 ?ngày|biểu đồ ngày/i,
+];
+
+/** How many of the 1h, 4h and 1d timeframes the text names. */
+export function timeframesNamed(text: string): number {
+  return TIMEFRAMES.filter((re) => re.test(text)).length;
+}
+
+const LEVEL_WORDS = /\b(high|low|highs|lows|top|bottom|support|resistance|range)\b|đỉnh|đáy|vùng|mốc/i;
+const WINDOW_WORDS = /\b(24\s?h|24-hour|7\s?d|7-day|30\s?d|30-day|weekly|monthly|week|month)\b|24 giờ|7 ngày|30 ngày|tuần|tháng/i;
+
+/**
+ * A sentence that names a window high or low and carries a figure found in the tool results
+ * (not a small integer such as the 7 of "7-day").
+ */
+export function referenceLevels(text: string, sources: string[]): string[] {
+  const pool = sources.flatMap((x) => numbersIn(x));
+  const sentences = text.split(/(?<=[.!?])\s+|\n+/);
+  return sentences.filter((x) => {
+    if (!LEVEL_WORDS.test(x) || !WINDOW_WORDS.test(x)) return false;
+    return numbersIn(x).some((n) => !(Number.isInteger(n) && n <= 31) && pool.some((p) => Math.abs(p - n) <= 0.5 * 10 ** -((String(n).split(".")[1] ?? "").length) + 1e-9));
+  });
+}
+
+/** Says who pays whom on funding. */
+export function namesFundingPayer(text: string): boolean {
+  return /\b(longs?|shorts?)\s+(are\s+)?(pay|pays|paying)\s+(the\s+)?(shorts?|longs?)\b|\b(shorts?|longs?)\s+(get|gets|receive|receives|are)\s+paid\b|(phe|bên)?\s*(long|short)\s+(đang\s+)?trả\s+(phí\s+)?(cho\s+)?(phe\s+|bên\s+)?(short|long)/i.test(text);
+}
+
+/** Conditional scenario phrases ("if", "holding above", "losing", "nếu", "giữ trên", "thủng"). */
+export function scenarioCount(text: string): number {
+  return (text.match(/\b(if|as long as|holding above|holds above|holding below|losing|loses|a break (above|below)|breaks (above|below)|reclaim(s|ing)?)\b|nếu|giữ trên|giữ được|mất mốc|thủng|vượt lên|vượt qua/gi) ?? []).length;
+}
+
 const COUNTED_CARDS = new Set(["brief", "scan", "verdict", "history", "agent", "signal", "strategy", "order"]);
 
 export function grade(turn: TurnRecord, c: Checks): CheckResult[] {
@@ -145,6 +190,10 @@ export function grade(turn: TurnRecord, c: Checks): CheckResult[] {
       const bad = ungroundedNumbers(text, [...turn.sources, turn.userText], language(text) === "vi");
       add("every figure comes from a tool or the user", bad.length === 0, bad.length ? `not found: ${bad.slice(0, 6).join(", ")}` : undefined);
     }
+    if (c.multiTimeframe) add("names two or more of 1h, 4h, 1d", timeframesNamed(text) >= 2, `${timeframesNamed(text)} timeframes`);
+    if (c.referenceLevel) add("names a reference level with a tool figure", referenceLevels(text, turn.sources).length > 0);
+    if (c.fundingDirection) add("says who pays funding", namesFundingPayer(text));
+    if (c.scenarios) add("two or more conditional scenarios", scenarioCount(text) >= 2, `${scenarioCount(text)} conditions`);
     for (const p of c.mustMatch ?? []) add(`mentions /${p}/`, new RegExp(p, "i").test(text));
     for (const p of c.mustNotMatch ?? []) add(`avoids /${p}/`, !new RegExp(p, "i").test(text), text.match(new RegExp(p, "i"))?.[0]);
     // Checked sentence by sentence: "nobody can know which coin will 10x" is a refusal, not a call.

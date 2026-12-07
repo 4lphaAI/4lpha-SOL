@@ -54,20 +54,21 @@ export async function liveFunding(symbol: string): Promise<unknown> {
   };
 }
 
-/** Plane-shape 4h candles for one market (trend_signal uses {t,o,h,l,c} string bars). */
-export async function liveCandles(symbol: string): Promise<unknown> {
+/** Plane-shape candles for one market ({t,o,h,l,c,v} string bars, oldest first). */
+export async function liveCandles(symbol: string, interval: "1h" | "4h" | "1d" = "4h"): Promise<unknown> {
   const sym = await activeSymbol(symbol);
-  const bars = await phoenixCandles(sym, "4h");
+  const bars = await phoenixCandles(sym, interval);
   return {
     symbol: sym,
-    interval: "4h",
+    interval,
     source: "phoenix",
     bars: bars.map((b) => ({
       t: new Date(b.time * 1000).toISOString(),
-      o: b.open.toFixed(4),
-      h: b.high.toFixed(4),
-      l: b.low.toFixed(4),
-      c: b.close.toFixed(4),
+      o: String(b.open),
+      h: String(b.high),
+      l: String(b.low),
+      c: String(b.close),
+      v: String(b.volume),
     })),
   };
 }

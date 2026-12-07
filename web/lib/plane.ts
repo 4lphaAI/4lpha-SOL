@@ -34,8 +34,8 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
       if (path === "/v1/markets") return (await liveMarkets()) as unknown as T;
       const fundingM = /^\/v1\/markets\/([^/]+)\/funding/.exec(path);
       if (fundingM) return (await liveFunding(fundingM[1]!)) as unknown as T;
-      const candleM = /^\/v1\/markets\/([^/]+)\/candles/.exec(path);
-      if (candleM) return (await liveCandles(candleM[1]!)) as unknown as T;
+      const candleM = /^\/v1\/markets\/([^/]+)\/candles\?interval=(1h|4h|1d)/.exec(path);
+      if (candleM) return (await liveCandles(candleM[1]!, candleM[2] as "1h" | "4h" | "1d")) as unknown as T;
     }
     return fixtureGet<T>(path);
   }
@@ -79,8 +79,8 @@ export const plane = {
   funding: (symbol: string, source: string) =>
     call<unknown>("GET", `/v1/markets/${encodeURIComponent(symbol)}/funding?source=${encodeURIComponent(source)}&interval=1h`),
   balances: (owner: string) => call<unknown>("GET", `/v1/wallets/${encodeURIComponent(owner)}/balances`),
-  candles: (symbol: string) =>
-    call<unknown>("GET", `/v1/markets/${encodeURIComponent(symbol)}/candles?interval=4h&limit=120`),
+  candles: (symbol: string, interval: "1h" | "4h" | "1d" = "4h") =>
+    call<unknown>("GET", `/v1/markets/${encodeURIComponent(symbol)}/candles?interval=${interval}&limit=${interval === "4h" ? 300 : 200}`),
   backtest: (strategyId: string) => call<unknown>("GET", `/v1/strategies/${encodeURIComponent(strategyId)}/backtest`),
   /** The owner's agents, newest first (docs/API.md `GET /v1/owners/:owner/agents`). */
   ownerAgents: (owner: string) => call<unknown[]>("GET", `/v1/owners/${encodeURIComponent(owner)}/agents`),

@@ -2,7 +2,7 @@
 // Same regime rule as the Regime Switch backtest: ADX(14, 4h) below 20 is range, above 25 is trend.
 // It describes the recent trend; it is not a forecast and its hit rate is unmeasured.
 
-export type Bar = { t: string; o: string; h: string; l: string; c: string };
+export type Bar = { t: string; o: string; h: string; l: string; c: string; v?: string };
 export type Trend = "up" | "down" | "range" | "unclear" | "unknown";
 
 export const MIN_BARS = 60;

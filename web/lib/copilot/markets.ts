@@ -3,7 +3,7 @@
 // a Neutral Carry). Read live, cached on the server; a failed refresh keeps the last good list; with no
 // good list yet, the fixture markets (offline tests, development without network).
 import { cached } from "../market/cache";
-import { phoenixTradeMarkets } from "../market/phoenix";
+import { phoenixTickersFor, phoenixTradeMarkets } from "../market/phoenix";
 import { fixtureGet } from "../fixturePlane";
 import type { Market } from "../types";
 
@@ -21,6 +21,8 @@ export type MarketRow = {
   openInterestUsd: number;
   maxLeverage: number;
   fundingHourlyPct: number;
+  /** Phoenix's index (oracle) price, when the stats endpoint gave one. */
+  indexPrice?: number;
 };
 
 /** A spot asset Phoenix accepts as collateral, and the perp market it hedges. */
@@ -87,6 +89,8 @@ export async function phoenixCollateralAssets(): Promise<CollateralAsset[]> {
 export async function loadPhoenixUniverse(): Promise<MarketUniverse> {
   const [list, collateral] = await Promise.all([phoenixTradeMarkets(Number.MAX_SAFE_INTEGER), phoenixCollateralAssets()]);
   if (list.length === 0) throw new Error("Phoenix listed no markets");
+  // Same stats call (cached), read for the index price only.
+  const index = new Map((await phoenixTickersFor(list.map((m) => m.symbol)).catch(() => [])).map((t) => [t.symbol, t.indexPrice]));
   return {
     source: "phoenix",
     asOf: new Date().toISOString(),
@@ -99,6 +103,7 @@ export async function loadPhoenixUniverse(): Promise<MarketUniverse> {
       openInterestUsd: m.openInterestUsd,
       maxLeverage: m.maxLeverage,
       fundingHourlyPct: m.fundingHourlyPct,
+      ...(Number.isFinite(index.get(m.symbol)) && index.get(m.symbol)! > 0 ? { indexPrice: index.get(m.symbol)! } : {}),
     })),
     collateral,
   };
