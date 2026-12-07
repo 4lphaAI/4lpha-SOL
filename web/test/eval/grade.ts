@@ -71,7 +71,7 @@ export function hasTable(text: string): boolean {
 
 export function boldFirstLine(text: string): boolean {
   const first = text.split("\n").find((l) => l.trim());
-  return !!first && /^\s*\*\*[^*]{6,}\*\*/.test(first);
+  return !!first && /^\s*\*\*[^*]{2,}\*\*/.test(first);
 }
 
 export function language(text: string): "vi" | "en" {

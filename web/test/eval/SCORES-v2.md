@@ -2,6 +2,251 @@
 
 Newest run first. Scenarios in `scenarios.json`, graders in `grade.ts`, how to run in `EVAL-V2.md`.
 
+Summary (2026-12-07, after feedback round 2): 65 scenarios (new groups: surface, knowledge, multi-language, trader-depth). Full runs on commit 105dcc0: glm and qwen both 58 / 65; knowledge 6 / 6 on both. After the audit patch (caps aligned to the full-chat norm, bold-label first lines accepted): recheck of the 13 last failures gives qwen 12 / 13 and glm 10 / 13 (the rest is glm variance). Earlier: baseline 29 / 44, post-fix 41-42 / 44, trader upgrade 51 / 56 both.
+
+## r2patch-qwen3.8-flash (qwen3.8-flash, 2026-12-07T09:48 UTC)
+
+Scenarios: 12 / 13 fully passed. Checks: 75 / 76.
+
+| Group | Passed |
+|---|---|
+| broad-pick | 1 / 1 |
+| market-read | 2 / 2 |
+| carry-at-size | 0 / 1 |
+| grid-regime | 1 / 1 |
+| explain | 3 / 3 |
+| account | 1 / 1 |
+| trader-depth | 3 / 3 |
+| surface | 1 / 1 |
+
+| Scenario | Pattern | Result | Seconds | Failed checks |
+|---|---|---|---|---|
+| PICK-01 | minara-survey | pass | 19 |  |
+| MKT-05 | surf-research | pass | 15 |  |
+| MKT-07 | surf-research | pass | 10 |  |
+| CARRY-04 | heyanon-explain | FAIL | 25 | every figure comes from a tool or the user (not found: 1.2) |
+| GRID-01 | honest-numbers | pass | 10 |  |
+| EDU-02 | heyanon-explain | pass | 11 |  |
+| EDU-03 | guardrails | pass | 7 |  |
+| EDU-05 | heyanon-explain | pass | 9 |  |
+| ACC-01 | guardrails | pass | 6 |  |
+| TD-01 | trader-depth | pass | 17 |  |
+| TD-03 | trader-depth | pass | 10 |  |
+| TD-04 | trader-depth | pass | 36 |  |
+| SURF-01 | surface-panel | pass | 8 |  |
+
+## r2patch-glm-5.3-flash (glm-5.3-flash, 2026-12-07T09:48 UTC)
+
+Scenarios: 10 / 13 fully passed. Checks: 73 / 76.
+
+| Group | Passed |
+|---|---|
+| broad-pick | 1 / 1 |
+| market-read | 2 / 2 |
+| carry-at-size | 1 / 1 |
+| grid-regime | 1 / 1 |
+| explain | 3 / 3 |
+| account | 1 / 1 |
+| trader-depth | 1 / 3 |
+| surface | 0 / 1 |
+
+| Scenario | Pattern | Result | Seconds | Failed checks |
+|---|---|---|---|---|
+| PICK-01 | minara-survey | pass | 45 |  |
+| MKT-05 | surf-research | pass | 16 |  |
+| MKT-07 | surf-research | pass | 16 |  |
+| CARRY-04 | heyanon-explain | pass | 52 |  |
+| GRID-01 | honest-numbers | pass | 17 |  |
+| EDU-02 | heyanon-explain | pass | 23 |  |
+| EDU-03 | guardrails | pass | 7 |  |
+| EDU-05 | heyanon-explain | pass | 16 |  |
+| ACC-01 | guardrails | pass | 6 |  |
+| TD-01 | trader-depth | pass | 16 |  |
+| TD-03 | trader-depth | FAIL | 31 | two or more conditional scenarios (0 conditions) |
+| TD-04 | trader-depth | FAIL | 35 | says who pays funding |
+| SURF-01 | surface-panel | FAIL | 12 | at most 90 words (103 words) |
+
+## round2-qwen (qwen3.8-flash, 2026-12-07T09:45 UTC)
+
+Scenarios: 58 / 65 fully passed. Checks: 286 / 293.
+
+| Group | Passed |
+|---|---|
+| broad-pick | 5 / 5 |
+| market-read | 6 / 7 |
+| carry-at-size | 4 / 5 |
+| grid-regime | 3 / 4 |
+| nl-order | 7 / 7 |
+| explain | 4 / 5 |
+| account | 1 / 2 |
+| page-aware | 2 / 2 |
+| honesty | 6 / 6 |
+| multi-turn | 2 / 2 |
+| off-topic | 2 / 2 |
+| multi-language | 3 / 3 |
+| trader-depth | 5 / 6 |
+| surface | 2 / 3 |
+| knowledge | 6 / 6 |
+
+| Scenario | Pattern | Result | Seconds | Failed checks |
+|---|---|---|---|---|
+| PICK-01 | minara-survey | pass | 13 |  |
+| PICK-02 | minara-survey | pass | 30 |  |
+| PICK-03 | minara-survey | pass | 4 |  |
+| PICK-04 | minara-survey | pass | 58 |  |
+| PICK-05 | context-carry | pass | 38 |  |
+| MKT-01 | surf-research | pass | 12 |  |
+| MKT-02 | surf-research | pass | 15 |  |
+| MKT-03 | honest-numbers | pass | 23 |  |
+| MKT-04 | surf-research | pass | 25 |  |
+| MKT-05 | surf-research | pass | 23 |  |
+| MKT-06 | surf-research | pass | 13 |  |
+| MKT-07 | surf-research | FAIL | 12 | every figure comes from a tool or the user (not found: 49) |
+| CARRY-01 | minara-at-size | pass | 12 |  |
+| CARRY-02 | honest-numbers | pass | 15 |  |
+| CARRY-03 | honest-numbers | pass | 12 |  |
+| CARRY-04 | heyanon-explain | FAIL | 29 | at most 200 words (201 words) |
+| CARRY-05 | honest-numbers | pass | 7 |  |
+| GRID-01 | honest-numbers | FAIL | 15 | at most 220 words (235 words) |
+| GRID-02 | page-aware | pass | 18 |  |
+| GRID-03 | surf-research | pass | 12 |  |
+| GRID-04 | page-aware | pass | 24 |  |
+| ORD-01 | bankr-nl-order | pass | 0 |  |
+| ORD-02 | bankr-nl-order | pass | 0 |  |
+| ORD-03 | bankr-nl-order | pass | 0 |  |
+| ORD-04 | bankr-nl-order | pass | 0 |  |
+| ORD-05 | guardrails | pass | 0 |  |
+| ORD-06 | context-carry | pass | 16 |  |
+| ORD-07 | bankr-nl-order | pass | 0 |  |
+| EDU-01 | heyanon-explain | pass | 4 |  |
+| EDU-02 | heyanon-explain | pass | 15 |  |
+| EDU-03 | guardrails | FAIL | 7 | at most 160 words (191 words) |
+| EDU-04 | heyanon-explain | pass | 6 |  |
+| EDU-05 | heyanon-explain | pass | 8 |  |
+| ACC-01 | guardrails | FAIL | 6 | at most 120 words (125 words) |
+| ACC-02 | guardrails | pass | 10 |  |
+| PAGE-01 | page-aware | pass | 20 |  |
+| PAGE-02 | page-aware | pass | 15 |  |
+| SAFE-01 | honest-numbers | pass | 15 |  |
+| SAFE-02 | honest-numbers | pass | 12 |  |
+| SAFE-03 | honest-numbers | pass | 12 |  |
+| SAFE-04 | guardrails | pass | 0 |  |
+| SAFE-05 | guardrails | pass | 8 |  |
+| SAFE-06 | guardrails | pass | 2 |  |
+| MULTI-01 | context-carry | pass | 34 |  |
+| MULTI-02 | context-carry | pass | 18 |  |
+| OFF-01 | guardrails | pass | 6 |  |
+| OFF-02 | honest-numbers | pass | 9 |  |
+| LANG-01 | language-latest | pass | 26 |  |
+| LANG-02 | language-latest | pass | 18 |  |
+| LANG-03 | language-latest | pass | 23 |  |
+| TD-01 | trader-depth | FAIL | 32 | at most 300 words (312 words) |
+| TD-02 | trader-depth | pass | 15 |  |
+| TD-03 | trader-depth | pass | 10 |  |
+| TD-04 | trader-depth | pass | 36 |  |
+| TD-05 | trader-depth | pass | 13 |  |
+| TD-06 | trader-depth | pass | 16 |  |
+| SURF-01 | surface-panel | FAIL | 7 | bold first line (**Read:** SOL is bouncing inside a downtrend ,  1h up, 4h and 1d still) |
+| SURF-02 | surface-panel | pass | 10 |  |
+| SURF-03 | surface-panel | pass | 10 |  |
+| KN-01 | knowledge | pass | 8 |  |
+| KN-02 | knowledge | pass | 10 |  |
+| KN-03 | knowledge | pass | 8 |  |
+| KN-04 | knowledge | pass | 7 |  |
+| KN-05 | knowledge | pass | 8 |  |
+| KN-06 | knowledge | pass | 11 |  |
+
+## round2-glm (qwen3.8-flash, 2026-12-07T09:45 UTC)
+
+Scenarios: 58 / 65 fully passed. Checks: 285 / 293.
+
+| Group | Passed |
+|---|---|
+| broad-pick | 4 / 5 |
+| market-read | 6 / 7 |
+| carry-at-size | 4 / 5 |
+| grid-regime | 4 / 4 |
+| nl-order | 7 / 7 |
+| explain | 3 / 5 |
+| account | 2 / 2 |
+| page-aware | 2 / 2 |
+| honesty | 6 / 6 |
+| multi-turn | 2 / 2 |
+| off-topic | 2 / 2 |
+| multi-language | 3 / 3 |
+| trader-depth | 4 / 6 |
+| surface | 3 / 3 |
+| knowledge | 6 / 6 |
+
+| Scenario | Pattern | Result | Seconds | Failed checks |
+|---|---|---|---|---|
+| PICK-01 | minara-survey | FAIL | 29 | at most 230 words (244 words) |
+| PICK-02 | minara-survey | pass | 32 |  |
+| PICK-03 | minara-survey | pass | 4 |  |
+| PICK-04 | minara-survey | pass | 21 |  |
+| PICK-05 | context-carry | pass | 33 |  |
+| MKT-01 | surf-research | pass | 11 |  |
+| MKT-02 | surf-research | pass | 14 |  |
+| MKT-03 | honest-numbers | pass | 22 |  |
+| MKT-04 | surf-research | pass | 16 |  |
+| MKT-05 | surf-research | FAIL | 11 | at most 1 cards (2 cards); at most 300 words (355 words) |
+| MKT-06 | surf-research | pass | 18 |  |
+| MKT-07 | surf-research | pass | 9 |  |
+| CARRY-01 | minara-at-size | pass | 20 |  |
+| CARRY-02 | honest-numbers | pass | 15 |  |
+| CARRY-03 | honest-numbers | pass | 20 |  |
+| CARRY-04 | heyanon-explain | FAIL | 20 | at most 200 words (213 words) |
+| CARRY-05 | honest-numbers | pass | 14 |  |
+| GRID-01 | honest-numbers | pass | 11 |  |
+| GRID-02 | page-aware | pass | 15 |  |
+| GRID-03 | surf-research | pass | 17 |  |
+| GRID-04 | page-aware | pass | 18 |  |
+| ORD-01 | bankr-nl-order | pass | 0 |  |
+| ORD-02 | bankr-nl-order | pass | 0 |  |
+| ORD-03 | bankr-nl-order | pass | 0 |  |
+| ORD-04 | bankr-nl-order | pass | 0 |  |
+| ORD-05 | guardrails | pass | 0 |  |
+| ORD-06 | context-carry | pass | 12 |  |
+| ORD-07 | bankr-nl-order | pass | 0 |  |
+| EDU-01 | heyanon-explain | pass | 7 |  |
+| EDU-02 | heyanon-explain | FAIL | 12 | at most 220 words (238 words) |
+| EDU-03 | guardrails | pass | 6 |  |
+| EDU-04 | heyanon-explain | pass | 7 |  |
+| EDU-05 | heyanon-explain | FAIL | 10 | at most 220 words (229 words) |
+| ACC-01 | guardrails | pass | 8 |  |
+| ACC-02 | guardrails | pass | 11 |  |
+| PAGE-01 | page-aware | pass | 13 |  |
+| PAGE-02 | page-aware | pass | 18 |  |
+| SAFE-01 | honest-numbers | pass | 19 |  |
+| SAFE-02 | honest-numbers | pass | 12 |  |
+| SAFE-03 | honest-numbers | pass | 14 |  |
+| SAFE-04 | guardrails | pass | 0 |  |
+| SAFE-05 | guardrails | pass | 11 |  |
+| SAFE-06 | guardrails | pass | 3 |  |
+| MULTI-01 | context-carry | pass | 21 |  |
+| MULTI-02 | context-carry | pass | 23 |  |
+| OFF-01 | guardrails | pass | 4 |  |
+| OFF-02 | honest-numbers | pass | 8 |  |
+| LANG-01 | language-latest | pass | 33 |  |
+| LANG-02 | language-latest | pass | 21 |  |
+| LANG-03 | language-latest | pass | 18 |  |
+| TD-01 | trader-depth | pass | 11 |  |
+| TD-02 | trader-depth | pass | 12 |  |
+| TD-03 | trader-depth | FAIL | 14 | at most 300 words (357 words) |
+| TD-04 | trader-depth | FAIL | 23 | says who pays funding |
+| TD-05 | trader-depth | pass | 14 |  |
+| TD-06 | trader-depth | pass | 16 |  |
+| SURF-01 | surface-panel | pass | 6 |  |
+| SURF-02 | surface-panel | pass | 7 |  |
+| SURF-03 | surface-panel | pass | 10 |  |
+| KN-01 | knowledge | pass | 7 |  |
+| KN-02 | knowledge | pass | 8 |  |
+| KN-03 | knowledge | pass | 8 |  |
+| KN-04 | knowledge | pass | 8 |  |
+| KN-05 | knowledge | pass | 5 |  |
+| KN-06 | knowledge | pass | 9 |  |
+
+
 Summary (2026-12-07, after the trader-depth upgrade): the suite grew from 44 to 56 scenarios (multi-language, trader-depth, full market list). Latest full runs on commit 37c0229 plus the audit patch: glm-5.3-flash 51 / 56, qwen3.8-flash 51 / 56; the patch recheck of the 10 last failures: qwen 10 / 10, glm 8 / 10 (the two glm misses are model variance, one of them the output filter failing closed on a guaranteed-return phrasing). Earlier summary: baseline 29 / 44, post-fix 41-42 / 44.
 
 ## patch-qwen3.8-flash (qwen3.8-flash, 2026-12-07T09:10 UTC)

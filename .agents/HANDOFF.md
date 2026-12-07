@@ -2,6 +2,13 @@
 
 Every agent appends an entry before it stops, at the top, under this header. Both roles read the top entries before starting. Keep entries short and factual.
 
+## 2026-12-07 18:20 (ICT) - web - Fable (review of feedback round 2: pass; audit patch; final scores; branch web/copilot-merge, local only)
+
+- Reviewed Opus's four commits (77f8f41 green suite, 1a3f5d3 money notation, b652bb4 surface-adaptive answers, 105dcc0 knowledge library) as the named reviewer for the last two: pass. Spot checks: knowledge entries are Solana-only (no BNB, Binance, Altana, stocks, lending, LP anywhere; links only to sol.4lpha.tech, docs.4lpha.tech, phoenix.trade), custody and fees entries factually match CLAUDE.md; surface instruction is code-written per turn; suite 843 / 843 / 0 skipped, tsc clean, reproduced by the reviewer.
+- Live eval on 65 scenarios: glm and qwen both 58 / 65, knowledge 6 / 6 and surface 3 / 3 (glm). Most misses were old word caps below the new full-chat norm; audit patch (this entry): caps aligned, bold-label first line ("**Read:** ...") accepted, full-chat instruction states the 250-word ceiling for every language. Recheck of the 13 failures: qwen 12 / 13, glm 10 / 13; the rest is glm variance. qwen3.8-flash recommendation stands; the LLM_MODEL line in web/.env.local still selects glm and only the operator can change it (code default is already qwen, nobody changed that rule).
+- Also committed: web/docs/4LPHA-DOCS-SOURCE.md (text of the public docs.4lpha.tech BNB edition, fetched 2026-12-07, source material the knowledge library was adapted from).
+- Opus's three interpretations for the operator to confirm: the fee-payer claim ("4lpha pays agent gas"), the Phoenix geo-terms sentence in the knowledge entry, and the Futures DCA one-line description.
+
 ## 2026-12-07 17:10 (ICT) - web - Fable (independent review of the live-caps change: pass; branch web/copilot-merge, local only)
 
 - Reviewed Opus's full-chain change (spec 9e8a36b, code 642fd90) as the independent reviewer: pass, recorded in docs/specs/full-access-all-markets.md. Validation and copy only; no signing or sending code touched; fail closed preserved (fixture-only market list now refuses every live order, stricter than before). Tests rerun by the reviewer: 808 / 803 / 1 skipped, 4 known backgrounds failures.

@@ -52,5 +52,5 @@ export function readSurface(raw: unknown): Surface {
 export function surfaceInstruction(surface: Surface): string {
   return surface === "panel"
     ? "Surface (code-provided): a narrow panel. This overrides the length rules above: about 80 words at most, a bold read plus at most 3 short lines, no tables. Prefer one card over prose, next steps as buttons. Only when the answer truly does not fit, end with one line that the full chat at /chat has room for the deep dive."
-    : "Surface (code-provided): the full-screen chat. Analysis answers use the full analysis shape (120 to 250 words); tables are welcome when they compare. When the user seems undecided, offer up to 2 strategy cards or next-step buttons without being asked.";
+    : "Surface (code-provided): the full-screen chat. Analysis answers use the full analysis shape, 120 to 250 words and never more, in any language (Vietnamese counts the same); tables are welcome when they compare. When the user seems undecided, offer up to 2 strategy cards or next-step buttons without being asked.";
 }
