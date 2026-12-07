@@ -5,6 +5,7 @@ import { computeOrder, type ComputedOrder, type MarketTerms, type OrderError } f
 import { coerceFields, numbersNotFromUser, parseOrderText, unusedUserNumbers, type OrderFields } from "./parse";
 import { liveCapErrors, withDefaultStop } from "./live";
 import { LIVE_CAPS } from "./live-caps";
+import { alternativesFor, symbolsOf, universeFromPlaneMarkets, type MarketUniverse } from "../markets";
 import { availableUsdc, closePaper, executePaper, isPaperAccount, newPaperAccount, unrealizedUsdc, type PaperAccount, type PaperFill } from "./paper";
 
 export type OrderExecution = "paper" | "live";
@@ -97,11 +98,15 @@ export function draftOrder(input: {
   now: number;
   /** "live" only when the server allows live chat orders and the user's browser is in live full access. */
   execution?: OrderExecution;
+  /** The live market list (lib/copilot/markets.ts); without it, the markets given here. */
+  universe?: MarketUniverse;
 }): OrderBlockData {
   const execution: OrderExecution = input.execution === "live" ? "live" : "paper";
-  const parsed = parseOrderText(input.userText);
+  const universe = input.universe ?? universeFromPlaneMarkets(input.markets);
+  const symbols = symbolsOf(universe);
+  const parsed = parseOrderText(input.userText, symbols);
   // Code's own reading wins; LLM fields only fill what code could not read, and every number must be the user's.
-  const llm = input.proposed === undefined ? {} : coerceFields(input.proposed);
+  const llm = input.proposed === undefined ? {} : coerceFields(input.proposed, symbols);
   const fields: OrderFields = { ...llm, ...Object.fromEntries(Object.entries(parsed.fields).filter(([, v]) => v !== undefined)) };
   if (fields.orderType === "market") delete fields.limitPrice;
   const errors: OrderError[] = [];
@@ -119,7 +124,8 @@ export function draftOrder(input: {
     });
   }
   if (parsed.unsupportedSymbol && !fields.symbol) {
-    errors.push({ code: "unsupported_market", field: "symbol", message: `${parsed.unsupportedSymbol} is not traded here. Markets: SOL, BTC, ETH, HYPE.`, hint: "Phoenix markets here: SOL, BTC, ETH, HYPE." });
+    const alts = alternativesFor(universe, parsed.unsupportedSymbol);
+    errors.push({ code: "unsupported_market", field: "symbol", message: `${parsed.unsupportedSymbol} is not an active market on Phoenix.`, hint: alts.length ? `Close or most traded markets: ${alts.join(", ")}.` : "Ask which markets Phoenix lists now." });
   }
   const base = { orderId: input.orderId, text: input.userText.slice(0, 300), execution, fill: null, sample: input.sample };
   if (errors.length) return { ...base, status: "invalid", order: null, errors, account: summarize(input.state.paper, input.markets) };

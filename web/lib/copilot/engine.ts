@@ -21,6 +21,7 @@ import { briefForModel, buildBrief } from "./brief";
 import { describePage, type PageContext } from "./page";
 import { scanFromBriefs, surveyDone, surveyQuestions } from "./survey";
 import { answerLanguageLine, languageText } from "./language";
+import { alternativesFor, collateralFor, findMarket, scanSymbols, symbolsOf, universeFromPlaneMarkets, withUniverseMarkets, type MarketUniverse } from "./markets";
 import { backtestFor, copilotContext, names as setupNames, presetOptions, researchPreset, type Setup, type Strategy as SetupStrategy } from "../backtests";
 import { historyCard as setupHistoryCard } from "../backtestHistory";
 import { liveCapErrors, liveOrdersEnabled, placeLiveOrder } from "./order/live";
@@ -41,6 +42,8 @@ export type PlaneReads = {
   activity(owner: string): Promise<unknown>;
   validate(draft: DraftRequest): Promise<DraftResult>;
   balances?(owner: string): Promise<unknown>;
+  /** Every active Phoenix market and the collateral registry (lib/copilot/markets.ts). Without it, the plane's markets. */
+  universe?(): Promise<MarketUniverse>;
 };
 
 export type Emit = (e: CopilotEvent) => void;
@@ -79,16 +82,17 @@ const MAX_TURN_MS = 90_000;
 /** Calls of one tool per turn. Small models can loop on a tool whose answer they do not like. */
 const MAX_CALLS_PER_TOOL = 3;
 /** Tools whose figures come only from markets, funding and candles (live when plane.liveMarkets). */
-const MARKET_TOOLS = new Set(["market_scan", "market_brief", "market_snapshot", "funding_history", "carry_signal", "trend_signal", "carry_economics"]);
+const MARKET_TOOLS = new Set(["list_markets", "market_scan", "market_brief", "market_snapshot", "funding_history", "carry_signal", "trend_signal", "carry_economics"]);
 /** Tools whose results carry market or backtest figures. */
-const DATA_TOOLS = new Set(["market_scan", "setup_report", "market_brief", "market_snapshot", "funding_history", "backtest_summary", "carry_signal", "trend_signal", "agent_status", "carry_economics", "buffer_check"]);
+const DATA_TOOLS = new Set(["list_markets", "market_scan", "setup_report", "market_brief", "market_snapshot", "funding_history", "backtest_summary", "carry_signal", "trend_signal", "agent_status", "carry_economics", "buffer_check"]);
 const MAX_QUESTIONS_PER_TURN = 2;
 const MAX_HISTORY = 40;
 
 const TOOL_ACTIVITY: Record<string, ToolActivity> = {
   product_facts: { action: "read", domains: ["strategy"], visibility: "primary", label: { running: "Reading strategy facts", done: "Read strategy facts" } },
   survey_user: { action: "collect", domains: ["strategy"], visibility: "hidden", label: { running: "Asking a few questions", done: "Asked a few questions" } },
-  market_scan: { action: "analyze", domains: ["market", "derivatives"], visibility: "primary", label: { running: "Scanning the four markets", done: "Scanned the four markets" } },
+  list_markets: { action: "read", domains: ["market"], visibility: "primary", label: { running: "Listing Phoenix markets", done: "Listed Phoenix markets" } },
+  market_scan: { action: "analyze", domains: ["market", "derivatives"], visibility: "primary", label: { running: "Scanning the most traded markets", done: "Scanned the most traded markets" } },
   setup_report: { action: "backtest", domains: ["strategy", "market"], visibility: "primary", label: { running: "Reading the setup's backtest", done: "Read the setup's backtest" } },
   market_brief: { action: "analyze", domains: ["market", "derivatives"], visibility: "primary", label: { running: "Reading the market", done: "Read the market" } },
   market_snapshot: { action: "read", domains: ["market", "derivatives"], visibility: "primary", label: { running: "Checking markets", done: "Checked markets" } },
@@ -121,20 +125,26 @@ export const TOOLS: ToolSpec[] = [
     parameters: { type: "object", properties: {} },
   },
   {
+    name: "list_markets",
+    description:
+      "Every active crypto market on Phoenix right now (the same list as the Trade screen), most traded first: symbol, price, 24h volume, max leverage, and whether Phoenix accepts the asset as spot collateral (needed for Neutral Carry). Call it for 'what can I trade' or before saying a market does or does not exist. Never list markets from memory.",
+    parameters: { type: "object", properties: {} },
+  },
+  {
     name: "market_scan",
     description:
-      "One compact table of the four agent markets (SOL, BTC, ETH, HYPE): price, 7-day change, 4h trend, funding now and its 7-day average, and the Neutral Carry entry rule. Use it to compare markets in one card instead of one card per market.",
-    parameters: { type: "object", properties: {} },
+      "One compact table of the most traded Phoenix markets (top 8 by 24h volume, plus any market the user named): price, 7-day change, 4h trend, funding now and its 7-day average, and the Neutral Carry entry rule. Use it to compare markets in one card instead of one card per market.",
+    parameters: { type: "object", properties: { symbols: { type: "array", items: { type: "string" }, description: "Markets the user named, added to the top 8." } } },
   },
   {
     name: "setup_report",
     description:
-      "Backtest report for one marketplace setup: Neutral Carry, Grid, Smart Switch (the regime strategy) or Futures DCA, on SOL, BTC, ETH or HYPE, for a preset and leverage. The user sees it as a card. Same figures as the marketplace cards and strategy pages. Leave preset and leverage out to use the setup on the user's screen, or to get the list of presets.",
+      "Backtest report for one marketplace setup: Neutral Carry, Grid, Smart Switch (the regime strategy) or Futures DCA, for a market, a preset and leverage (only the markets the marketplace backtested have one; others return available false). The user sees it as a card. Same figures as the marketplace cards and strategy pages. Leave preset and leverage out to use the setup on the user's screen, or to get the list of presets.",
     parameters: {
       type: "object",
       properties: {
         strategy: { type: "string", enum: ["neutral-carry", "grid", "regime", "futures-dca"] },
-        market: { type: "string", enum: ["SOL", "BTC", "ETH", "HYPE"] },
+        market: { type: "string" },
         preset: { type: "string" },
         leverage: { type: "number" },
       },
@@ -144,7 +154,7 @@ export const TOOLS: ToolSpec[] = [
     name: "market_brief",
     description:
       "Market analysis for one market in one card: price, 24h and 7-day change, a 7-day price chart, the 4h trend (ADX, EMAs), funding now and its 7-day average, the Neutral Carry entry rule, volume and open interest. Call it first for any analysis, outlook, long or short, buy or sell, or 'how is X doing' question. Then write the analysis.",
-    parameters: { type: "object", properties: { symbol: { type: "string", enum: ["SOL", "BTC", "ETH", "HYPE"] } }, required: ["symbol"] },
+    parameters: { type: "object", properties: { symbol: { type: "string", description: "Any active Phoenix market symbol (list_markets)." } }, required: ["symbol"] },
   },
   {
     name: "market_snapshot",
@@ -255,7 +265,7 @@ export const TOOLS: ToolSpec[] = [
     parameters: {
       type: "object",
       properties: {
-        symbol: { type: "string", enum: ["SOL", "BTC", "ETH", "HYPE"] },
+        symbol: { type: "string", description: "The market the user named, as a Phoenix symbol." },
         side: { type: "string", enum: ["long", "short"] },
         size: { type: "object", properties: { value: { type: "string" }, unit: { type: "string", enum: ["usd_margin", "usd_notional", "base"] } } },
         leverage: { type: "string" },
@@ -510,10 +520,23 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       emitBlock(emit, "question_panel", 1, { panelId: `survey_${randomUUID().slice(0, 8)}`, survey: true, questions: surveyQuestions() });
       return JSON.stringify({ shown: true, note: "End your turn now with no text. The answers arrive as the next user message." });
     }
+    case "list_markets": {
+      const u = await universeOf(plane);
+      return JSON.stringify({
+        dataSource: u.source === "phoenix" ? "live Phoenix market list" : "sample",
+        asOf: u.asOf,
+        count: u.markets.length,
+        markets: u.markets.map((m) => ({ symbol: m.symbol, price: m.price, volume24hUsd: Math.round(m.volume24hUsd), maxLeverage: m.maxLeverage, spotCollateral: collateralFor(u, m.symbol)?.asset ?? null })),
+        note: "Every market here can take a normal long or short order. Neutral Carry needs spotCollateral (Phoenix's collateral registry). Do not copy the whole list; name the few that answer the question.",
+        sources: [sourceRef("phoenix", "Phoenix markets", u.markets)],
+      });
+    }
     case "market_scan": {
-      const symbols = ["SOL", "BTC", "ETH", "HYPE"];
-      const [markets, strategies] = await Promise.all([plane.markets().catch(() => null), plane.strategies().catch(() => [] as Strategy[])]);
-      const carry = strategies.find((x) => x.id === "neutral-carry");
+      const u = await universeOf(plane);
+      const named = (Array.isArray(args.symbols) ? args.symbols : []).map((x) => (typeof x === "string" ? findMarket(u, x.trim())?.symbol : undefined)).filter((x): x is string => !!x);
+      const symbols = scanSymbols(u, named);
+      const [markets, strategies] = await Promise.all([plane.markets().then((l) => withUniverseMarkets(l, u)).catch(() => withUniverseMarkets([], u)), plane.strategies().catch(() => [] as Strategy[])]);
+      const carry = carryOnRegistry(strategies.find((x) => x.id === "neutral-carry"), u);
       const live = !plane.sample || !!plane.liveMarkets;
       const briefs = await Promise.all(
         symbols.map(async (symbol) => {
@@ -533,7 +556,7 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
         dataSource: live ? "live Phoenix market data" : "sample",
         asOf: scan.asOf,
         markets: scan.rows.map((r) => ({ symbol: r.symbol, price: r.price, change7d: r.change7d?.value ?? "unknown", trend: r.trend.label, fundingNowAYear: r.fundingNow, funding7dAYear: r.funding7d, carryEntryRule: r.carry.label })),
-        note: "The user sees these four rows as one table card. Do not copy it. Pick at most one market and one strategy (or say wait), and say why in a few sentences. Rates are now or past averages, never expected returns. No price targets.",
+        note: "The user sees these rows as one table card. Do not copy it. Pick at most one market and one strategy (or say wait), and say why in a few sentences. Rates are now or past averages, never expected returns. No price targets.",
         sources: [sourceRef("phoenix", "Phoenix market data", markets)],
       });
     }
@@ -565,14 +588,18 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       });
     }
     case "market_brief": {
-      const symbol = (str(args.symbol)?.toUpperCase() ?? session.answers.market ?? "SOL").replace(/[^A-Z0-9]/g, "").slice(0, 12) || "SOL";
+      const u = await universeOf(plane);
+      const asked = (str(args.symbol) ?? session.answers.market ?? "SOL").replace(/[^A-Za-z0-9]/g, "").slice(0, 12) || "SOL";
+      const found = findMarket(u, asked);
+      if (!found && u.markets.length) return JSON.stringify(notAMarket(asked, u));
+      const symbol = found?.symbol ?? asked.toUpperCase();
       const [markets, candles, funding, strategies] = await Promise.all([
-        plane.markets().catch(() => null),
+        plane.markets().then((l) => withUniverseMarkets(l, u)).catch(() => withUniverseMarkets([], u)),
         plane.candles ? plane.candles(symbol).catch(() => null) : Promise.resolve(null),
         plane.funding(symbol, "phoenix").catch(() => null),
         plane.strategies().catch(() => [] as Strategy[]),
       ]);
-      const brief = buildBrief({ symbol, markets, candles, funding, carry: strategies.find((x) => x.id === "neutral-carry"), live: !plane.sample || !!plane.liveMarkets });
+      const brief = buildBrief({ symbol, markets, candles, funding, carry: carryOnRegistry(strategies.find((x) => x.id === "neutral-carry"), u), live: !plane.sample || !!plane.liveMarkets });
       const cardId = `b_${symbol}`;
       if (!session.shownCards.has(cardId)) {
         session.shownCards.add(cardId);
@@ -581,7 +608,10 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       return JSON.stringify({ ...briefForModel(brief), sources: [sourceRef("phoenix", "Phoenix market data", markets)] });
     }
     case "market_snapshot": {
-      const data = await plane.markets();
+      const u = await universeOf(plane);
+      const wanted = (Array.isArray(args.symbols) ? args.symbols : []).map((x) => (typeof x === "string" ? findMarket(u, x.trim())?.symbol : undefined)).filter((x): x is string => !!x);
+      const keep = new Set(wanted.length ? wanted : scanSymbols(u));
+      const data = withUniverseMarkets(await plane.markets().catch(() => []), u).filter((m) => keep.has(m.symbol));
       return JSON.stringify({ note: "fundingApr and fundingRate1h are the rate now, not an expected return. Rates are already in percent.", markets: percentify(data), sources: [sourceRef("phoenix", "Phoenix market data", data)] });
     }
     case "funding_history": {
@@ -626,10 +656,13 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       return JSON.stringify({ shown: true, note: "The user sees the agent card with a market picker, history chart and a Set up button. The card closes the answer: if you already wrote why it fits, write nothing more; otherwise two sentences on why it fits and the main risk. Do not call ask_user." });
     }
     case "carry_signal": {
-      const symbol = str(args.symbol)?.toUpperCase() ?? session.answers.market ?? "SOL";
+      const u = await universeOf(plane);
+      const raw = str(args.symbol) ?? session.answers.market ?? "SOL";
+      const symbol = findMarket(u, raw)?.symbol ?? raw.toUpperCase();
       const s = (await plane.strategies()).find((x) => x.id === "neutral-carry");
       if (!s) return JSON.stringify({ error: "Neutral Carry is not available." });
-      if (!s.markets.includes(symbol)) return JSON.stringify({ error: `No Neutral Carry market for ${symbol}. Markets: ${s.markets.join(", ")}.` });
+      const blocked = carryBlocked(symbol, s, u, await plane.strategies());
+      if (blocked) return JSON.stringify(blocked);
       const funding = await plane.funding(symbol, "phoenix").catch(() => null);
       const card = carrySignalCard(funding, symbol, s);
       if (!session.shownCards.has(card.cardId) && !session.shownCards.has(`b_${symbol}`)) {
@@ -639,7 +672,8 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       return JSON.stringify({ state: card.state, rows: card.rows, note: "The user sees this as a card with buttons. Write the analysis under it; no price prediction. Do not call offer_next_steps after this." });
     }
     case "trend_signal": {
-      const symbol = str(args.symbol)?.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12) || "SOL";
+      const raw = str(args.symbol)?.replace(/[^A-Za-z0-9]/g, "").slice(0, 12) || "SOL";
+      const symbol = findMarket(await universeOf(plane), raw)?.symbol ?? raw.toUpperCase();
       const strategies = await plane.strategies();
       const carry = strategies.find((x) => x.id === "neutral-carry");
       const candles = plane.candles ? await plane.candles(symbol).catch(() => null) : null;
@@ -673,6 +707,12 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
     }
     case "carry_economics": {
       const symbol = str(args.market)?.toUpperCase() ?? session.answers.market ?? "SOL";
+      {
+        const all = await plane.strategies();
+        const carry = all.find((x) => x.id === "neutral-carry");
+        const blocked = carry && str(args.market) ? carryBlocked(symbol, carry, await universeOf(plane), all) : null;
+        if (blocked) return JSON.stringify(blocked);
+      }
       const rawFunding = await plane.funding(symbol, "phoenix").catch(() => null);
       const fundingData = rawFunding as { data?: { points?: Array<{ t: string; rate: string }> }; points?: Array<{ t: string; rate: string }> } | null;
       const fundingPoints = fundingData?.data?.points ?? fundingData?.points ?? [];
@@ -924,14 +964,14 @@ function safeAgentContext(value: unknown): Record<string, unknown> | null {
   const result = {
     state: getEnum("state", ["idle", "starting", "running", "paused", "stopping", "stopped", "error"]),
     strategyId: getEnum("strategyId", ["neutral-carry", "grid", "regime"]),
-    market: getEnum("market", ["SOL", "BTC", "ETH", "HYPE"]),
+    market: typeof status.market === "string" && SYMBOL_SHAPE.test(status.market) ? status.market : null,
     collateralUsdMicro: getInteger("collateralUsdMicro"),
     usdcDebtMicro: getInteger("usdcDebtMicro"),
     discountBps: getInteger("discountBps"),
     positions: Array.isArray(status.positions) ? status.positions.slice(0, 8).flatMap((item) => {
       if (!item || typeof item !== "object" || Array.isArray(item)) return [];
       const position = item as Record<string, unknown>;
-      const market = typeof position.market === "string" && ["SOL", "BTC", "ETH", "HYPE"].includes(position.market) ? position.market : null;
+      const market = typeof position.market === "string" && SYMBOL_SHAPE.test(position.market) ? position.market : null;
       const side = typeof position.side === "string" && ["long", "short"].includes(position.side) ? position.side : null;
       const size = typeof position.size === "string" && /^-?\d+(?:\.\d+)?$/.test(position.size) ? position.size : null;
       return [{ market, side, size }];
@@ -1328,11 +1368,81 @@ export async function answerTurn(session: Session, input: AnswerInput, client: L
 }
 
 
+// ---- Market list (every active Phoenix market, lib/copilot/markets.ts) ----
+
+const SYMBOL_SHAPE = /^[A-Za-z0-9]{1,16}$/;
+
+/** The live market list when the plane offers it, else the plane's own markets. */
+export async function universeOf(plane: PlaneReads): Promise<MarketUniverse> {
+  if (plane.universe) {
+    try {
+      return await plane.universe();
+    } catch {
+      // fall through to the plane's markets
+    }
+  }
+  try {
+    return universeFromPlaneMarkets(await plane.markets());
+  } catch {
+    return universeFromPlaneMarkets(null);
+  }
+}
+
+/** The plane's markets plus every other active Phoenix market, so a chat order works on any of them. */
+async function orderMarkets(plane: PlaneReads): Promise<{ markets: unknown; universe: MarketUniverse }> {
+  const [list, universe] = await Promise.all([Promise.resolve().then(() => plane.markets()), universeOf(plane)]);
+  return { markets: withUniverseMarkets(list, universe), universe };
+}
+
+/** Neutral Carry limited to the markets whose spot asset is in Phoenix's collateral registry. */
+export function carryOnRegistry(carry: Strategy | undefined, u: MarketUniverse): Strategy | undefined {
+  return carry ? { ...carry, markets: carry.markets.filter((m) => !!collateralFor(u, m)) } : undefined;
+}
+
+function notAMarket(symbol: string, u: MarketUniverse) {
+  return { error: `${symbol.toUpperCase()} is not an active market on Phoenix.`, alternatives: alternativesFor(u, symbol), note: "Say so plainly and name the alternatives. Do not analyse a market that is not listed." };
+}
+
+/**
+ * Why Neutral Carry cannot run on this market, or null when it can. A market outside Phoenix's collateral
+ * registry cannot hold the spot leg; the answer says so and offers what works instead.
+ */
+export function carryBlocked(symbol: string, carry: Strategy, u: MarketUniverse, strategies: Strategy[]) {
+  // No market list at all: code cannot tell, so the plane's own checks decide.
+  if (u.markets.length === 0) return null;
+  const market = findMarket(u, symbol);
+  if (!market) return notAMarket(symbol, u);
+  const sym = market.symbol;
+  const grid = strategies.find((x) => x.id === "grid");
+  const gridAvailable = !!grid && grid.markets.includes(sym);
+  const assets = u.collateral.map((c) => c.asset);
+  if (!collateralFor(u, sym)) {
+    return {
+      carryAvailable: false,
+      market: sym,
+      reason: `Phoenix accepts spot collateral only for ${assets.join(", ")} (its live collateral registry). ${sym} is not among them, so the spot leg of a Neutral Carry (delta-neutral funding arbitrage) cannot be held inside Phoenix.`,
+      alternatives: { normalOrder: true, grid: gridAvailable },
+      note: `Say this plainly. Then offer what works on ${sym}: a normal long or short order (the user types it, for example "long $50 ${sym} with 10% stop loss")${gridAvailable ? ", or a Grid agent" : ""}. Do not switch the user's mode or settings; if a step needs the user's own click, say which.`,
+    };
+  }
+  if (!carry.markets.includes(sym)) {
+    return {
+      carryAvailable: false,
+      market: sym,
+      reason: `${sym} is in Phoenix's collateral registry, but the 4lpha Neutral Carry agent does not run it yet. It runs ${carry.markets.join(", ")}.`,
+      alternatives: { normalOrder: true, grid: gridAvailable },
+      note: "Say this plainly and offer a normal order or one of the markets it runs. Do not switch the user's mode.",
+    };
+  }
+  return null;
+}
+
 // ---- Chat order commands (ruling 11) ----
 
 async function buildOrderDraft(session: Session, userText: string, plane: PlaneReads, proposed?: unknown): Promise<OrderBlockData> {
-  const [markets, strategies] = await Promise.all([plane.markets(), plane.strategies()]);
+  const [{ markets, universe }, strategies] = await Promise.all([orderMarkets(plane), plane.strategies()]);
   return draftOrder({
+    universe,
     state: session.orderState,
     orderId: `ord_${randomUUID()}`,
     userText,
@@ -1350,7 +1460,7 @@ async function buildOrderDraft(session: Session, userText: string, plane: PlaneR
  * sentence always gives the same order. Returns false when the text is not an order command.
  */
 async function tryOrderCommand(session: Session, text: string, plane: PlaneReads, emit: Emit, signal: AbortSignal): Promise<boolean> {
-  if (!parseOrderText(text).isOrder) return false;
+  if (!parseOrderText(text, symbolsOf(await universeOf(plane))).isOrder) return false;
   const toolId = `order_${randomUUID()}`;
   const activity = TOOL_ACTIVITY.draft_order!;
   const started = Date.now();
@@ -1416,7 +1526,7 @@ export async function executeOrder(session: Session, orderId: string, plane: Pla
     if (!liveOrdersEnabled()) return { orderId, text: session.orderState.orders[orderId]!.text, execution: "live", status: "rejected", order: null, errors: [{ code: "cap_exceeded", field: "order", message: "Live chat orders are turned off.", hint: "Nothing was placed." }], fill: null, account: null, sample: plane.sample === true };
     return executeLiveOrder(session, orderId, plane, opts.cookie ?? null);
   }
-  const [markets, strategies] = await Promise.all([plane.markets(), plane.strategies()]);
+  const [{ markets }, strategies] = await Promise.all([orderMarkets(plane), plane.strategies()]);
   const data = executeStoredOrder({ state: session.orderState, orderId, markets, strategies, sample: plane.sample === true, now: new Date(), newId: () => `pos_${randomUUID()}` });
   if (data) {
     const o = data.order;
@@ -1427,7 +1537,7 @@ export async function executeOrder(session: Session, orderId: string, plane: Pla
 }
 
 export async function closePosition(session: Session, positionId: string, plane: PlaneReads) {
-  const [markets, strategies] = await Promise.all([plane.markets(), plane.strategies()]);
+  const [{ markets }, strategies] = await Promise.all([orderMarkets(plane), plane.strategies()]);
   const res = closeStoredPosition({ state: session.orderState, positionId, markets, strategies });
   if (res.ok) await persistSession(session);
   return res;

@@ -28,7 +28,7 @@ export function withDefaultStop(fields: OrderFields): { fields: OrderFields; def
 export function liveCapErrors(order: ComputedOrder): OrderError[] {
   const errors: OrderError[] = [];
   if (!LIVE_CAPS.symbols.includes(order.symbol)) {
-    errors.push({ code: "cap_exceeded", field: "symbol", message: `${order.symbol} is not open to live chat orders.`, hint: "Live chat orders: SOL, BTC, ETH, HYPE." });
+    errors.push({ code: "cap_exceeded", field: "symbol", message: `${order.symbol} is not open to live chat orders.`, hint: `Live chat orders: ${LIVE_CAPS.symbols.join(", ")}.` });
   }
   if (Number(order.marginUsdc) > LIVE_CAPS.maxMarginUsdc) {
     errors.push({ code: "cap_exceeded", field: "size", message: `Margin ${order.marginUsdc} USDC is above the live cap of ${LIVE_CAPS.maxMarginUsdc} USDC.`, hint: `Use ${LIVE_CAPS.maxMarginUsdc} USDC of margin or less.`, nearestValid: String(LIVE_CAPS.maxMarginUsdc) });

@@ -1,5 +1,5 @@
 // The short survey Sigma shows before a broad "what should I buy / which strategy" answer, and the
-// one-table scan of the four agent markets. Both are built by code; the model only decides to show them.
+// one-table scan of the most traded Phoenix markets. Both are built by code; the model only decides to show them.
 import type { PanelQuestion } from "@/components/copilot/MultiQuestionPanel";
 import type { BriefBlockData } from "./brief";
 

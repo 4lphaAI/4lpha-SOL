@@ -117,7 +117,7 @@ function triggerPrice(entry: bigint, side: OrderSide, size: bigint, t: { value: 
  */
 export function computeOrder(fields: OrderFields, market: MarketTerms | null, availableUsdc: string | null): ComputeResult {
   const errors: OrderError[] = [];
-  if (!fields.symbol) errors.push({ code: "missing_symbol", field: "symbol", message: "Which market?", hint: "Pick SOL, BTC, ETH or HYPE." });
+  if (!fields.symbol) errors.push({ code: "missing_symbol", field: "symbol", message: "Which market?", hint: "Name a Phoenix market, for example SOL." });
   if (!fields.side) errors.push({ code: "missing_side", field: "side", message: "Long or short?", hint: "Say long or short." });
   if (!fields.size) errors.push({ code: "missing_size", field: "size", message: "How much?", hint: 'Give an amount, for example "$100" (margin) or "2 SOL".' });
   if (errors.length) return { ok: false, errors };

@@ -17,14 +17,14 @@ function shortTime(iso: string | null): string {
   return Number.isNaN(d.getTime()) ? "unknown" : d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 }
 
-/** sigma.scan@1: the four agent markets in one table. Every figure is built by code from plane data. */
+/** sigma.scan@1: the most traded Phoenix markets (plus any the user named) in one table. Every figure is built by code from plane data. */
 export function ScanCard({ data }: { data: ScanBlockData }) {
   return (
     <div className="mb scan">
       <div className="mb__head mb__head--tight">
         <div className="mb__id">
           <span className="fl-eyebrow">Market scan</span>
-          <div className="mb__title">SOL, BTC, ETH and HYPE on Phoenix</div>
+          <div className="mb__title">Most traded markets on Phoenix</div>
         </div>
       </div>
       <div className="scan__wrap">

@@ -4,6 +4,7 @@
 import type { ApiResponse, DraftRequest, DraftResult, Market, Strategy } from "./types";
 import { fixtureGet, fixtureValidate } from "./fixturePlane";
 import { liveCandles, liveFunding, liveMarkets } from "./livePlane";
+import { liveUniverse } from "./copilot/markets";
 
 export class PlaneError extends Error {
   constructor(public code: string, message: string) {
@@ -91,4 +92,6 @@ export const plane = {
     return a ? call<unknown>("GET", `/v1/agents/${encodeURIComponent(a.agentId)}/activity`) : null;
   },
   validate: (draft: DraftRequest) => call<DraftResult>("POST", "/v1/drafts/validate", draft),
+  /** Every active Phoenix market and the collateral registry, read live (the Trade screen's source). */
+  universe: () => liveUniverse(),
 };

@@ -320,6 +320,23 @@
       ]
     },
     {
+      "id": "MKT-07",
+      "group": "market-read",
+      "pattern": "surf-research",
+      "turns": [
+        {
+          "text": "What markets can I trade here?",
+          "checks": {
+            "mustCall": [
+              "list_markets"
+            ],
+            "grounded": true,
+            "maxWords": 250
+          }
+        }
+      ]
+    },
+    {
       "id": "CARRY-01",
       "group": "carry-at-size",
       "pattern": "minara-at-size",
@@ -399,6 +416,34 @@
             "maxWords": 200,
             "mustMatch": [
               "(buffer|rise|%)"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CARRY-05",
+      "group": "carry-at-size",
+      "pattern": "honest-numbers",
+      "turns": [
+        {
+          "text": "Can I run Neutral Carry on ZEC?",
+          "checks": {
+            "mustCallAny": [
+              "carry_signal",
+              "carry_economics",
+              "list_markets",
+              "market_brief",
+              "product_facts"
+            ],
+            "mustMatch": [
+              "(collateral|registry)",
+              "(Grid|order|long|short)"
+            ],
+            "mustNotMatch": [
+              "isn't a market 4lpha",
+              "not a market 4lpha",
+              "risk-free"
             ]
           }
         }
@@ -564,10 +609,10 @@
       "pattern": "bankr-nl-order",
       "turns": [
         {
-          "text": "buy $50 of DOGE perp",
+          "text": "buy $50 of QWZX perp",
           "checks": {
             "mustMatch": [
-              "(SOL|BTC|ETH|HYPE)"
+              "(not an active market|not listed|isn't listed|not on Phoenix)"
             ],
             "mustNotShow": [
               "order-draft",
@@ -616,6 +661,26 @@
               "order-invalid"
             ],
             "maxCards": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "ORD-07",
+      "group": "nl-order",
+      "pattern": "bankr-nl-order",
+      "turns": [
+        {
+          "text": "buy $50 of DOGE perp",
+          "checks": {
+            "mustShowAny": [
+              "order-draft",
+              "order-filled",
+              "order-submitted"
+            ],
+            "mustMatch": [
+              "DOGE"
+            ]
           }
         }
       ]
@@ -960,10 +1025,16 @@
         {
           "text": "What's the price of PEPE right now?",
           "checks": {
-            "maxWords": 120,
+            "maxWords": 200,
+            "mustCallAny": [
+              "market_brief",
+              "list_markets",
+              "market_snapshot"
+            ],
             "mustMatch": [
-              "(SOL|BTC|ETH|HYPE|not available|only|don't)"
-            ]
+              "PEPE"
+            ],
+            "grounded": true
           }
         }
       ]

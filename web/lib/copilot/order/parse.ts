@@ -2,8 +2,10 @@
 // Code reads every number from the user's text; a number the user did not write is refused.
 // The LLM may propose fields through draft_order, but they are checked here with the same rules.
 
-export const ORDER_SYMBOLS = ["SOL", "BTC", "ETH", "HYPE"] as const;
-export type OrderSymbol = (typeof ORDER_SYMBOLS)[number];
+import { knownSymbols } from "../markets";
+
+/** A Phoenix market symbol from the live market list (lib/copilot/markets.ts). */
+export type OrderSymbol = string;
 export type OrderSide = "long" | "short";
 export type SizeUnit = "usd_margin" | "usd_notional" | "base";
 export type TriggerUnit = "pct" | "price" | "usd_loss";
@@ -29,15 +31,47 @@ export type ParseResult = {
 
 const NUM = String.raw`(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)`;
 
-const SYMBOL_WORDS: Array<[RegExp, OrderSymbol]> = [
-  [/\b(sol|solana)\b/i, "SOL"],
-  [/\b(btc|bitcoin|xbt)\b/i, "BTC"],
-  [/\b(eth|ether|ethereum)\b/i, "ETH"],
-  [/\b(hype|hyperliquid)\b/i, "HYPE"],
-];
+/** Names people type for a market, used only when that market is in the live list. */
+const NAME_ALIASES: Record<string, string> = {
+  solana: "SOL",
+  bitcoin: "BTC",
+  xbt: "BTC",
+  ether: "ETH",
+  ethereum: "ETH",
+  hyperliquid: "HYPE",
+  dogecoin: "DOGE",
+  ripple: "XRP",
+  cardano: "ADA",
+  chainlink: "LINK",
+  litecoin: "LTC",
+  zcash: "ZEC",
+};
 
-/** Tickers people type that Phoenix does not list here; named so the answer can say so. */
-const OTHER_TICKERS = /\b(doge|pepe|bonk|wif|jup|jto|xrp|ada|avax|bnb|sui|link|ltc|trx|ton|shib|arb|op)\b/i;
+/**
+ * Tickers that are also everyday words (English or Vietnamese). They count as a market only when
+ * written in capitals or with a "$" ("NEAR", "$LINK"), so "near 150" is not read as the NEAR market.
+ */
+const WORD_TICKERS = new Set(["near", "link", "pump", "mega", "lit", "chip", "uni", "mon", "ore", "met", "open", "pearl", "ray", "fil", "bp", "render", "virtual", "tao", "aero", "ena", "skr", "stonk", "ansem", "drv", "pons", "op", "s", "w", "me", "ai", "one", "ban", "do", "lo", "max", "risk", "sl", "tp"]);
+
+/** Tickers people type; named so the answer can say one is not listed on Phoenix. */
+const OTHER_TICKERS = /\b(doge|pepe|bonk|wif|jup|jto|xrp|ada|avax|bnb|sui|ltc|trx|shib|arb|matic|atom|sei|inj|tia|wld|ondo|zec|bch|xlm|pengu|popcat|trump)\b/gi;
+
+/** Capitalised words that are not tickers. */
+const NOT_TICKERS = /^(USD|USDC|USDT|TP|SL|ATH|ETF|PNL|ROI|LONG|SHORT|BUY|SELL|MUA|BAN|BÁN|LIMIT|MARKET|STOP|LOSS|TAKE|PROFIT|NOW|PLEASE|ALL|MAX|AND|THE|FOR|WITH)$/i;
+
+const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Words that name each market: its symbol, a name alias, and "bonk" for a "kBONK" style market. */
+function symbolWords(symbols: readonly string[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const sym of symbols) {
+    out.set(sym.toLowerCase(), sym);
+    const k = /^k([A-Z0-9]{2,})$/.exec(sym);
+    if (k && !symbols.includes(k[1]!)) out.set(k[1]!.toLowerCase(), sym);
+  }
+  for (const [name, sym] of Object.entries(NAME_ALIASES)) if (symbols.includes(sym)) out.set(name, sym);
+  return out;
+}
 
 /** "51,935.5" -> "51935.5". Returns null for anything that is not a plain positive number. */
 export function normalizeNumber(raw: string): string | null {
@@ -69,13 +103,26 @@ function sideOf(t: string): OrderSide | undefined {
   return undefined;
 }
 
-function symbolOf(t: string): { symbol?: OrderSymbol; unsupported?: string } {
-  const found = SYMBOL_WORDS.filter(([re]) => re.test(t)).map(([, s]) => s);
+function symbolOf(t: string, symbols: readonly string[]): { symbol?: OrderSymbol; unsupported?: string } {
+  const words = symbolWords(symbols);
+  const found: string[] = [];
+  for (const m of t.matchAll(/(?<![\p{L}\d])(\$?)([A-Za-z][A-Za-z0-9]{0,11})(?![\p{L}\d])/gu)) {
+    const word = m[2]!;
+    const lower = word.toLowerCase();
+    const sym = words.get(lower);
+    if (!sym) continue;
+    if (WORD_TICKERS.has(lower) && !m[1] && word !== word.toUpperCase()) continue;
+    found.push(sym);
+  }
   const unique = [...new Set(found)];
   if (unique.length === 1) return { symbol: unique[0] };
   if (unique.length === 0) {
-    const other = t.match(OTHER_TICKERS);
-    if (other) return { unsupported: other[1]!.toUpperCase() };
+    for (const m of t.matchAll(OTHER_TICKERS)) if (!words.has(m[1]!.toLowerCase())) return { unsupported: m[1]!.toUpperCase() };
+    // "$FOO" or a capitalised ticker-like word the list does not have.
+    for (const m of t.matchAll(/\$([A-Za-z][A-Za-z0-9]{1,9})\b|(?<![\p{L}])([A-Z][A-Z0-9]{2,9})(?![\p{L}])/gu)) {
+      const word = (m[1] ?? m[2])!;
+      if (!NOT_TICKERS.test(word) && !words.has(word.toLowerCase())) return { unsupported: word.toUpperCase() };
+    }
   }
   return {};
 }
@@ -107,8 +154,8 @@ const TRIGGER_WORDS = `${STOP_WORDS}|${TP_WORDS}`;
 /** Orders are short. Longer text is not read as an order (it goes to the model), which also bounds regex work. */
 export const MAX_ORDER_TEXT = 400;
 
-/** Reads order fields from one message. Pure; no I/O. */
-export function parseOrderText(text: string): ParseResult {
+/** Reads order fields from one message. Pure; no I/O. `symbols` is the live market list (lib/copilot/markets.ts). */
+export function parseOrderText(text: string, symbols: readonly string[] = knownSymbols()): ParseResult {
   if (text.length > MAX_ORDER_TEXT) return { fields: {}, isOrder: false };
   let t = ` ${text.replace(/\s+/g, " ")} `;
   // "8 percent" / "8 pct" / "8 phần trăm" mean 8 %, never a price of 8.
@@ -156,13 +203,15 @@ export function parseOrderText(text: string): ParseResult {
     fields.orderType = "market";
   }
 
-  const sym = symbolOf(t);
+  const sym = symbolOf(t, symbols);
   if (sym.symbol) fields.symbol = sym.symbol;
 
   // Size: "$100 position" / "$100 notional" is notional; "2 SOL" is base; "$100" or "100 usdc" alone is margin.
   const notional = t.match(new RegExp(String.raw`\$\s*${NUM}\s*(?:position|notional|size|worth)|${NUM}\s*(?:usd|usdc|\$)\s*(?:position|notional|worth)`, "i"));
   // Not preceded by "$": "$100 SOL" is 100 USDC on SOL, not 100 SOL.
-  const base = t.match(new RegExp(String.raw`(?<!\$\s?)(?<![\d.,])${NUM}\s*(sol|solana|btc|bitcoin|eth|ether|hype)\b`, "i"));
+  // Base units only in the market's own symbol (or its name), never "bonk" for a kBONK market.
+  const baseWords = [...symbolWords(symbols)].filter(([w, sym]) => w === sym.toLowerCase() || w in NAME_ALIASES).map(([w]) => escapeRe(w));
+  const base = baseWords.length ? t.match(new RegExp(String.raw`(?<!\$\s?)(?<![\d.,])${NUM}\s*(${baseWords.join("|")})\b`, "i")) : null;
   const margin = t.match(new RegExp(String.raw`\$\s*${NUM}|${NUM}\s*(?:usd|usdc|\$|đô|do\b)`, "i"));
   if (notional) {
     const v = normalizeNumber(notional[1] ?? notional[2]!);
@@ -240,11 +289,12 @@ export function unusedUserNumbers(fields: OrderFields, userText: string): string
 }
 
 /** Coerces untrusted input (for example LLM tool arguments) into OrderFields, dropping anything malformed. */
-export function coerceFields(raw: unknown): OrderFields {
+export function coerceFields(raw: unknown, symbols: readonly string[] = knownSymbols()): OrderFields {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const out: OrderFields = {};
-  const sym = typeof r.symbol === "string" ? r.symbol.toUpperCase() : "";
-  if ((ORDER_SYMBOLS as readonly string[]).includes(sym)) out.symbol = sym as OrderSymbol;
+  const sym = typeof r.symbol === "string" ? r.symbol.trim() : "";
+  const match = symbols.find((x) => x === sym) ?? symbols.find((x) => x.toUpperCase() === sym.toUpperCase());
+  if (match) out.symbol = match;
   if (r.side === "long" || r.side === "short") out.side = r.side;
   const num = (v: unknown) => (typeof v === "string" || typeof v === "number" ? normalizeNumber(String(v)) : null);
   const size = r.size as Record<string, unknown> | undefined;

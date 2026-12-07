@@ -16,7 +16,10 @@ export function readPageContext(raw: unknown): PageContext | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const r = raw as Record<string, unknown>;
   if (r.screen !== "trade" && r.screen !== "strategy") return undefined;
-  if (typeof r.market !== "string" || !(markets as readonly string[]).includes(r.market)) return undefined;
+  if (typeof r.market !== "string") return undefined;
+  // The trade screen opens any active Phoenix market (a symbol shape is enough for one line of context);
+  // a strategy page only the markets its backtests cover.
+  if (r.screen === "trade" ? !/^[A-Za-z0-9]{1,16}$/.test(r.market) : !(markets as readonly string[]).includes(r.market)) return undefined;
   const out: PageContext = { screen: r.screen, market: r.market };
   if (typeof r.strategy === "string" && Object.hasOwn(names, r.strategy)) out.strategy = r.strategy as Strategy;
   if (typeof r.preset === "string" && /^[a-z0-9-]{1,32}$/.test(r.preset)) out.preset = r.preset;
