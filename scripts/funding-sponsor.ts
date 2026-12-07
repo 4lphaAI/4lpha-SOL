@@ -17,6 +17,7 @@ import { createFundingStateReader } from '../src/venue/phoenix/owner-account.ts'
 import { checkedRegistration, registerRequest, checkOpeningCost } from '../src/venue/phoenix/registration.ts';
 import { loadFeePayer } from '../src/signer/privy/fee-payer.ts';
 import { unsignedWireBase64 } from '../src/chain/transactions.ts';
+import { retryOnSlotLag } from '../src/chain/slot-lag.ts';
 import { createDeployRpc } from '../src/chain/deploy/rpc.ts';
 import { createChainRpc, reconcileSignature } from '../src/chain/sender.ts';
 import { registrationJournal } from '../src/store/sponsorship.ts';
@@ -79,15 +80,17 @@ async function main() {
         const msg = await checkedRegistration(who, payer, existing, res, life);
         const unsigned = unsignedWireBase64(msg.messageBytes);
         const before = await rpc.getBalance(address(payer), { commitment: 'confirmed' }).send(timed());
-        const sim = await rpc
-          .simulateTransaction(unsigned as Base64EncodedWireTransaction, {
-            commitment: 'confirmed',
-            encoding: 'base64',
-            sigVerify: false,
-            minContextSlot: before.context.slot,
-            accounts: { encoding: 'base64', addresses: [address(payer), address(res.traderPda)] },
-          })
-          .send(timed());
+        const sim = await retryOnSlotLag(() =>
+          rpc
+            .simulateTransaction(unsigned as Base64EncodedWireTransaction, {
+              commitment: 'confirmed',
+              encoding: 'base64',
+              sigVerify: false,
+              minContextSlot: before.context.slot,
+              accounts: { encoding: 'base64', addresses: [address(payer), address(res.traderPda)] },
+            })
+            .send(timed()),
+        );
         const after = sim.value.accounts?.[0];
         if (sim.value.err !== null || !after || after.owner !== '11111111111111111111111111111111')
           throw new Error('sponsor_simulation');
