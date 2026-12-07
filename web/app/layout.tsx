@@ -1,8 +1,11 @@
 import type { ReactNode } from "react";
 import "./fonts.css";
 import "./design.css";
+import "./globals.css";
 import "./overlay.css";
+import "./copilot/copilot.css";
 import { WalletProvider } from "../lib/wallet/WalletProvider";
+import { GlobalLauncher } from "../components/copilot/GlobalLauncher";
 
 export const metadata = {
   title: {
@@ -22,7 +25,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         />
       </head>
       <body>
-        <WalletProvider>{children}</WalletProvider>
+        <WalletProvider>
+          {children}
+          <GlobalLauncher />
+        </WalletProvider>
       </body>
     </html>
   );

@@ -6,6 +6,7 @@
 // 2026-12-06). Opens on Manual at Balanced 2x with 20 USDC, the adds cut by the plane to what the amount carries.
 /* eslint-disable */
 import { TokenMark } from "../market/MarketPicker";
+import SigmaInline from "../copilot/SigmaInline";
 import React from "react";
 import { RelatedStrategyCards } from "../RelatedStrategyCards";
 import { DCLogic, css } from "./runtime";
@@ -255,8 +256,8 @@ export default class DcaDetailScreen extends DCLogic {
     };
     const more = Object.keys(AI).filter((k) => k !== st.preset).map((k) => ({ title: AI[k].title, ...aiCard(k), pick: () => this.setState({ preset: k }) }));
     const useAi = () => { const s = findShape(st.preset); if (s) this.setState({ mode: 'manual', shapeBase: s.id, ...shapeForm(s), lev: Math.min(AI[st.preset].lev, levCap), addsAuto: true, ...resetFit }); };
-    const ask = () => {
-      const q = (st.prompt || '').trim();
+    const ask = (text) => {
+      const q = (typeof text === 'string' ? text : st.prompt || '').trim();
       if (!q) return;
       const t = q.toLowerCase();
       const side = /short|bear|down|drop|fall|dump/.test(t) ? 'short' : (/long|bull|up|dip|bounce|rebound/.test(t) ? 'long' : st.side);
@@ -293,7 +294,8 @@ export default class DcaDetailScreen extends DCLogic {
       isAi: st.mode === 'ai', isManual: st.mode !== 'ai',
       sideBtns: [['long', 'Long'], ['short', 'Short']].map(([k, label]) => ({ label, on: st.side === k, pick: () => this.setState({ side: k, ...resetFit }),
         style: 'height: 30px; border: none; border-radius: 6px; cursor: pointer; font: 600 13px/1 var(--font-sans); background: ' + (st.side === k ? (k === 'long' ? 'var(--profit)' : 'var(--loss)') : 'transparent') + '; color: ' + (st.side === k ? (k === 'long' ? 'var(--ink-inverse)' : '#FFFFFF') : 'var(--ink-3)') })),
-      askPh: 'e.g. buy ' + id + ' dips slowly', prompt: st.prompt, setPrompt: (e) => this.setState({ prompt: e.target.value }), askKey: (e) => { if (e.key === 'Enter') ask(); }, ask,
+      sigmaPage: { screen: 'strategy', strategy: 'futures-dca', market: id, preset: 'r2-' + st.preset + '-' + st.side, leverage: AI[st.preset].lev, side: st.side },
+      askPh: 'e.g. buy ' + id + ' dips slowly. Ask Sigma anything about this setup: risks, worst case, how it works.', prompt: st.prompt, setPrompt: (e) => this.setState({ prompt: e.target.value }), askKey: (e) => { if (e.key === 'Enter') ask(); }, ask,
       hasAiNote: !!st.aiNote, aiNote: st.aiNote, ai, more, useAi,
       aiIntro: 'I read trend, volatility and funding on ' + id + '-PERP and show the research setups for the side you chose. Code sets every price and size. Use a setup to fill the Manual form; the review shows the backtest of exactly what you sign.',
       showDetails: st.details, toggleDetails: () => this.setState({ details: !st.details }), detailsChevron: st.details ? 'transform: rotate(180deg)' : '',
@@ -448,10 +450,7 @@ export default class DcaDetailScreen extends DCLogic {
           </span>
           <span style={{ fontSize: "13px", lineHeight: "1.5", color: "var(--ink-2)" }}>{v.aiIntro}</span>
         </div>
-        <div style={{ display: "flex", gap: "8px" }}>
-          <input className="fl-input" placeholder={v.askPh} value={v.prompt} onChange={v.setPrompt} onKeyDown={v.askKey} style={{ flex: "1", height: "38px" }} aria-label="Describe what you want" />
-          <button type="button" className="fl-btn fl-btn--secondary" onClick={v.ask} style={{ height: "38px" }}>{"Ask"}</button>
-        </div>
+        <SigmaInline key={v.sigmaPage.market} className="sigma-inline--ask" page={v.sigmaPage} placeholder={v.askPh} onUserSend={v.ask} suggestions={["Is this setup worth running now?", "What is the worst case for this setup?", "How does Futures DCA work?"]} />
         {v.hasAiNote ? <span style={{ fontSize: "12px", color: "var(--ink-3)" }}>{v.aiNote}</span> : null}
         <div style={{ display: "flex", flexDirection: "column", gap: "14px", padding: "16px", border: "1px solid var(--line-2)", borderRadius: "12px", background: "var(--raised)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>

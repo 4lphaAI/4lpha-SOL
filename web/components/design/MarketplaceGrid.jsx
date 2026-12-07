@@ -3,6 +3,16 @@ import React from "react";
 import { TokenMark } from "../market/MarketPicker";
 import { MarketplaceMetric } from "../MarketplaceMetric";
 import { css } from "./runtime";
+import { askSigma } from "../copilot/AskSigmaButton";
+
+/** The question "Ask Copilot" sends for a card: history, risks and the reading now. */
+function copilotQuestion(item) {
+  const m = item.market;
+  if (item.kind === "carry") return "Give me an overview of " + m + " Neutral Carry: history by year, funding now and the main risks.";
+  if (item.kind === "grid") return "Explain " + m + " Grid: how it works, its risks and its outcome distribution.";
+  if (item.kind === "regime") return "How is " + m + " Smart Switch (Regime Switch) reading the market now, and how did it do against Neutral Carry?";
+  return "Explain " + item.name + ": how it works and its main risks.";
+}
 
 function paintEdgeLight(card, angle) {
   const x = Math.cos(angle), y = Math.sin(angle);
@@ -195,6 +205,10 @@ export function MarketplaceGrid({cards}) {
 {" "}
 <div style={{ display: "flex", gap: "8px" }}>
 {" "}
+<button type="button" className="fl-btn fl-btn--secondary fl-btn--lg" onClick={() => askSigma(copilotQuestion(item))} style={{ position: "relative", zIndex: "2", flex: "1", gap: "6px" }}>
+<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c.4 3.2 1.4 5.6 3 7.2 1.6 1.6 4 2.6 7.2 3-3.2.4-5.6 1.4-7.2 3-1.6 1.6-2.6 4-3 7.2-.4-3.2-1.4-5.6-3-7.2-1.6-1.6-4-2.6-7.2-3 3.2-.4 5.6-1.4 7.2-3 1.6-1.6 2.6-4 3-7.2z" fill="currentColor" /></svg>
+{"Ask Copilot"}
+</button>
 <a href={item.href} className="fl-btn fl-btn--primary fl-btn--lg" style={{ position: "relative", zIndex: "2", flex: "1", textDecoration: "none" }}>
 {"Hire Now"}
 </a>

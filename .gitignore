@@ -10,6 +10,7 @@ dist/
 out/
 coverage/
 *.tsbuildinfo
+/web/.data/
 
 # large or derived files
 docs/internal/research/backtest/data/
