@@ -644,7 +644,7 @@ export function ManualTicket({
               download={'4lpha-solflare-order-' + m.walletSample.operationId + '.json'}
               href={'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(m.walletSample, null, 2))}
             >
-              Save Solflare sample
+              Save wallet sample
             </a>{' '}
             (unsigned messages only){' '}
             <button type="button" className="fl-btn fl-btn--ghost fl-btn--sm" onClick={m.dismissSample}>

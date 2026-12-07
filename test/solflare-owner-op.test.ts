@@ -58,7 +58,8 @@ test('refuses every other change to a reviewed owner action', async () => {
   const cu = (n: number) => computeBudgetInstructions(n, 100_000n);
   await refuse(reviewed, 'no change is not a variant');
   await refuse(compile([...cu(140_001), delegate, guard(owner, solGuard)]), 'compute units off by one');
-  await refuse(compile([...cu(120_000), delegate, guard(owner, solGuard)]), 'no extra compute units');
+  // An assertion with the compute budget untouched is no longer refused: it is Phantom's shape (docs/specs/phantom-wallet-guards.md).
+  assert.equal(await check(compile([...cu(120_000), delegate, guard(owner, solGuard)])), 1);
   await refuse(compile([...computeBudgetInstructions(140_000, 100_001n), delegate, guard(owner, solGuard)]), 'unit price changed');
   await refuse(compile([...cu(140_000), { ...delegate, data: Uint8Array.from([9, 1, 2, 4]) }, guard(owner, solGuard)]), 'data changed');
   await refuse(compile([...cu(140_000), { ...delegate, accounts: [delegate.accounts![0]!, { address: address(usdcAta), role: AccountRole.WRITABLE }] },

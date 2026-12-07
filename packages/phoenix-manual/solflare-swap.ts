@@ -1,5 +1,6 @@
 import { getAddressEncoder, getCompiledTransactionMessageDecoder, getCompiledTransactionMessageEncoder, getTransactionDecoder, getTransactionEncoder, type ReadonlyUint8Array, address } from '@solana/kit';
 import { getAssociatedTokenAccountAddress, type MintAddress } from '@ellipsis-labs/rise';
+import { checkWalletGuards } from './wallet-guards.ts';
 
 // Owner-signed collateral swaps (Arbitrage) as Solflare returns them. As for the agent path's owner actions
 // (solflare-owner-op.ts, ruling 12) Solflare signs a recompiled message with Lighthouse assertions added at the end: one
@@ -114,8 +115,23 @@ function checkTokenGuard(data: ReadonlyUint8Array, ownerBytes: ReadonlyUint8Arra
  * Matches a wallet-returned swap message against the plane-built one (never one a client supplies). `assetMint` is the
  * market's spot mint, or null for SOL. `tables` holds the contents of the plane-built swap's lookup tables; the wallet's
  * message may read only those tables. Returns the number of assertions added. Throws SwapVariantError on anything else.
+ * Solflare's exact shape below, or the wallet-neutral guard grammar (Phantom, docs/specs/phantom-wallet-guards.md).
  */
 export async function checkSwapVariant(original: Uint8Array, actual: Uint8Array, owner: string, assetMint: string | null, tables: SwapLookupTables): Promise<number> {
+  try {
+    return await checkSolflareSwap(original, actual, owner, assetMint, tables);
+  } catch (solflare) {
+    // Not Solflare's shape: the refusal names Solflare's reason unless the neutral grammar accepts the message.
+    try {
+      const decoder = getCompiledTransactionMessageDecoder();
+      return checkWalletGuards(decoder.decode(original), decoder.decode(actual), owner, tables);
+    } catch {
+      throw solflare;
+    }
+  }
+}
+
+async function checkSolflareSwap(original: Uint8Array, actual: Uint8Array, owner: string, assetMint: string | null, tables: SwapLookupTables): Promise<number> {
   let a: Compiled, b: Compiled;
   try {
     a = getCompiledTransactionMessageDecoder().decode(original);

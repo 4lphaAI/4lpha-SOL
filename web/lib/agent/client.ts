@@ -114,7 +114,7 @@ export function serverIntent(p: PreparedOperation, checked: CheckedPrepared, own
 }
 
 export const LIGHTHOUSE_HELP =
-  'If Solflare added Lighthouse, deposit USDC on the Manual tab first (Deposit handles Solflare\'s checks), then start the agent: with the USDC already in your Phoenix account the start transaction carries no transfer.';
+  'If your wallet added Lighthouse checks, deposit USDC on the Manual tab first (Deposit handles them), then start the agent: with the USDC already in your Phoenix account the start transaction carries no transfer.';
 
 /** Unsigned messages only (no signature leaves the browser): what Solflare changed, to pin its grammar later. */
 export interface WalletChangedSample {
@@ -137,7 +137,7 @@ export class WalletChangedTransaction extends Error {
   readonly sample: WalletChangedSample | null;
   constructor(readonly reasons: readonly string[], kind: OwnerOpKind, sample: Omit<WalletChangedSample, 'format' | 'kind' | 'reasons' | 'capturedAt'> | null = null) {
     super(
-      'Solflare changed this transaction' + (reasons.length ? ' (' + reasons.join(', ') + ')' : '') + ', so it was refused. Nothing was sent.' +
+      'Your wallet changed this transaction' + (reasons.length ? ' (' + reasons.join(', ') + ')' : '') + ', so it was refused. Nothing was sent.' +
         (kind === 'deploy' ? ' ' + LIGHTHOUSE_HELP : ''),
     );
     this.sample = sample && { format: '4lpha-solflare-owner-op-messages-v1', kind, reasons, capturedAt: new Date().toISOString(), ...sample };

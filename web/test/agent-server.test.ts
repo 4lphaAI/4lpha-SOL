@@ -160,3 +160,48 @@ describe("Solflare's checked change (ruling 12)", () => {
     }
   });
 });
+
+/** What Phantom returns: Lighthouse added, an assertion before the action and a lamport floor after, compute budget untouched. */
+function phantom(bytes: Uint8Array, first = 6) {
+  const m = getCompiledTransactionMessageDecoder().decode(bytes) as unknown as {
+    staticAccounts: string[]; header: { numReadonlyNonSignerAccounts: number }; instructions: { programAddressIndex: number; accountIndices?: number[]; data?: Uint8Array }[] };
+  const floor = Buffer.alloc(8);
+  floor.writeBigUInt64LE(1_000_000n);
+  const guard = (d: number) => ({ programAddressIndex: m.staticAccounts.length, accountIndices: [0],
+    data: Buffer.concat([Buffer.of(d), Buffer.from('040300', 'hex'), floor, Buffer.from('0403000001000000000000000000', 'hex')]) });
+  const next = { ...m, staticAccounts: [...m.staticAccounts, 'L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95'],
+    header: { ...m.header, numReadonlyNonSignerAccounts: m.header.numReadonlyNonSignerAccounts + 1 },
+    instructions: [...m.instructions.slice(0, 2), guard(first), ...m.instructions.slice(2), guard(6)] };
+  return Uint8Array.from(getCompiledTransactionMessageEncoder().encode(next as never));
+}
+
+describe("Phantom's guard change (docs/specs/phantom-wallet-guards.md)", () => {
+  const OP = 'op_0b6d6f43-8c6f-4c3e-9d0b-6a1c2f3e4d5a';
+  it('is checked the same way and handed to the plane once; a Lighthouse memory write is refused', async () => {
+    const c = await deployCase();
+    const reviewed = Buffer.from(c.bytes).toString('base64');
+    const run = async (changed: Uint8Array) => {
+      const sig = await c.sign(changed);
+      const wire = signedWire(changed, { [c.owner]: sig });
+      const signature = getBase58Decoder().decode(sig);
+      const p = planeWithSubmit(c.owner, () => new Response(JSON.stringify({ data: { signature, operation: {} } }), { status: 200 }));
+      const r = rpc();
+      const res = await agentRoute(request('send', { ...c.intent, operationId: OP, reviewedMessageBase64: reviewed, signedWire: wire }), 'send',
+        { rpcUrl: 'https://rpc', planeUrl: 'http://plane', fetch: p.f, rpc: r });
+      return { res, p, r, wire, signature };
+    };
+    const ok = await run(phantom(c.bytes));
+    expect(ok.res.status).toBe(200);
+    expect((await ok.res.json()).data).toEqual({ signature: ok.signature, submitted: true });
+    expect(ok.p.submitted).toEqual([ok.wire]);
+    expect(ok.r.sent).toEqual([]);
+    for (const discriminator of [0, 1]) {
+      const no = await run(phantom(c.bytes, discriminator));
+      const body = await no.res.json();
+      expect([no.res.status, body.error.code]).toEqual([400, 'wallet_change_refused']);
+      expect(body.error.message).toBe('Your wallet changed this transaction in a way 4lpha does not accept. Nothing was sent.');
+      expect(no.p.submitted).toEqual([]);
+      expect(no.r.sent).toEqual([]);
+    }
+  });
+});

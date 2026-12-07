@@ -134,7 +134,7 @@ export class WalletChangedOrder extends Error {
   readonly sample: WalletOrderSample;
   constructor(operationId: string, owner: string, ticket: unknown, original: ArrayLike<number>, returned: ArrayLike<number>) {
     const reasons = walletChangeReasons(original, returned);
-    super('Solflare changed this order' + (reasons.length ? ' (' + reasons.join(', ') + ')' : '') +
+    super('Your wallet changed this order' + (reasons.length ? ' (' + reasons.join(', ') + ')' : '') +
       ', so it was refused. Nothing was sent.');
     this.sample = {
       format: '4lpha-solflare-order-messages-v1', operationId, owner, ticket, reasons,

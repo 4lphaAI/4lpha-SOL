@@ -6,6 +6,7 @@ import {
 import { getPhoenixProgramAddress } from '@ellipsis-labs/rise';
 import { decodeDepositWire } from './solflare-deposit.ts';
 import { conditionalAccount } from './index.ts';
+import { checkWalletGuards } from './wallet-guards.ts';
 
 // Spec: docs/specs/solflare-orders.md. Server and independent web checker share this grammar.
 const lighthouse = address('L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95');
@@ -35,8 +36,16 @@ function checkGuard(data: ReadonlyUint8Array | undefined) {
       hex(data.slice(12)) !== ORDER_GUARD.tail) invalid();
 }
 
-/** Match a wallet-returned order against the plane-built baseline, never against a client-supplied one. */
+/**
+ * Match a wallet-returned order against the plane-built baseline, never against a client-supplied one: Solflare's
+ * exact shape below, or the wallet-neutral guard grammar (Phantom, docs/specs/phantom-wallet-guards.md).
+ */
 export function checkOrderVariant(original: Decoded, actual: Decoded, owner: string) {
+  try { checkSolflareOrder(original, actual, owner); return; } catch { /* not Solflare's shape */ }
+  try { checkWalletGuards(original.m, actual.m, owner); } catch { invalid(); }
+}
+
+function checkSolflareOrder(original: Decoded, actual: Decoded, owner: string) {
   const a = original.m, b = actual.m;
   if (a.staticAccounts[0] !== owner || b.staticAccounts[0] !== owner || a.lifetimeToken !== b.lifetimeToken ||
       a.staticAccounts.includes(lighthouse) || b.staticAccounts.length !== a.staticAccounts.length + 1 ||

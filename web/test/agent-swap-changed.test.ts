@@ -149,3 +149,40 @@ describe('send route: a swap Solflare changed', () => {
     expect(other.sent).toEqual([]);
   });
 });
+
+/** Phantom's variant: Lighthouse appended, an assertion before the swap and a lamport floor after, compute budget untouched. */
+function phantomVariant(f: Fixture, first = 6): Uint8Array {
+  type Ix = { programAddressIndex: number; accountIndices?: number[]; data?: Uint8Array };
+  type M = { staticAccounts: string[]; header: { numReadonlyNonSignerAccounts: number }; instructions: Ix[] };
+  const m = getCompiledTransactionMessageDecoder().decode(messageOf(f)) as unknown as M;
+  const n = m.staticAccounts.length;
+  const shift = (i: number) => (i >= n ? i + 1 : i);
+  const ixs = m.instructions.map((ix) => ({ ...ix, programAddressIndex: shift(ix.programAddressIndex), accountIndices: ix.accountIndices?.map(shift) }));
+  const guard = (d: number): Ix => ({ programAddressIndex: n, accountIndices: [0],
+    data: Uint8Array.from([d, ...hexBytes('040300'), ...u64(10_000_000n), ...hexBytes('0403000001000000000000000000')]) });
+  const next = { ...m, staticAccounts: [...m.staticAccounts, LIGHTHOUSE], header: { ...m.header, numReadonlyNonSignerAccounts: m.header.numReadonlyNonSignerAccounts + 1 },
+    instructions: [...ixs.slice(0, 2), guard(first), ...ixs.slice(2), guard(6)] };
+  return new Uint8Array(getCompiledTransactionMessageEncoder().encode(next as never));
+}
+
+describe('send route: a swap Phantom changed (docs/specs/phantom-wallet-guards.md)', () => {
+  beforeEach(() => { sigOk.value = true; });
+
+  it('hands the guarded swap to the plane submit once, and refuses it with a Lighthouse memory write', async () => {
+    for (const f of [SOL_BUY, HYPE_BUY]) {
+      const w = world(f);
+      const wire = signedWire(f, phantomVariant(f));
+      const res = await w.send({ operationId: OP_ID, signedWire: wire });
+      expect(res.status).toBe(200);
+      expect((await res.json()).data).toEqual({ signature: SIG58, submitted: true });
+      expect(w.submits).toEqual([{ url: 'http://plane/v1/operations/' + OP_ID + '/submit', body: { wire } }]);
+      expect(w.sent).toEqual([]);
+      const refused = world(f);
+      const no = await refused.send({ operationId: OP_ID, signedWire: signedWire(f, phantomVariant(f, 0)) });
+      expect(no.status).toBe(400);
+      expect((await no.json()).error.code).toBe('wallet_change_refused');
+      expect(refused.submits).toEqual([]);
+      expect(refused.sent).toEqual([]);
+    }
+  });
+});

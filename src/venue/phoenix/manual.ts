@@ -295,9 +295,9 @@ export function createManualVenue(rpcUrl: string, apiUrl: string, builder: strin
     const original = decodeDepositWire(stored, owner, false);
     if (messageHashHex(Buffer.from(original.tx.messageBytes)) !== expectedHash) return refuse('Deposit review changed.');
     try { await checkDepositVariant(original, signed.candidate, owner); }
-    catch { return refuse('The wallet changed the deposit outside the approved Solflare checks.'); }
+    catch { return refuse('The wallet changed the deposit outside the approved wallet checks.'); }
     try { await simulateDeposit(rpcUrl, owner, amount, unsignedWireBase64(Buffer.from(signed.candidate.tx.messageBytes))); }
-    catch { return refuse('The Solflare deposit did not pass the final simulation.'); }
+    catch { return refuse('The wallet-changed deposit did not pass the final simulation.'); }
   }
   /** A signed owner-only order message: strict decode and the owner's signature over its canonical bytes. */
   async function readSignedOrder(owner: string, wire: string) {
@@ -316,9 +316,9 @@ export function createManualVenue(rpcUrl: string, apiUrl: string, builder: strin
     const original = decodeOwnerWire(stored, owner, false);
     if (messageHashHex(Buffer.from(original.tx.messageBytes)) !== expectedHash) return refuse('Order review changed.');
     try { checkOrderVariant(original, signed.candidate, owner); }
-    catch { return refuse('The wallet changed the order outside the approved Solflare check.'); }
+    catch { return refuse('The wallet changed the order outside the approved wallet checks.'); }
     try { await simulateOrder(rpcUrl, owner, unsignedWireBase64(Buffer.from(signed.candidate.tx.messageBytes)), createConditions); }
-    catch { return refuse('The Solflare order did not pass the final simulation.'); }
+    catch { return refuse('The wallet-changed order did not pass the final simulation.'); }
   }
   async function history(owner: string, tab: string, cursor?: string) {
     const page = { limit: 30, ...(cursor ? { cursor } : {}) };

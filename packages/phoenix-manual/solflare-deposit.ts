@@ -3,6 +3,7 @@ import {
   getTransactionDecoder, getTransactionEncoder, type ReadonlyUint8Array,
 } from '@solana/kit';
 import { getAssociatedTokenAccountAddress, USDC_MINT_ADDRESS, type MintAddress } from '@ellipsis-labs/rise';
+import { checkWalletGuards } from './wallet-guards.ts';
 
 const lighthouse = address('L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95');
 const computeBudget = address('ComputeBudget111111111111111111111111111111');
@@ -47,8 +48,16 @@ function checkGuardData(data: ReadonlyUint8Array, index: number, ownerBytes: Rea
       !same(data.slice(28,60), ownerBytes) || hex(data.slice(60)) !== '00070000') invalid();
 }
 
-/** Match against a trusted deposit template, never a baseline supplied by a submitting client. */
+/**
+ * Match against a trusted deposit template, never a baseline supplied by a submitting client: Solflare's exact shape
+ * below, or the wallet-neutral guard grammar (Phantom, docs/specs/phantom-wallet-guards.md).
+ */
 export async function checkDepositVariant(original: Decoded, actual: Decoded, owner: string) {
+  try { await checkSolflareDeposit(original, actual, owner); return; } catch { /* not Solflare's shape */ }
+  try { checkWalletGuards(original.m, actual.m, owner); } catch { invalid(); }
+}
+
+async function checkSolflareDeposit(original: Decoded, actual: Decoded, owner: string) {
   const a = original.m, b = actual.m;
   if (a.staticAccounts[0] !== owner || b.staticAccounts[0] !== owner || a.lifetimeToken !== b.lifetimeToken ||
       a.staticAccounts.includes(lighthouse) || b.staticAccounts.length !== a.staticAccounts.length + 1 ||
