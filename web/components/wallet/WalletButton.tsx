@@ -91,7 +91,8 @@ export function WalletModal() {
               rel="noreferrer"
               style={{ display: "flex", alignItems: "center", gap: "12px", height: "52px", padding: "0 14px", border: "1px dashed var(--line-2)", borderRadius: "10px", color: "var(--ink-1)", textDecoration: "none", font: "600 14px/1 var(--font-sans)" }}
             >
-              <span aria-hidden="true" style={{ width: "28px", height: "28px", borderRadius: "7px", display: "block", background: "#ab9ff2" }} />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/assets/phantom.svg" alt="" width={28} height={28} style={{ width: "28px", height: "28px", borderRadius: "7px", display: "block" }} />
               <span style={{ flex: 1 }}>{"Get Phantom"}</span>
               <span style={{ font: "500 12px/1 var(--font-sans)", color: "var(--ink-3)" }}>{"Not detected"}</span>
             </a>
