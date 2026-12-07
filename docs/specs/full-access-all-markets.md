@@ -2,6 +2,10 @@
 
 Status: operator ruling of 2026-12-07 (relayed by the colleague, recorded in `.agents/HANDOFF.md`, Fable entry of 2026-12-07, and in `.agents/HOTFIX-PROPOSAL-copilot-feedback.md`). This file amends section 4 of `docs/specs/full-access-live-orders.md` (ruling 12); the operator can fold it in. Build level: full chain. Author: Opus. Independent reviewer: Fable.
 
+Review (Fable, 2026-12-07): **pass**. Checked: the diff touches validation and copy only (no signing or sending code); the fixture-only refusal, the per-market leverage ceiling and the unchanged caps match this spec; tsc clean; 808 tests, 803 pass, 1 skipped, 4 known failures outside this change. Two notes for the operator, not blockers:
+1. Behavior change: when the live market list cannot be read, live orders are refused on every market, including SOL, BTC, ETH and HYPE, which previously always passed. This is the fail-closed reading and the reviewer endorses it.
+2. Open spec question: with the ruled 10 % default stop, an order above roughly 5x to 10x with no explicit stop is refused because the default stop would sit past liquidation. Keeping the ruled default is correct; whether to add a leverage-adjusted default is the operator's call.
+
 ## 1. What changes
 
 | Cap (ruling 12, section 4) | Before | Now |

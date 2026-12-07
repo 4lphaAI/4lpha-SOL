@@ -2,6 +2,11 @@
 
 Every agent appends an entry before it stops, at the top, under this header. Both roles read the top entries before starting. Keep entries short and factual.
 
+## 2026-12-07 17:10 (ICT) - web - Fable (independent review of the live-caps change: pass; branch web/copilot-merge, local only)
+
+- Reviewed Opus's full-chain change (spec 9e8a36b, code 642fd90) as the independent reviewer: pass, recorded in docs/specs/full-access-all-markets.md. Validation and copy only; no signing or sending code touched; fail closed preserved (fixture-only market list now refuses every live order, stricter than before). Tests rerun by the reviewer: 808 / 803 / 1 skipped, 4 known backgrounds failures.
+- For the operator: (1) the plane's POST /v1/sigma/orders must adopt the same market set and per-market leverage ceiling before live orders work beyond the old four; (2) spec question, not a blocker: above about 5x the ruled 10 % default stop sits past liquidation, so a no-stop order is refused; decide whether a leverage-adjusted default is wanted; (3) live test per the spec's plan: one order at 20 USDC or less on a non-collateral market, with your go, then revoke.
+
 ## 2026-12-07 16:40 (ICT) - web - Fable (audit of the trader upgrade, audit patch, live eval, operator review package; branch web/copilot-merge, local only)
 
 - Audited Opus's four commits (2350bcf demo UI and language, 0c8e00f full market list, 94f027c trader-grade brief and answer shape, 37c0229 filter/language/grader fixes) against the checklist in HOTFIX-PROPOSAL-copilot-feedback.md: all pass. tsc clean; vitest 798 / 793 / 1 skipped with only the 4 known backgrounds failures.
