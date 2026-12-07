@@ -24,7 +24,7 @@ import { loadFeePayer } from '../../src/signer/privy/fee-payer.ts';
 import { initialCheckpoint } from '../../src/store/carry.ts';
 import type { OwnerOpsStore } from '../../src/store/owner-ops.ts';
 import { initialSwapState } from '../../src/strategies/neutral-carry/swap-phase.ts';
-import { startCarryWorker } from '../../src/workers/neutral-carry-live.ts';
+import { startCarryWorker, valuationReliftFromEnv } from '../../src/workers/neutral-carry-live.ts';
 import { OPEN_STATUSES, createMemoryExecutionStore, type ExecutionStore } from '../../src/store/execution.ts';
 import { createPostgresExecutionStore } from '../../src/store/execution-postgres.ts';
 import { createPostgresStore } from '../../src/store/postgres.ts';
@@ -393,6 +393,7 @@ export async function openCarryLeg(d: { config: PlaneConfig; store: Store; journ
       const { status } = await rpc.signatureStatus(sig, true);
       return status && !status.failed && (status.confirmationStatus === 'confirmed' || status.confirmationStatus === 'finalized') ? status.slot : null;
     }), session: null, swapPathEnabled: false, now: Date.now, killSwitch, regimeLeg: true,
+    valuationRelift: valuationReliftFromEnv(process.env.CARRY_VALUATION_RELIFT_AGENTS),
     log: (level, event, fields) => d.log(`[carry ${level}] ${event} ${JSON.stringify(fields ?? {})}`) }, d.agentId, d.deployOperationId);
   return { tick: () => worker.tick(), close: () => worker.close() };
 }

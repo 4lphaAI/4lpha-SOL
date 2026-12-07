@@ -24,7 +24,7 @@ import { createPrivyApi } from '../../src/signer/privy/privy-client.ts';
 import { createPrivyAgentSigner } from '../../src/signer/privy/signer.ts';
 import { loadFeePayer } from '../../src/signer/privy/fee-payer.ts';
 import type { AgentSigner } from '../../src/signer/privy/types.ts';
-import { clearCarryLatch, clearStopRepair, startCarryWorker, requestPause, requestResume, requestStop } from '../../src/workers/neutral-carry-live.ts';
+import { clearCarryLatch, clearStopRepair, startCarryWorker, requestPause, requestResume, requestStop, valuationReliftFromEnv } from '../../src/workers/neutral-carry-live.ts';
 
 export function parseCarryArgs(args: string[]) {
   const options = new Map<string, string>();
@@ -147,6 +147,7 @@ export async function runCarry(args: ReturnType<typeof parseCarryArgs>, env: Nod
         return stats;
       } }, computeUnitPrice: 100_000n, feePayer: payerAddress, killSwitch, allowMemoryStore: !args.live }); // smoke-style dry overlay only
     const worker = await startCarryWorker({ store, journal, executor, marketData, traders, market: builders.market,
+      valuationRelift: valuationReliftFromEnv(process.env.CARRY_VALUATION_RELIFT_AGENTS),
       value: createCarryValuation(client), fills: createCarryFillReader(client, 15_000, async sig => {
         const { status } = await rpc.signatureStatus(sig, true);
         return status && !status.failed && (status.confirmationStatus === 'confirmed' || status.confirmationStatus === 'finalized') ? status.slot : null;

@@ -261,6 +261,7 @@ export interface Store extends CarryStore {
   readonly kind: 'memory' | 'postgres';
   /** Newest first: every agent not stopped, plus agents stopped at or after `stoppedSince`. */
   listAgentsByOwner(owner: string, stoppedSince: string): Promise<readonly AgentRecord[]>;
+  /** Marketplace: agents running or held (an automatic hold keeps the run alive), per strategy and market. */
   runningCounts(): Promise<readonly { strategyId: StrategyId; market: Market; count: number; agentIds: string[] }[]>;
   getAgent(agentId: string): Promise<AgentRecord | null>;
   /** Throws StoreConflictError('agent_exists') when the owner already has an agent that is not stopped. */

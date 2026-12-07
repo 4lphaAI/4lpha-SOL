@@ -5,6 +5,7 @@ import { PriceTicker } from './PriceTicker';
 import { MarketBar, PublicMarketChart, Facts } from './PublicMarketChart';
 import { fillMarks } from './design/GridChart';
 import { HistoryActivity, Holdings } from './account/AccountAgents';
+import { PublicActivity, PublicOrders, runActivity } from './PublicRunTables';
 import { usePart } from './account/usePart';
 import { usePublicRun } from './usePublicRun';
 import { AgentsTable, pnlOf, span } from '../lib/agent/AgentsTable';
@@ -58,7 +59,16 @@ function RunSettings({a}: {a: AgentView}) {
 function RunWorkspace({a}: {a: AgentView}) {
 
   const [tab,setTab] = useState('Overview');
-  const [activity,setActivity] = useState<readonly ActivityItem[] | null>(null);
+  // The newest activity page (re-read on every poll), plus older pages the viewer asked for.
+  const [page,setPage] = useState<{ items: readonly ActivityItem[]; nextCursor: string | null } | null>();
+  const [older,setOlder] = useState<{ items: readonly ActivityItem[]; nextCursor: string | null }>();
+  const activity = page === undefined ? undefined : page === null ? null : page.items;
+  const olderCursor = older ? older.nextCursor : page?.nextCursor ?? null;
+  const loadOlder = () => {
+    if (!olderCursor) return;
+    client.activity(a.agentId,olderCursor).then(next => setOlder(o => ({ items: [...(o?.items ?? []),...next.items], nextCursor: next.nextCursor })))
+      .catch(() => {});
+  };
   const ended = a.state === 'stopped' || !!a.stoppedAt;
   const snapshot = usePart<Snapshot>(ended ? null : a.owner, 'snapshot', 15000);
   const trades = usePart<Awaited<ReturnType<typeof publicHistory>>>(a.owner, 'trades', 20000);
@@ -71,6 +81,15 @@ function RunWorkspace({a}: {a: AgentView}) {
   const marks = useMemo(() => fillMarks(trades?.data?.items ?? [],a.market).filter(m =>
     a.startedAt && m.time >= Date.parse(a.startedAt)/1000 && (!a.stoppedAt || m.time <= Date.parse(a.stoppedAt)/1000)),
     [trades,a.market,a.startedAt,a.stoppedAt]);
+  const mark = Number(selected?.positions[0]?.markPrice) || null;
+  const activityRows = useMemo(() => {
+    const seen = new Set<string>();
+    const events = [...(activity ?? []),...(older?.items ?? [])].filter(e => {
+      const key = e.t + e.kind + e.text;
+      return !seen.has(key) && !!seen.add(key);
+    });
+    return runActivity(a,events,trades?.data?.items ?? []);
+  },[a,activity,older,trades]);
   const levels = useMemo(() => {
     const d = a.dca;
     if (!ended && d && d.roundPhase !== 'idle') return dcaLevels({ entry: d.basisPrice, entryTitle:'Avg', adds:d.adds,
@@ -80,8 +99,8 @@ function RunWorkspace({a}: {a: AgentView}) {
   },[a,ended]);
   useEffect(() => {
     const ctl = new AbortController();
-    client.activity(a.agentId,undefined,ctl.signal).then(page => { if (!ctl.signal.aborted) setActivity(page.items); })
-      .catch(() => { if (!ctl.signal.aborted) setActivity(null); });
+    client.activity(a.agentId,undefined,ctl.signal).then(next => { if (!ctl.signal.aborted) setPage(next); })
+      .catch(() => { if (!ctl.signal.aborted) setPage(p => p ?? null); });
     return () => ctl.abort();
   },[a.agentId,a.asOf]);
   return <>
@@ -94,16 +113,17 @@ function RunWorkspace({a}: {a: AgentView}) {
             <button key={v} type="button" className={'sol-tab' + (tab === v ? ' sol-tab--on' : '')}
               aria-pressed={tab === v} onClick={() => setTab(v)}>{v}</button>)}</div>
           {(tab === 'Overview' || (ended && tab !== 'Activity')) && <>
-            <h3>Agent</h3><AgentsTable owner={null} rows={[a]} activity={{[a.agentId]:activity}} actionsFor={() => []} disabled
+            <h3>Agent</h3><AgentsTable owner={null} rows={[a]} activity={{[a.agentId]:activity ?? null}} actionsFor={() => []} disabled
               book={account ? { positions:account.positions,orders:account.orders ?? [],equityMicro:account.orders ? String(Math.round(account.equity*1e6)) : null } : null}
               renderDetails={() => <HistoryActivity id={a.agentId} readOnly />} /></>}
           {!ended && (tab === 'Overview' || tab === 'Positions') && <><h3>{a.market} positions</h3>
             <Holdings snapshot={selected} linkToManual={false} empty={snapshot?.failed ? 'Positions unavailable' : 'Loading positions...'} /></>}
-          {!ended && tab === 'Open orders' && <><h3>{a.market} open limit orders</h3>{orders?.length ?
-            <div className="acct-wrap"><table className="acct-table"><thead><tr><th>Side</th><th>Price</th><th>Remaining size</th></tr></thead>
-              <tbody>{orders.map((o,i) => <tr key={i}><td>{o.side}</td><td>{o.price}</td><td>{o.size} {a.market}</td></tr>)}</tbody>
-            </table></div> : <p>{orders ? 'No open limit orders' : snapshot ? 'Orders unavailable' : 'Loading orders...'}</p>}</>}
-          {tab === 'Activity' && <div className="run-view-events"><HistoryActivity id={a.agentId} readOnly /></div>}
+          {!ended && tab === 'Open orders' && <><h3>{a.market} open limit orders</h3>
+            <PublicOrders a={a} orders={orders ?? []} mark={mark}
+              empty={orders ? 'No open limit orders' : snapshot?.failed || (snapshot && !orders) ? 'Orders unavailable' : 'Loading orders...'} /></>}
+          {tab === 'Activity' && <><h3>Activity</h3>
+            <PublicActivity a={a} rows={activityRows} empty={activity === undefined ? 'Loading activity...' : activity === null ? 'Activity unavailable' : 'No activity yet'} />
+            {olderCursor && <p><button type="button" className="fl-btn fl-btn--secondary fl-btn--sm" onClick={loadOlder}>Older activity</button></p>}</>}
         </section>
       </div>
       <RunSettings a={a} />

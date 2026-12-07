@@ -2,8 +2,10 @@ import type pg from 'pg';
 import type { AgentRecord, Store } from '../store/types.ts';
 import type { RunValuation } from '../store/run-valuation.ts';
 import { TtlCache } from '../lib/ttl-cache.ts';
-import { agentLedgerKey, readLiveGridSession, type GridSession } from '../workers/grid-ledger.ts';
+import { agentLedgerKey, readLiveGridLegValuations, readLiveGridSession, type GridSession } from '../workers/grid-ledger.ts';
 import { readLiveDcaLedger } from '../store/dca-execution.ts';
+import { readLiveRegimeState } from '../store/regime-state.ts';
+import type { RegimeWorkerState } from '../strategies/regime/state.ts';
 
 interface Deployment {
   opening: string; slot: string; signature: string; executed: boolean;
@@ -41,6 +43,20 @@ export async function liveDcaValuation(pool: pg.Pool, a: AgentRecord): Promise<R
   return s.frame.valuation ?? null;
 }
 
+/**
+ * Smart Switch: the valuation of its current leg only (each is the whole main account at its slot, like a Grid or
+ * Arbitrage run): the Arbitrage leg's carry checkpoint in carry mode, the current Grid leg's ledger in grid mode, none
+ * while flat (no leg values the account then). Null when any leg latched foreign activity.
+ */
+export async function regimeValuation(pool: pg.Pool, store: Pick<Store, 'getCarry'>, a: AgentRecord,
+  readState: (pool: pg.Pool, agentId: string) => Promise<Pick<RegimeWorkerState, 'mode' | 'legNo' | 'leg'> | null> = readLiveRegimeState): Promise<RunValuation | null> {
+  const [state, carry, legs] = await Promise.all([readState(pool, a.agentId), store.getCarry(a.agentId), readLiveGridLegValuations(pool, a)]);
+  if (!state || carry?.valuationContaminated || legs === null) return null;
+  if (state.mode === 'carry') return carry?.valuation ?? null;
+  if (state.mode === 'grid') return legs.get(agentLedgerKey(a.agentId) + '-leg' + (state.leg?.no ?? state.legNo)) ?? null;
+  return null;
+}
+
 interface VenueReads {
   cashFlow(owner: string, start: bigint, end: bigint, signature: string): Promise<bigint | null>;
   archivedGrid(session: GridSession, attempts: { signature: string; placed: { orderSeq: string }[] | null }[]): Promise<bigint | null>;
@@ -76,7 +92,8 @@ export function createAgentPerformance(pool: pg.Pool, store: Store, venue: Venue
     if (!d.executed) return valueRun(a, d, null, null);
     const grid = a.strategyId === 'grid' ? await readLiveGridSession(pool, a) : null;
     const mark = a.strategyId === 'neutral-carry' ? (await store.getCarry(a.agentId))?.valuation
-      : a.strategyId === 'futures-dca' ? await liveDcaValuation(pool, a) : grid?.frame.valuation;
+      : a.strategyId === 'futures-dca' ? await liveDcaValuation(pool, a)
+      : a.strategyId === 'regime' ? await regimeValuation(pool, store, a) : grid?.frame.valuation;
     if (!mark && grid && a.state === 'stopped' && a.stoppedAt && !('valuation' in grid.frame)) {
       const journal = await pool.query<{ signature: string; placed: { orderSeq: string }[] | null }>(
         'SELECT signature, placed FROM tx_attempts WHERE agent_id=$1 AND status=\'confirmed\'', [a.agentId]);

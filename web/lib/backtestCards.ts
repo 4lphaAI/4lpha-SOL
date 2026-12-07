@@ -97,9 +97,15 @@ export function marketplaceCardPages(family = "all", market = "", running?: Runn
   const filtered = family !== "all" || Boolean(market);
   const rows = marketplaceRows.filter(r => (family === "all" || families[family] === r.strategy) && (!market || market === r.market));
   const pages = marketplacePages(rows,filtered);
+  // Running counts every active agent of the card's strategy, in any market (operator, 2026-12-08).
+  const byStrategy = new Map<string,number>();
+  for (const [key,count] of running ?? []) {
+    const strategy = key.slice(0,key.indexOf("/"));
+    byStrategy.set(strategy,(byStrategy.get(strategy) ?? 0) + count);
+  }
   return pages.map(page => page.map(r => {
     const card = marketplaceCard(r);
-    const count = running ? String(running.get(r.strategy + "/" + r.market) ?? 0) : "N/A";
+    const count = running ? String(byStrategy.get(r.strategy) ?? 0) : "N/A";
     return { ...card, stats: [...card.stats.slice(0,2), { label: "Running", value: count, color: "var(--ink-1)" }] };
   }));
 }

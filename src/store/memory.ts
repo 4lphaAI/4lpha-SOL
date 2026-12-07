@@ -105,7 +105,7 @@ export function createMemoryStore(now: () => Date = () => new Date()): MemorySto
       const groups = new Map<string, { strategyId: AgentRecord['strategyId']; market: Market; count: number; agentIds: string[] }>();
       const sorted = [...agents.values()].sort((a,b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? '') || a.agentId.localeCompare(b.agentId));
       for (const { state, strategyId, market, agentId } of sorted) {
-        if (state !== 'running') continue;
+        if (state !== 'running' && state !== 'held') continue;
         const key = strategyId + '/' + market;
         const group = groups.get(key);
         if (group) {

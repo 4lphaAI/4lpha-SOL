@@ -49,6 +49,28 @@ export function agentLedgerKey(agentId: string): string {
   return 'agent-' + agentId;
 }
 
+/**
+ * Smart Switch's Grid legs (ledger keys agent-<id>-leg<n>), display only: each live leg's last valuation, when the leg
+ * belongs to this agent (owner, agent key, market). Null when any leg is contaminated, so the run is not valued.
+ */
+export async function readLiveGridLegValuations(pool: pg.Pool, agent: import('../store/types.ts').AgentRecord) {
+  try {
+    const result = await pool.query<{ key: string; checkpoint: string }>(
+      'SELECT owner AS key, checkpoint FROM grid_worker_ledgers WHERE starts_with(owner, $1) AND live=true', [agentLedgerKey(agent.agentId) + '-leg']);
+    const values = new Map<string, NonNullable<GridFrame['valuation']>>();
+    for (const row of result.rows) {
+      const s = decode(row.checkpoint);
+      if (s.owner !== agent.owner || s.delegate !== agent.agentKey || s.market !== agent.market) continue;
+      if (s.frame.valuationContaminated) return null;
+      if (s.frame.valuation) values.set(row.key, s.frame.valuation);
+    }
+    return values;
+  } catch (err) {
+    if (err && typeof err === 'object' && 'code' in err && err.code === '42P01') return new Map<string, NonNullable<GridFrame['valuation']>>();
+    throw err;
+  }
+}
+
 /** The dashboard only reads the live row. It never takes the worker lock or creates a ledger. */
 export async function readLiveGridSession(pool: pg.Pool, agent: import('../store/types.ts').AgentRecord) {
   try {

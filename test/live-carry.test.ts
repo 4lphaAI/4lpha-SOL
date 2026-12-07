@@ -8,7 +8,7 @@ import { createAgentExecutor, type CarryStep, type Step, type StepOutcome } from
 import { unavailableSwapSource } from '../src/executor/swap.ts';
 import { createAgentBuilders } from '../src/venue/phoenix/agent-builders.ts';
 import { createCarryFillReader } from '../src/venue/phoenix/carry-fills.ts';
-import { clearCarryLatch, requestPause, requestResume, requestStop, startCarryWorker, type LiveCarryDeps } from '../src/workers/neutral-carry-live.ts';
+import { clearCarryLatch, requestPause, requestResume, requestStop, startCarryWorker, valuationReliftFromEnv, type LiveCarryDeps } from '../src/workers/neutral-carry-live.ts';
 import type { AgentTxPurpose } from '../src/signer/privy/types.ts';
 import type { PhoenixSessionStatus } from '../src/workers/owner-session-gate.ts';
 import { carryDiagnostic, dryOverlay, parseCarryArgs, runCarryControl } from '../scripts/lib/carry-worker.ts';
@@ -870,6 +870,92 @@ async function ownerSetup(phase: 'awaiting_swap_in' | 'hedging' | 'hedged' | 'aw
   return h;
 }
 
+it('owner swaps: spot that lands before the swap receipt does not end the run valuation; spot the settled record does not explain does', async () => {
+  // The swap landed (5 lots of spot) while the record still awaits its receipt: the agent's own spot, not foreign.
+  const h = await ownerSetup('awaiting_swap_in', 0n);
+  h.f.s = 5_000_000n;
+  await h.tick();
+  assert.notEqual((await h.cp()).valuationContaminated, true);
+  // The receipt arrives: the record explains the spot, the agent hedges, and the run is valued.
+  await h.store.updateAgent('a', { state: 'running', heldReason: null, carrySwap: { ...(await h.a()).carrySwap!, phase: 'hedging',
+    ownedSpotAtoms: '5000000', remainingOwnedAtoms: '5000000' } });
+  await h.tick(); await h.tick();
+  assert.equal((await h.a()).carrySwap?.phase, 'hedged');
+  assert.notEqual((await h.cp()).valuationContaminated, true); assert.ok((await h.cp()).valuation);
+  // Spot above the settled record, with no swap open: foreign, latched for good (version 3).
+  h.f.s += 1_000_000n;
+  await h.tick();
+  const cp = await h.cp();
+  assert.equal(cp.valuationContaminated, true); assert.equal(cp.valuationLatchVersion, 3); assert.equal(cp.valuation ?? null, null);
+});
+
+it('owner swaps: a version 2 latch lifts only for an agent the operator listed, once the account holds exactly the agent\'s legs', async () => {
+  // Not listed (the default): stays.
+  const n = await ownerSetup('hedged', 5_000_000n);
+  n.f.q = 5n; n.f.trigger = 150n;
+  await n.store.commitCarry(await n.a(), {}, { ...await n.cp(), ownQ: '5', ownS: '5000000', observedQ: '5', observedS: '5000000',
+    enteredAtMs: n.now() - 8 * 24 * HOUR, lastEvaluableAtMs: n.now(), valuationContaminated: true, valuationLatchVersion: 2 });
+  await n.tick();
+  assert.equal((await n.cp()).valuationContaminated, true);
+  // Listed: lifts.
+  const h = await ownerSetup('hedged', 5_000_000n, undefined, { deps: { valuationRelift: new Set(['a']) } });
+  h.f.q = 5n; h.f.trigger = 150n;
+  await h.store.commitCarry(await h.a(), {}, { ...await h.cp(), ownQ: '5', ownS: '5000000', observedQ: '5', observedS: '5000000',
+    enteredAtMs: h.now() - 8 * 24 * HOUR, lastEvaluableAtMs: h.now(), valuationContaminated: true, valuationLatchVersion: 2 });
+  await h.tick();
+  assert.notEqual((await h.cp()).valuationContaminated, true); assert.ok((await h.cp()).valuation);
+  assert.deepEqual([...valuationReliftFromEnv(' ag_0270b806-d6b5-4e09-9b0e-a7b533bb5969, junk,,ag_eedd0c7f-85b0-43c1-9e20-e2eb223437a3 ')],
+    ['ag_0270b806-d6b5-4e09-9b0e-a7b533bb5969', 'ag_eedd0c7f-85b0-43c1-9e20-e2eb223437a3']);
+  assert.equal(valuationReliftFromEnv(undefined).size, 0);
+  // Listed, with foreign spot on top: stays.
+  const g = await ownerSetup('hedged', 5_000_000n, undefined, { deps: { valuationRelift: new Set(['a']) } });
+  g.f.q = 5n; g.f.trigger = 150n; g.f.s = 6_000_000n;
+  await g.store.commitCarry(await g.a(), {}, { ...await g.cp(), ownQ: '5', ownS: '5000000', observedQ: '5', observedS: '5000000',
+    enteredAtMs: g.now() - 8 * 24 * HOUR, lastEvaluableAtMs: g.now(), valuationContaminated: true, valuationLatchVersion: 2 });
+  await g.tick();
+  assert.equal((await g.cp()).valuationContaminated, true);
+});
+
+it('owner swaps: no valuation is published while a swap lands, a foreign short still latches then, and an open swap operation counts as landing', async () => {
+  // Spot landing during awaiting_swap_in: not latched, and the account is not valued until the record explains it.
+  const h = await ownerSetup('awaiting_swap_in', 0n);
+  h.f.s = 5_000_000n;
+  await h.tick();
+  assert.notEqual((await h.cp()).valuationContaminated, true); assert.equal((await h.cp()).valuation ?? null, null);
+  // A foreign short during the landing still latches.
+  h.f.q = 3n;
+  await h.tick();
+  assert.equal((await h.cp()).valuationContaminated, true); assert.equal((await h.cp()).valuationLatchVersion, 3);
+  // A record already hedged, with a second swap in still open (awaiting signatures): spot above it is landing, not foreign.
+  const g = await ownerSetup('hedged', 5_000_000n);
+  g.f.q = 5n; g.f.trigger = 150n; g.f.s = 6_000_000n;
+  await g.store.commitCarry(await g.a(), {}, { ...await g.cp(), ownQ: '5', ownS: '5000000', observedQ: '5', observedS: '5000000',
+    enteredAtMs: g.now() - 8 * 24 * HOUR, lastEvaluableAtMs: g.now() });
+  await g.store.insertOperation({ operationId: 'op_swap', kind: 'swap_in', agentId: 'a', owner: 'owner', status: 'awaiting_signatures', requestHash: 'x',
+    baseline: { traderExists: true, positionAuthority: 'key', quoteCollateralRaw: '0', latestTraderSignature: null, readAtSlot: '1' },
+    transactions: [], expiresAt: new Date(0).toISOString(), createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString() });
+  await g.tick();
+  assert.notEqual((await g.cp()).valuationContaminated, true); assert.equal((await g.cp()).valuation ?? null, null);
+});
+
+it('owner swaps: a version 3 latch stays on a clean account; a version 2 latch stays when the run ever held for foreign exposure', async () => {
+  const seedOwner = async (version: number) => {
+    const h = await ownerSetup('hedged', 5_000_000n, undefined, { deps: { valuationRelift: new Set(['a']) } });
+    h.f.q = 5n; h.f.trigger = 150n;
+    await h.store.commitCarry(await h.a(), {}, { ...await h.cp(), ownQ: '5', ownS: '5000000', observedQ: '5', observedS: '5000000',
+      enteredAtMs: h.now() - 8 * 24 * HOUR, lastEvaluableAtMs: h.now(), valuationContaminated: true, valuationLatchVersion: version });
+    return h;
+  };
+  const k = await seedOwner(3);
+  await k.tick();
+  assert.equal((await k.cp()).valuationContaminated, true);
+  const j = await seedOwner(2);
+  await j.store.appendActivity({ agentId: 'a', t: new Date(j.now() - HOUR).toISOString(), kind: 'held',
+    text: 'The account contains exposure or orders outside the verified strategy.', signature: null });
+  await j.tick();
+  assert.equal((await j.cp()).valuationContaminated, true);
+});
+
 it('owner swaps: hedges the verified spot with open_short and its stop, then moves to hedged; never swaps', async () => {
   const h = await ownerSetup('hedging', 5_000_000n);
   await h.tick();
@@ -1089,8 +1175,12 @@ it('lifts a pre-fix valuation latch only when the account holds exactly the agen
   const g = await setup(); await g.seed(8n, 8000000n, { valuationContaminated: true }); g.f.q = 10n;
   await g.tick();
   assert.equal((await g.cp()).valuationContaminated, true); assert.equal((await g.cp()).valuation ?? null, null);
-  // A versioned latch (set by this code) is never lifted, even on a clean account.
-  const k = await setup(); await k.seed(8n, 8000000n, { valuationContaminated: true, valuationLatchVersion: 2 });
+  // A version 2 latch on a run without owner swaps came from foreign activity: kept.
+  const j = await setup(); await j.seed(8n, 8000000n, { valuationContaminated: true, valuationLatchVersion: 2 });
+  await j.tick();
+  assert.equal((await j.cp()).valuationContaminated, true);
+  // A version 3 latch (set by this code) is never lifted, even on a clean account.
+  const k = await setup(); await k.seed(8n, 8000000n, { valuationContaminated: true, valuationLatchVersion: 3 });
   await k.tick();
   assert.equal((await k.cp()).valuationContaminated, true);
 });

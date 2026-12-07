@@ -27,7 +27,10 @@ export interface CarryIntent {
 export interface CarryCheckpoint {
   valuation?: RunValuation | null;
   valuationContaminated?: boolean;
-  /** Set with every latch since 2026-12-07; a latch without it predates the pending-fill fix (neutral-carry-live.ts). */
+  /**
+   * Set with every latch since 2026-12-07 (neutral-carry-live.ts). None: predates the pending-fill fix. 2: set before
+   * 2026-12-08, before the swap-landing fix. 3: set since; never lifted.
+   */
   valuationLatchVersion?: number;
   outsideCash: string;
   ownQ: string;
