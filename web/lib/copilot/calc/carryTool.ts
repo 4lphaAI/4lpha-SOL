@@ -3,6 +3,7 @@
 
 import type { ToolActivity, Strategy, SourceRef } from "@/lib/types";
 import { formatMicro, parseUsdcToMicro } from "@/lib/money";
+import { parseAmountToMicro } from "@/lib/copilot/order/parse";
 import { carryEconomics } from "./carry";
 import { buildVerdictBlock, type VerdictBlockData } from "../verdict";
 
@@ -61,7 +62,7 @@ export function runCarryEconomicsTool(
   let amountMicro: string | null = null;
   const amountRaw = rawArgs.amount;
   if (typeof amountRaw === "string" && amountRaw.trim()) {
-    amountMicro = parseUsdcToMicro(amountRaw) ?? null;
+    amountMicro = parseAmountToMicro(amountRaw) ?? null;
   } else if (typeof amountRaw === "number" && Number.isFinite(amountRaw)) {
     amountMicro = parseUsdcToMicro(String(amountRaw)) ?? null;
   }

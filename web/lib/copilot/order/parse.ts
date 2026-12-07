@@ -3,6 +3,7 @@
 // The LLM may propose fields through draft_order, but they are checked here with the same rules.
 
 import { knownSymbols } from "../markets";
+import { parseUsdcToMicro } from "../../money";
 
 /** A Phoenix market symbol from the live market list (lib/copilot/markets.ts). */
 export type OrderSymbol = string;
@@ -73,6 +74,43 @@ function symbolWords(symbols: readonly string[]): Map<string, string> {
   return out;
 }
 
+/** "1.5" -> "1500", "2" -> "2000": times one thousand on the digits, no floating point. */
+function timesThousand(raw: string): string | null {
+  const n = normalizeNumber(raw);
+  if (!n) return null;
+  const [int, frac = ""] = n.split(".");
+  const f = frac.padEnd(3, "0");
+  const out = `${int}${f.slice(0, 3)}${f.length > 3 ? `.${f.slice(3)}` : ""}`.replace(/^0+(?=\d)/, "");
+  return normalizeNumber(out);
+}
+
+/**
+ * Money shorthand with a thousands suffix: "$1k" -> "$1000", "1.5K USDC" -> "1500 USDC". Only "k": "5m" stays
+ * as written (minutes or millions cannot be told apart). The parser and the user-number check both read the
+ * expanded text, so "$1k" grounds the number 1000.
+ */
+export function expandThousands(text: string): string {
+  return text.replace(new RegExp(String.raw`(\$\s*)?${NUM}\s?[kK](?![\p{L}\p{N}])`, "gu"), (all: string, dollar: string | undefined, num: string) => {
+    const v = timesThousand(num);
+    return v ? `${dollar ?? ""}${v}` : all;
+  });
+}
+
+/** USD words after a number: USDC, USDT, USD, "U" (the usual shorthand for USDT), "$", đô. All read as USD. */
+const USD_AFTER = String.raw`(?:usdc|usdt|usd|u|\$|đô|do)(?![\p{L}\p{N}])`;
+
+/**
+ * An amount typed for a strategy (the amount question): "150", "$1.5k", "1K USDC", "200u", "300 USDT".
+ * Returns micro-USDC, or null when it is not a plain amount.
+ */
+export function parseAmountToMicro(input: string): string | null {
+  const t = expandThousands(input.trim())
+    .replace(/^\$\s*/, "")
+    .replace(new RegExp(String.raw`\s*${USD_AFTER}\s*$`, "iu"), "")
+    .trim();
+  return parseUsdcToMicro(t);
+}
+
 /** "51,935.5" -> "51935.5". Returns null for anything that is not a plain positive number. */
 export function normalizeNumber(raw: string): string | null {
   const s = raw.replace(/,/g, "").trim();
@@ -84,7 +122,7 @@ export function normalizeNumber(raw: string): string | null {
 /** Every number the user wrote, normalized. */
 export function numbersIn(text: string): Set<string> {
   const out = new Set<string>();
-  for (const m of text.matchAll(new RegExp(NUM, "g"))) {
+  for (const m of expandThousands(text).matchAll(new RegExp(NUM, "g"))) {
     const n = normalizeNumber(m[1]!);
     if (n) {
       out.add(n);
@@ -160,9 +198,10 @@ export function parseOrderText(text: string, symbols: readonly string[] = knownS
   let t = ` ${text.replace(/\s+/g, " ")} `;
   // "8 percent" / "8 pct" / "8 phần trăm" mean 8 %, never a price of 8.
   t = t.replace(/(\d)\s*(?:percent|per\s*cent|pct|phần\s*trăm|phan\s*tram)(?![\p{L}])/giu, "$1%");
-  // Shorthand like "$1k" or "2.5m" is not read: dropping only the "k" would turn $1k into $1. The number
-  // stays in the user's text, so the unused-number check stops the order and the card asks.
-  t = t.replace(new RegExp(String.raw`\$?\s*${NUM}\s*[kKmMbB](?![\p{L}])`, "gu"), " ");
+  // "$1k" and "1.5K" are read as 1000 and 1500. Shorthand like "2.5m" or "1b" is not read: the number stays
+  // in the user's text, so the unused-number check stops the order and the card asks.
+  t = expandThousands(t);
+  t = t.replace(new RegExp(String.raw`\$?\s*${NUM}\s*[mMbB](?![\p{L}])`, "gu"), " ");
   const fields: OrderFields = {};
 
   // "lose at most $10" / "risk $10": a USDC loss at the stop.
@@ -207,12 +246,12 @@ export function parseOrderText(text: string, symbols: readonly string[] = knownS
   if (sym.symbol) fields.symbol = sym.symbol;
 
   // Size: "$100 position" / "$100 notional" is notional; "2 SOL" is base; "$100" or "100 usdc" alone is margin.
-  const notional = t.match(new RegExp(String.raw`\$\s*${NUM}\s*(?:position|notional|size|worth)|${NUM}\s*(?:usd|usdc|\$)\s*(?:position|notional|worth)`, "i"));
+  const notional = t.match(new RegExp(String.raw`\$\s*${NUM}\s*(?:position|notional|size|worth)|${NUM}\s*${USD_AFTER}\s*(?:position|notional|worth)`, "iu"));
   // Not preceded by "$": "$100 SOL" is 100 USDC on SOL, not 100 SOL.
   // Base units only in the market's own symbol (or its name), never "bonk" for a kBONK market.
   const baseWords = [...symbolWords(symbols)].filter(([w, sym]) => w === sym.toLowerCase() || w in NAME_ALIASES).map(([w]) => escapeRe(w));
   const base = baseWords.length ? t.match(new RegExp(String.raw`(?<!\$\s?)(?<![\d.,])${NUM}\s*(${baseWords.join("|")})\b`, "i")) : null;
-  const margin = t.match(new RegExp(String.raw`\$\s*${NUM}|${NUM}\s*(?:usd|usdc|\$|đô|do\b)`, "i"));
+  const margin = t.match(new RegExp(String.raw`\$\s*${NUM}|${NUM}\s*${USD_AFTER}`, "iu"));
   if (notional) {
     const v = normalizeNumber(notional[1] ?? notional[2]!);
     if (v) fields.size = { value: v, unit: "usd_notional" };
@@ -236,7 +275,7 @@ export function parseOrderText(text: string, symbols: readonly string[] = knownS
 /** Each number the user wrote, in order, one entry per occurrence, with its equal forms ("10.0" and "10"). */
 function numberTokens(text: string): Array<Set<string>> {
   const out: Array<Set<string>> = [];
-  for (const m of text.matchAll(new RegExp(NUM, "g"))) {
+  for (const m of expandThousands(text).matchAll(new RegExp(NUM, "g"))) {
     const n = normalizeNumber(m[1]!);
     if (n) out.push(new Set([n, String(Number(n))]));
     // A zero is still a number the user wrote ("0x", "$0"): no field can take it, so the order stops.

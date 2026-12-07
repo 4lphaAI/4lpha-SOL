@@ -26,6 +26,7 @@ import { backtestFor, copilotContext, names as setupNames, presetOptions, resear
 import { historyCard as setupHistoryCard } from "../backtestHistory";
 import { liveCapErrors, liveOrdersEnabled, placeLiveOrder } from "./order/live";
 import { computeOrder } from "./order/compute";
+import { parseAmountToMicro } from "./order/parse";
 import { closeStoredPosition, draftOrder, draftSentence, executeStoredOrder, marketTerms, parseOrderText, restoreOrderState, type OrderBlockData, type OrderState } from "./order/handler";
 
 export type PlaneReads = {
@@ -1347,7 +1348,7 @@ export function recordAnswer(session: Session, input: AnswerInput): string | nul
     shown = "skipped";
   } else if (input.otherText !== undefined && input.otherText.trim()) {
     if (!p.question.allowOther) return "Pick one of the options.";
-    const micro = parseUsdcToMicro(input.otherText);
+    const micro = parseAmountToMicro(input.otherText);
     if (!micro) return "Type an amount in USDC, for example 150.";
     session.answers.amountMicro = micro;
     shown = `${formatMicro(micro)} USDC`;

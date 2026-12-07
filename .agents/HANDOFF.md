@@ -14,6 +14,13 @@ Every agent appends an entry before it stops, at the top, under this header. Bot
 - Operator review package: .agents/REVIEW-trader-depth.md (scores, what changed for users, 5 sample transcripts from the qwen run, open items). Recommendation unchanged: LLM_MODEL=qwen3.8-flash.
 - Open for the plane (operator): candles interval=1h and 1d per market, funding and candles for every active market, strategies list beyond the four markets, and the live-caps + POST /v1/sigma/orders full-chain change (the one remaining step of the hotfix plan).
 
+## 2026-12-07 17:55 (ICT) - web - Opus (money notation in chat orders and amounts; branch web/copilot-merge, local only)
+
+- `lib/copilot/order/parse.ts`: `$10`, `10$`, `10U`/`10u` (USDT shorthand), `10 USD`, `10 USDT`, `10 USDC` all read as USD margin (or notional with "position"/"notional"); a `k` suffix is expanded exactly on the digits (`$1.5k` = 1500) before parsing and before the user-number check, so "$1k" grounds 1000. "m" and "b" stay unread (the order stops and asks), "10 Ukraine" is not money.
+- Strategy amounts (the amount question's typed answer, `carry_economics` amount) go through the new `parseAmountToMicro`, same forms; `lib/money.ts` unchanged.
+- Eval grader already scaled k (figuresIn); covered by a new test. New `test/money-notation.test.ts` (19).
+- Tests: 826 / 826 / 0 skipped, 0 failures. tsc clean.
+
 ## 2026-12-07 17:40 (ICT) - web - Opus (test infra: suite fully green; branch web/copilot-merge, local only)
 
 - `test/backgrounds.test.ts`: the "window is not defined" failures were the test, not the feature. It now stubs a minimal window (an `EventTarget` with an in-memory `localStorage`) with `vi.stubGlobal`, the same way the repo's other DOM-free tests stub `window`; no jsdom in the repo. `lib/copilot/backgrounds.ts` unchanged.
