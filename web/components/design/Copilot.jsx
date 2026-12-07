@@ -101,7 +101,7 @@ export default class CopilotScreen extends DCLogic {
 </p>
 {" "}
 <p style={{ margin: "0", color: "var(--ink-2)" }}>
-{"Funding is a payment between traders on a perpetual: when it trades above spot, longs pay shorts every hour. Neutral Carry holds spot SOL and an equal short, so price moves cancel and you keep the funding."}
+{"Funding is a payment between traders on a perpetual: when it trades above spot, longs pay shorts every hour. Arbitrage holds spot SOL and an equal short, so price moves cancel and you keep the funding."}
 </p>
 {" "}
 </div>
@@ -229,7 +229,7 @@ export default class CopilotScreen extends DCLogic {
 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
 {" "}
 <span style={{ font: "600 14px/1.3 var(--font-sans)" }}>
-{"SOL Neutral Carry, Standard"}
+{"SOL Arbitrage, Standard"}
 </span>
 {" "}
 <span className="fl-status fl-status--live">

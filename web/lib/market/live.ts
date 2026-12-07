@@ -4,6 +4,8 @@ import type { ApiEnvelope, Bar, CandlesResponse, FundingResponse, Market, OrderB
 
 type Listener<T> = (value: T) => void;
 
+export const DEFAULT_CHART_TIMEFRAME = "5m" satisfies Timeframe;
+
 function poller<T>(url: string, intervalMs: number, pick: (body: unknown) => T | null, unavailable?: T) {
   const listeners = new Set<Listener<T>>();
   let last: T | null = null;

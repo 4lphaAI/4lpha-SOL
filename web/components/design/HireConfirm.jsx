@@ -65,7 +65,7 @@ export default class HireConfirmScreen extends DCLogic {
 <div>
 {" "}
 <div id="conf-title" className="fl-modal__title">
-{"Hire Neutral Carry"}
+{"Hire Arbitrage"}
 </div>
 {" "}
 <div style={{ marginTop: "2px", fontSize: "12px", color: "var(--ink-3)" }}>

@@ -24,3 +24,5 @@ Thumbs.db
 # gate burner keys and run records (scripts/gates)
 .gates/
 scripts/gates/out/
+/web/.data/
+web/test/stress/REPORT.md

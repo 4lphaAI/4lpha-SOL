@@ -230,7 +230,8 @@ export function swapAmountCap(agent: AgentView, kind: SwapKind): bigint {
 
 /** The phase the agent must be in for each swap. */
 export function swapPhaseOk(agent: AgentView, kind: SwapKind): boolean {
-  if (agent.strategyId !== 'neutral-carry' || !agent.swap) return false;
+  // Smart Switch's Arbitrage leg: the same phases and states (docs/specs/regime-switch-worker.md section 7).
+  if ((agent.strategyId !== 'neutral-carry' && agent.strategyId !== 'regime') || !agent.swap) return false;
   return kind === 'swap_in' ? agent.swap.phase === 'awaiting_swap_in' && agent.state === 'held'
     : agent.swap.phase === 'awaiting_swap_out' && agent.state === 'stopping';
 }

@@ -1,6 +1,7 @@
 // The Grid agent panels' logic: draft parsing, pre-checks, row actions, messages, and the client's request paths.
 import { describe, expect, it, vi } from 'vitest';
-import { agentActions, deployBlock, errorText, resultText, stepText } from '../lib/agent/GridAgent';
+import { AGENT_LOCK_TEXT, agentActions, deployBlock, errorText, resultText, stepText } from '../lib/agent/GridAgent';
+import { dcaAdapter } from '../lib/agent/DcaAgent';
 import { AgentApiError, createAgentClient, WalletChangedTransaction } from '../lib/agent/client';
 import { gridDraft, microFromInput, pctText, priceText, usdcText } from '../lib/agent/draft';
 import { OwnerCheckError } from '../lib/agent/message';
@@ -40,7 +41,12 @@ describe('pre-checks and row actions', () => {
     const open = { operationId: OP, kind: 'deploy' as const, agentId: AG, txId: 'start-1', signature: 's', savedAt: 0 };
     expect(deployBlock(account(), balances('9000000'), open)).toContain('still being checked');
     expect(deployBlock(account({ registered: false }), null, null)).toContain('Setup Phoenix Account');
-    expect(deployBlock(account({ manualLocked: true }), null, null)).toContain('already holds the trading permission');
+    expect(deployBlock(account({ manualLocked: true, lockedByAgentId: 'ag_1' }), null, null)).toBe(AGENT_LOCK_TEXT);
+    expect(AGENT_LOCK_TEXT).toContain('already holds the trading permission');
+    // Futures DCA keeps that one reason off the form (the Hire button's tooltip carries it)
+    expect(dcaAdapter().quietAgentLock).toBe(true);
+    // A stopped agent that still holds the permission points to Withdraw or Revoke, not to Stop (README section 12).
+    expect(deployBlock(account({ manualLocked: true }), null, null)).toContain('Withdraw or Revoke it in History');
     expect(deployBlock(account({ orders: [{}] }), null, null)).toContain('empty main account');
     expect(deployBlock(account(), balances('4999999'), null)).toContain('0.005 SOL');
     expect(deployBlock(account(), balances('5000000'), null)).toBeNull();

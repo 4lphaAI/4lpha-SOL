@@ -8,8 +8,10 @@ import { getWalletAccountForUiWalletAccount } from '@wallet-standard/ui-registry
 export type PhoenixSessionStatus = 'active' | 'lost' | 'none' | 'unavailable';
 
 /** Shown before the message (the plane's proposed copy; the web side owns it). */
-export const PHOENIX_SIGN_IN_COPY =
-  "Sign in to Phoenix for 4lpha. This lets 4lpha's agent ask Phoenix to build collateral swaps for your account. It is a message: it moves nothing. 4lpha keeps this sign-in encrypted on its server and renews it while your agent runs; it ends when your agent stops or you revoke.";
+export const PHOENIX_SIGN_IN_COPY = 'One Phoenix sign-in so Phoenix can build your swaps. A message: it moves nothing.';
+/** The longer explanation, as the button's tooltip. */
+export const PHOENIX_SIGN_IN_DETAIL =
+  "4lpha keeps this sign-in encrypted and renews it while your agent runs; it ends when the agent stops or you revoke.";
 
 /** Phoenix's login message: exactly four lines for this wallet, with a nonce and an expiry at most an hour ahead. */
 export function phoenixLoginMessageOk(message: string, owner: string, nowMs: number): boolean {

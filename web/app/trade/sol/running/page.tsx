@@ -185,7 +185,7 @@ export default function Page() {
             }}
           >
             <span className={"fl-status__dot"} />
-            {"Agent running: SOL Neutral Carry"}
+            {"Agent running: SOL Arbitrage"}
           </a>
         </div>
         <div className={"sol-term"} style={{ flex: "1 1 0%" }}>

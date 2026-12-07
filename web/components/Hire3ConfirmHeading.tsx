@@ -43,7 +43,7 @@ export function Hire3ConfirmHeading() {
         </span>
         <div>
           <div className={"fl-modal__title"} id={"conf-title"}>
-            {"Hire Neutral Carry"}
+            {"Hire Arbitrage"}
           </div>
           <div
             style={{

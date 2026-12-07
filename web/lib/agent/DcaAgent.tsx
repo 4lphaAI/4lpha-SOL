@@ -4,22 +4,21 @@
 // plane's plan and the distribution of exactly this setting. Nothing here builds a number that reaches a transaction.
 import { client, DeployPanel, type DeployAdapter, type DeployPanelProps } from './GridAgent';
 import { DcaHireReview } from './ReviewModal';
-import { pctText, usdcText } from './draft';
+import { usdcText } from './draft';
 import type { DcaDraftInput, DcaValidation } from './types';
 
 type DcaOk = Extract<DcaValidation, { ok: true }>;
 
-/** The estimate rows once the plane accepted the setting (Trade ticket style: label, value, tone). */
+/**
+ * The estimate rows once the plane accepted the setting (Trade ticket style: label, value, tone). The add prices, the
+ * take profit, the average entry and the worst loss are in the review popup, not here (operator, 2026-12-07).
+ */
 export function dcaPlaneRows(v: DcaOk): [string, string, string?][] {
   const e = v.estimate, n = v.normalized;
-  const first = e.adds[0], last = e.adds[e.adds.length - 1];
   return [
     ['Base order', e.base.qty + ' ' + n.market + (e.baseMarginMicro ? ' · ' + usdcText(e.baseMarginMicro) + ' USDC margin' : '')],
     ['Add orders', e.adds.length + (e.addMarginMicro ? ' × ' + usdcText(e.addMarginMicro) + ' USDC margin' : '')],
-    ['Add prices', first && last ? first.price + ' to ' + last.price : '--'],
-    ['Take profit now', e.provisionalBracket.takeProfitPrice],
-    ...(e.allFilled ? [['Avg entry if all fill', e.allFilled.averagePrice] as [string, string], ['Stop if all fill', e.allFilled.stopLossPrice, 'grid-loss'] as [string, string, string]] : []),
-    ['Worst loss at stop, ex. funding', usdcText(e.worstLossMicro) + ' USDC (' + pctText(e.worstLossShare) + ')', 'grid-loss'],
+    ...(e.allFilled ? [['Stop if all fill', e.allFilled.stopLossPrice, 'grid-loss'] as [string, string, string]] : []),
   ];
 }
 
@@ -36,7 +35,7 @@ export function dcaMinimum(v: DcaValidation | null): string | null {
  */
 export function dcaAdapter(onValidation?: (v: DcaValidation | null) => void): DeployAdapter<DcaValidation> {
   return {
-    testId: 'dca-deploy', label: 'Futures DCA agent', title: 'Hire Futures DCA agent', swapsEnabled: false, phoenixSession: false,
+    testId: 'dca-deploy', label: 'Futures DCA agent', title: 'Hire Futures DCA agent', swapsEnabled: false, phoenixSession: false, quietAgentLock: true,
     feeRow: ['Fees', 'Taker 0.035% · maker 0.005%'],
     async validate(draft, signal) {
       const v = await client.validateDca(draft as DcaDraftInput, signal);

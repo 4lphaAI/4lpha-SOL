@@ -8,7 +8,7 @@ const CURRENT: { group: string; screens: Screen[] }[] = [
     group: "Discover",
     screens: [
       { href: "/", title: "Marketplace", note: "Main.dc.html" },
-      { href: "/strategies/neutral-carry", title: "Neutral Carry detail", note: "CarryDetail.dc.html" },
+      { href: "/strategies/neutral-carry", title: "Arbitrage detail", note: "CarryDetail.dc.html" },
       { href: "/trade/sol", title: "Trade: manual + copilot", note: "Trade.dc.html" },
       { href: "/chat", title: "Chat tab (reserved)", note: "Chat.dc.html" },
     ],

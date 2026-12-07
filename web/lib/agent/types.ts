@@ -197,6 +197,9 @@ export interface ConfirmResult {
 export type AgentState = 'preparing' | 'running' | 'paused' | 'held' | 'stopping' | 'stopped' | 'error' | string;
 
 export interface AgentView {
+  readonly side?: 'long' | 'short';
+  readonly range?: { lowerPrice: string; upperPrice: string; gridCount: number } | null;
+  readonly stops?: { lowerPrice: string; upperPrice: string } | null;
   readonly agentId: string;
   readonly owner: string;
   readonly agentKey: string;
@@ -218,7 +221,98 @@ export interface AgentView {
   readonly swap?: AgentSwap | null;
   /** Futures DCA's round status from the hosted worker (docs/API.md "Agent status block"), null otherwise. */
   readonly dca?: DcaStatus | null;
+  /** Smart Switch's mode block (docs/specs/regime-switch-worker.md section 8), null for other strategies. */
+  readonly regime?: RegimeStatus | null;
   readonly asOf: string;
+}
+
+/** Smart Switch (plane id `regime`): the draft the plane validates. The preset is a Neutral Carry safety level. */
+export type RegimeMode = 'grid' | 'carry' | 'flat';
+export interface RegimeDraftInput {
+  readonly strategyId: 'regime';
+  readonly market: string;
+  readonly preset: string;
+  readonly amountMicro: string;
+}
+export interface RegimeNormalized {
+  readonly strategyId: 'regime';
+  readonly market: string;
+  readonly preset: string;
+  readonly params: { readonly bufferBps: number };
+  readonly amountMicro: string;
+}
+/** What the rules pick now (display only, labelled "now"); null fields when candles or funding are unusable. */
+export interface RegimeNow {
+  readonly regime: 'range' | 'trend' | 'unknown' | null;
+  readonly adx: number | null;
+  readonly atr: number | null;
+  /** Annualised 7-day Phoenix funding as a decimal fraction ("0.075" is 7.5 %): history, never a return. */
+  readonly fundingApr7d: string | null;
+  readonly mode: RegimeMode | null;
+  readonly reason: string;
+}
+/** The grid leg at today's mark and ATR: a preview, the real grid is rebuilt when the leg starts. */
+export interface RegimeGridEstimate {
+  readonly lowerPrice: string;
+  readonly upperPrice: string;
+  readonly gridCount: number;
+  readonly stopLowerPrice: string;
+  readonly stopUpperPrice: string;
+  readonly qtyPerOrder: string;
+  readonly worstLossMicro: string;
+  readonly halfWidthBps: number;
+}
+export interface RegimeCarryEstimate {
+  readonly spotNotionalMicro: string;
+  readonly baseQty: string;
+  readonly bufferMicro: string;
+  readonly bufferCoversRise: string;
+  readonly collateralSymbol: string;
+}
+export interface RegimeEstimate {
+  readonly markPrice: string;
+  readonly asOf: string;
+  readonly now: RegimeNow;
+  readonly grid: RegimeGridEstimate | null;
+  readonly carry: RegimeCarryEstimate | null;
+}
+export type RegimeValidation =
+  | {
+      readonly ok: true;
+      readonly errors: readonly [];
+      readonly normalized: RegimeNormalized;
+      readonly summary: readonly string[];
+      readonly permissions: readonly Permission[];
+      readonly minimums: { readonly amountMicro: string };
+      readonly warnings: readonly string[];
+      readonly estimate: RegimeEstimate;
+    }
+  | { readonly ok: false; readonly errors: readonly FieldError[] };
+/** The active grid leg of a running Smart Switch agent. */
+export interface RegimeGridView {
+  readonly lowerPrice: string;
+  readonly upperPrice: string;
+  readonly gridCount: number;
+  readonly stopLowerPrice: string;
+  readonly stopUpperPrice: string;
+  readonly qtyPerOrder: string;
+}
+/** The agent view's `regime` block (docs/specs/regime-switch-worker.md section 8). */
+export interface RegimeStatus {
+  readonly mode: RegimeMode | string;
+  readonly legPhase: 'idle' | 'starting' | 'running' | 'exiting' | string;
+  readonly regime: 'range' | 'trend' | 'unknown' | null;
+  readonly adx: number | null;
+  readonly fundingApr7d: string | null;
+  readonly target: 'grid' | 'carry' | 'flat' | 'hold' | null;
+  readonly reason: string | null;
+  readonly source: 'rules' | 'forced' | 'llm' | string;
+  readonly testMode: boolean;
+  readonly decidedAt: string | null;
+  readonly nextCheckAt: string | null;
+  readonly lastSwitch: { readonly at: string; readonly from: string; readonly to: string; readonly price: string | null } | null;
+  readonly grid: RegimeGridView | null;
+  readonly carry: 'not_active' | string | null;
 }
 
 /** Futures DCA (docs/API.md "Futures DCA"): the draft the plane validates. Shape fields only for `custom`. */
@@ -316,6 +410,18 @@ export interface DcaStatus {
   readonly settledNetMicro: string;
   readonly capitalMicro: string;
   readonly observedSlot: string;
+  /** Newest first: the current round, then each settled take profit (absent from an older plane). */
+  readonly rounds?: readonly DcaRoundRow[];
+}
+
+/** One round of a Futures DCA agent (docs/API.md "Agent status block"). */
+export interface DcaRoundRow {
+  readonly roundNo: number;
+  readonly result: 'open' | 'take_profit' | 'ended' | string;
+  readonly netMicro: string | null;
+  readonly openedAt: string | null;
+  readonly closedAt: string | null;
+  readonly openSignature: string | null;
 }
 
 export type SwapPhase = 'awaiting_swap_in' | 'hedging' | 'hedged' | 'awaiting_swap_out' | 'closing' | 'done';

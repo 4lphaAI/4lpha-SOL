@@ -1,27 +1,33 @@
 {
   "name": "4lpha-sol-plane",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.18"
   },
   "scripts": {
-    "gate:g1": "node scripts/gates/g1-rise-node.mjs",
-    "gate:keys": "node scripts/gates/keys.mjs",
-    "gate:onboard": "node --env-file-if-exists=.env scripts/gates/onboard-trader.mjs",
-    "gate:g2": "node --env-file-if-exists=.env scripts/gates/g2-start-tx.mjs",
-    "gate:g3": "node --env-file-if-exists=.env scripts/gates/g3-delegate-order.mjs",
-    "gate:g3b": "node --env-file-if-exists=.env scripts/gates/g3b-owner-order.mjs",
-    "gate:g4": "node --env-file-if-exists=.env scripts/gates/g4-delegate-cannot-withdraw.mjs",
-    "gate:g5": "node --env-file-if-exists=.env scripts/gates/g5-collateral-swap.mjs",
-    "gate:g6": "node --env-file-if-exists=.env scripts/gates/g6-privy-policy.mjs",
-    "gate:g7": "node --env-file-if-exists=.env scripts/gates/g7-withdraw-revoke.mjs"
+    "dev": "node --env-file-if-exists=.env.http --watch src/main.ts",
+    "start": "node --env-file-if-exists=.env.http src/main.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "carry:worker": "node scripts/carry-worker.ts",
+    "grid:worker": "node --env-file-if-exists=.env scripts/grid-worker.ts",
+    "agents:host": "node scripts/agent-supervisor.ts",
+    "dca:worker": "node --env-file-if-exists=.env scripts/dca-worker.ts",
+    "test": "node --test --test-reporter=spec \"test/**/*.test.ts\""
   },
   "dependencies": {
     "@ellipsis-labs/rise": "0.12.1",
+    "@hono/node-server": "2.1.9",
     "@privy-io/node": "0.42.0",
-    "@solana/kit": "8.6.0"
+    "@solana/kit": "8.6.0",
+    "hono": "4.13.19",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "@types/pg": "8.23.1",
+    "typescript": "7.0.2"
   },
   "overrides": {
     "@privy-io/node": {

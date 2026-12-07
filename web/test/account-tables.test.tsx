@@ -13,10 +13,24 @@ const account: Account = {
 };
 
 describe('account tables', () => {
+  it('uses the public position route for a shared account and the manual route for its owner', () => {
+    const viewer = renderToStaticMarkup(<PositionsTable account={account} publicOwner={account.owner} linkToManual />);
+    expect(viewer).toContain('/trade/positions/' + account.owner + '/SOL');
+    expect(viewer).not.toContain('/manual');
+    expect(renderToStaticMarkup(<PositionsTable account={account} linkToManual />)).toContain('/trade/sol/manual');
+  });
   it('shows a position with value, prices, PnL, leverage and its stop', () => {
     const html = renderToStaticMarkup(<PositionsTable account={account} blocked={false} onClose={() => {}} />);
     for (const text of ['SOL', 'Long', '1.2x', '0.1 SOL', '$5.98', '59.73', '59.79', '9.94', '+$0.006', 'SL 55.00', 'TP --', 'Close'])
       expect(html).toContain(text);
+    expect(html).toContain('aria-label="Share SOL Long position PnL"');
+  });
+  it('offers the share card only for a position with a known percentage, including zero', () => {
+    const positions = [ { ...account.positions[0], symbol: 'BTC', unrealizedPnlMicro: null },
+      { ...account.positions[0], symbol: 'ETH', side: 'short', unrealizedPnlMicro: '0' } ];
+    const html = renderToStaticMarkup(<PositionsTable account={{ positions, triggers: [] }} />);
+    expect(html).not.toContain('Share BTC');
+    expect(html).toContain('Share ETH Short position PnL');
   });
   it('shows open orders and triggers, and an empty state', () => {
     const html = renderToStaticMarkup(

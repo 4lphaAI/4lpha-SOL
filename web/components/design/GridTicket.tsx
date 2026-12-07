@@ -50,7 +50,10 @@ export interface GridTicketView {
  * (wallet not signed in, or no Phoenix account yet).
  */
 export function GridFunding({ children }: { children: ReactNode }) {
-  return <ManualProvider>{children}</ManualProvider>;
+  // Funding only, as the dashboard: the deposit popup works the same, without the Trade ticket's 10 s account and
+  // conditional-order polling (each poll reaches Phoenix; with an agent's TP/SL open it ran into Phoenix 429s,
+  // 2026-12-07). The deploy panel keeps its own 15 s account read for the account card.
+  return <ManualProvider fundingOnly>{children}</ManualProvider>;
 }
 export const gridFundingAction = <FundingControl />;
 export function openDeposit(fallbackHref: string) {

@@ -6,33 +6,31 @@
 // 2026-12-06). Opens on Manual at Balanced 2x with 20 USDC, the adds cut by the plane to what the amount carries.
 /* eslint-disable */
 import { TokenMark } from "../market/MarketPicker";
+import { requestAnalysis } from "../../lib/copilot/analyzeClient";
+import { positiveSetups, setupId, setupSide, setupTitle } from "../../lib/strategyPicks";
 import React from "react";
 import { RelatedStrategyCards } from "../RelatedStrategyCards";
 import { DCLogic, css } from "./runtime";
 import { noBacktest, pct as reportPct, readSetup } from "../../lib/backtests";
 import { replayCatalog, replayFor, replayPeriod, dcaSettingsMatch } from "../../lib/marketplaceReplay";
+import { WallpaperButton } from "../wallpaper/Wallpaper";
 import WalletButton from "../wallet/WalletButton";
+import { PriceTicker } from "../PriceTicker";
 import { availableUsdcLabel } from "../../lib/wallet/useAvailableUsdc";
-import { freshTicker, subscribeTickers, subscribeCandles, subscribeTradeMarkets, designTf, fmtUsdCompact, fmtPct, untilNextHour } from "../../lib/market/live";
+import { DEFAULT_CHART_TIMEFRAME, freshTicker, subscribeTickers, subscribeCandles, subscribeTradeMarkets, designTf, fmtUsdCompact, fmtPct, untilNextHour } from "../../lib/market/live";
 import AgentModeTabs, { linkedMarket } from "../market/AgentModeTabs";
 import AgentMarketMenu from "../market/AgentMarketMenu";
 import { GridOpenOrders, OpenOrdersCount } from "./GridOrders";
 import { GridAgentsPanel } from "../../lib/agent/GridAgent";
 import { dcaAdapter } from "../../lib/agent/DcaAgent";
 import {
-  DCA_DEFAULT, DCA_QUICK_SHAPES, DCA_RULES, DCA_SHAPES, addsThatFit, dcaDraft, dcaFormHint, dcaLevels, findShape, namedShapeOf, shapeForm, shapeFrom,
+  DCA_DEFAULT, DCA_RULES, DCA_SHAPES, addsThatFit, dcaDraft, dcaFormHint, dcaLevels, findShape, namedShapeOf, shapeForm, shapeFrom,
 } from "../../lib/agent/dca";
 import DcaTicket from "./DcaTicket";
 import DcaChart from "./DcaChart";
 
 const dcaReplays = replayCatalog.filter(row => row.strategy === 'futures-dca');
 const SHAPE_FIELDS = ['step', 'stepScale', 'adds', 'baseWeight', 'addWeight', 'takeProfit', 'stopLoss'];
-// The Ask AI setups (Codex's research shapes; each card reads its replay row by preset id).
-const AI = {
-  steady: { title: 'Steady wide steps', lev: 1 },
-  balanced: { title: 'Balanced steps', lev: 2 },
-  active: { title: 'Active tight steps', lev: 2 },
-};
 const REC = { SOL: 'balanced', BTC: 'steady', ETH: 'balanced', HYPE: 'active' };
 const COIN = { BTC: '/assets/design/coin-btc.svg', ETH: '/assets/design/coin-eth.svg', SOL: '/assets/design/coin-sol.svg', HYPE: '/assets/design/coin-hype.svg' };
 const LEV_CAP = { SOL: 25, BTC: 40, ETH: 25, HYPE: 10 };
@@ -49,9 +47,9 @@ export default class DcaDetailScreen extends DCLogic {
     super(props);
     const base = findShape(DCA_DEFAULT.shape);
     this.state = { market: 'SOL', side: 'long', mode: 'manual', preset: 'balanced', shapeBase: base.id, ...shapeForm(base), lev: DCA_DEFAULT.leverage,
-      amount: DCA_DEFAULT.amount, addsAuto: true, fitAdds: null, adv: false, validation: null, chart: 'chart', tf: '1H', pos: 'running',
-      hideOther: false, phoenixMicro: null, minMicro: null, dcaMaxUsdc: null, dcaMinUsdc: null, agentsRunning: 0, prompt: '', aiNote: '',
-      details: false, rightW: 400, topH: 520, drag: null, linkNote: '' };
+      amount: DCA_DEFAULT.amount, addsAuto: true, fitAdds: null, adv: false, validation: null, chart: 'chart', tf: DEFAULT_CHART_TIMEFRAME, pos: 'running',
+      hideOther: false, phoenixMicro: null, minMicro: null, dcaMaxUsdc: null, dcaMinUsdc: null, agentsRunning: 0, aiPick: null, aiSel: null, aiBusy: false, aiError: '',
+      details: false, rightW: 400, topH: 520, drag: null, linkNote: '', ...props.initialSettings };
     this.TOTAL = 880;
     this.onAgentsRunning = (n) => { if (this.state.agentsRunning !== n) this.setState({ agentsRunning: n }); };
     this.onDeployStatus = (s) => {
@@ -79,7 +77,7 @@ export default class DcaDetailScreen extends DCLogic {
     if (prevState.market !== this.state.market) this.syncCandles();
   }
   /** A Marketplace link: its research shape and side, at most 3x (the plane's Futures DCA leverage), adds cut to fit. */
-  openSetup(setup) {
+  openSetup(setup, mode = 'manual') {
     const replay = setup?.strategy === 'futures-dca' ? replayFor(setup) : null;
     if (!replay) { this.setState({ chart: 'chart', linkNote: 'That setup has no research row here. The form shows the default.' }); return; }
     const p = replay.params;
@@ -91,13 +89,14 @@ export default class DcaDetailScreen extends DCLogic {
     const shape = shapeFrom({ ...fields, market: replay.market, side: p.side, leverage: lev, amount: '1' });
     const named = 'bad' in shape ? null : namedShapeOf(shape);
     this.setState({ market: replay.market, side: p.side === 'short' ? 'short' : 'long', lev, ...fields, shapeBase: named ? named.id : 'custom',
-      addsAuto: true, fitAdds: null, mode: 'manual', chart: 'chart', linkNote: notes.join(' ') });
+      addsAuto: true, fitAdds: null, mode, marketplaceAi: mode === 'ai' ? replay : null, chart: 'chart', linkNote: notes.join(' ') });
   }
   componentDidMount() {
-    const market = linkedMarket();
+    const market = this.props.initialSettings ? null : linkedMarket();
     if (market && market !== this.state.market) this.renderVals().setMarket({ target: { value: market } });
-    const setup = readSetup(new URLSearchParams(window.location.search));
-    if (setup) this.openSetup(setup);
+    const params = new URLSearchParams(window.location.search);
+    const setup = readSetup(params);
+    if (!this.props.initialSettings && setup) this.openSetup(setup, params.get('panel') === 'ai' ? 'ai' : 'manual');
     this.unTk = subscribeTickers((tickers) => this.setState({ tickers }));
     this.unM = subscribeTradeMarkets((markets) => this.setState({ markets }));
     // The plane's Futures DCA limits: maxAmountMicro is the server's agent ceiling when one is set. Retried while the
@@ -106,7 +105,7 @@ export default class DcaDetailScreen extends DCLogic {
       const g = Array.isArray(body?.data) ? body.data.find((x) => x?.id === 'futures-dca') : null;
       const max = Number(g?.maxAmountMicro) / 1e6, min = Number(g?.minAmountMicro) / 1e6;
       if (!(Number.isFinite(max) && max > 0)) throw Error('no futures-dca limits');
-      this.setState((prev) => ({ dcaMaxUsdc: max, dcaMinUsdc: min > 0 ? min : null, amount: Number(prev.amount) > max ? String(max) : prev.amount }));
+      this.setState((prev) => ({ dcaMaxUsdc: max, dcaMinUsdc: min > 0 ? min : null, amount: !this.props.initialSettings && Number(prev.amount) > max ? String(max) : prev.amount }));
     }).catch(() => {
       if (tries > 0 && !this.gone) this.limitsRetry = setTimeout(() => loadLimits(tries - 1), 3000);
     });
@@ -186,9 +185,6 @@ export default class DcaDetailScreen extends DCLogic {
     if (!deployHint && !draft) deployHint = 'Check the settings and the amount.';
     const pct = FUNDS > 0 && isFinite(amt) ? Math.max(0, Math.min(100, Math.round(amt / FUNDS * 100))) : 0;
     const resetFit = { fitAdds: null };
-    const addsNote = st.addsAuto && st.fitAdds !== null && st.fitAdds < shapeAdds
-      ? st.fitAdds + ' of ' + shapeAdds + ' adds fit ' + (isFinite(amt) ? amt : '--') + ' USDC: each order must be at least 5 USDC'
-      : null;
     const userFit = !st.addsAuto ? addsThatFit(st.validation) : null;
     const levCap = Math.min(3, LEV_CAP[id] ?? 3);
     const levOpts = DCA_RULES.leverage.filter((x) => x <= levCap);
@@ -219,11 +215,33 @@ export default class DcaDetailScreen extends DCLogic {
         style: 'flex: 1; min-width: 0; height: ' + 100 * count / max + '%; background: ' + (low + i * width < 0 ? 'var(--loss)' : 'var(--profit)') }));
     }
 
-    // Shapes: chips with their key numbers; a shape opened from a link joins them.
-    const pickShape = (k) => { const s = findShape(k); if (s) this.setState({ shapeBase: k, ...shapeForm(s), addsAuto: true, ...resetFit }); };
-    const quick = DCA_QUICK_SHAPES.includes(st.shapeBase) || st.shapeBase === 'custom' ? [...DCA_QUICK_SHAPES] : [...DCA_QUICK_SHAPES, st.shapeBase];
-    const chips = [...quick.map((k) => { const s = findShape(k); return { id: k, label: s.label, sub: shapeSub(s), on: st.shapeBase === k, pick: () => pickShape(k) }; }),
-      { id: 'custom', label: 'Custom', sub: 'Your own', on: st.shapeBase === 'custom', pick: () => this.setState({ shapeBase: 'custom', adv: true }) }];
+    // The form has no shape chips (operator, 2026-12-07): the fields keep the shape, named when they match one.
+    // Auto-fill (operator, 2026-12-07): each field the plane's bounds refuse takes the default shape's value, a valid one
+    // stays; the adds follow what the plane says the amount carries; the leverage stays among this market's options and
+    // the amount inside the limits and the funds. Code fills the form; the plane still validates every value.
+    const autoFill = () => {
+      const def = shapeForm(findShape(DCA_DEFAULT.shape));
+      let next = { ...form, adds: st.adds };
+      for (let i = 0; i <= SHAPE_FIELDS.length; i++) {
+        const h = dcaFormHint(next);
+        if (!h) break;
+        next = { ...next, [h.field]: def[h.field] };
+      }
+      const lev = levOpts.includes(st.lev) ? st.lev : Math.min(DCA_DEFAULT.leverage, levCap);
+      // The amount never goes above the server's maximum or the funds: the adds are cut to fit it instead. The plane's
+      // minimum for this setting only raises it when that stays within (live 2026-12-07: 27 USDC above a 20 USDC max).
+      const hi = Math.max(minUsdc, Math.min(maxUsdc, FUNDS === null ? maxUsdc : Math.floor(FUNDS * 100) / 100));
+      const planeMin = st.minMicro ? Number(st.minMicro) / 1e6 : 0;
+      const lo = planeMin > minUsdc && planeMin <= hi ? planeMin : minUsdc;
+      const want = isFinite(amt) && amt > 0 ? amt : Number(DCA_DEFAULT.amount);
+      const clamped = Math.min(Math.max(want, lo), hi);
+      const amount = clamped <= lo ? Math.min(hi, Math.ceil(lo * 100) / 100) : Math.floor(clamped * 100) / 100;
+      const fit = addsThatFit(st.validation);
+      const shape = shapeFrom({ ...next, leverage: lev });
+      const named = 'bad' in shape ? null : namedShapeOf(shape);
+      this.setState({ ...Object.fromEntries(SHAPE_FIELDS.map((k) => [k, next[k]])), lev, amount: String(amount), shapeBase: named ? named.id : 'custom',
+        addsAuto: true, fitAdds: fit !== null && fit < Number(next.adds) ? fit : null });
+    };
     const setField = (field, value) => {
       if (field === 'adds') { this.setState({ adds: value, addsAuto: false, ...resetFit }); return; }
       const next = { ...form, adds: st.adds, [field]: value };
@@ -232,36 +250,50 @@ export default class DcaDetailScreen extends DCLogic {
       this.setState({ [field]: value, shapeBase: named ? named.id : 'custom', ...resetFit });
     };
 
-    // Ask AI: the research shapes with their replay rows (real backtests, shown as they are).
-    const aiRow = (k) => replayFor({ strategy: 'futures-dca', market: id, preset: 'r2-' + k + '-' + st.side, leverage: AI[k].lev });
-    const aiCard = (k) => {
-      const r = aiRow(k);
-      return { apr: r ? reportPct(r.apr, true) : 'No backtest yet', runtimeLabel: 'Mean 30-day PnL', runtime: r?.windows ? reportPct(r.windows.mean, true) : 'Unavailable', r };
-    };
-    const pk = AI[st.preset] ?? AI.balanced, shapeP = findShape(st.preset) ?? findShape('balanced');
-    const card = aiCard(st.preset);
-    const sideCol = isLong ? 'var(--profit)' : 'var(--loss)';
-    const ai = {
-      ...card, title: (isLong ? 'Long' : 'Short') + ' · ' + pk.title, lev: (isLong ? 'Long ' : 'Short ') + pk.lev + 'x', isPick: REC[id] === st.preset,
-      levStyle: 'height: 18px; padding: 0 6px; font-size: 10px; background: ' + (isLong ? 'rgb(47 212 140 / 0.14)' : 'rgb(229 72 77 / 0.16)') + '; color: ' + sideCol,
-      dist: card.r?.windows ? [['Made money', reportPct(card.r.windows.winRate)], ['Median 30d', reportPct(card.r.windows.median, true)], ['Worst 10%', reportPct(card.r.windows.p10, true)]]
+    // Ask AI: only setups whose saved 2026 replay came out positive (lib/strategyPicks.ts), at most 3x, real backtests
+    // shown as they are. A side with no positive setup cannot be picked here; the card follows the side that has one.
+    // A Marketplace link opened with panel=ai shows its own setup first (marketplaceAi).
+    const linked = st.marketplaceAi?.market === id && st.marketplaceAi.params.side === st.side ? st.marketplaceAi : null;
+    const pool = positiveSetups('futures-dca', id);
+    const poolSide = (s) => pool.filter((r) => setupSide(r) === s);
+    const aiSide = linked || poolSide(st.side).length ? st.side : (poolSide('long').length ? 'long' : 'short');
+    const aiLong = aiSide === 'long';
+    const sidePool = poolSide(aiSide);
+    const sel = linked || (st.aiSel && st.aiSel.market === id && sidePool.find((r) => setupId(r) === st.aiSel.id)) || sidePool[0] || null;
+    // The model's pick from Analyze, while it is valid (30 minutes) and for this market. "AI pick" marks only that.
+    const pickNow = st.aiPick && st.aiPick.market === id && (st.clock || Date.now()) < st.aiPick.expiresAtLocal ? st.aiPick : null;
+    const shownPick = !!pickNow && !!sel && pickNow.id === setupId(sel);
+    const sideCol = aiLong ? 'var(--profit)' : 'var(--loss)';
+    const sp = sel ? sel.params : {};
+    const ai = sel ? {
+      title: (aiLong ? 'Long' : 'Short') + ' · ' + setupTitle(sel), lev: (aiLong ? 'Long ' : 'Short ') + sel.leverage + 'x', isPick: shownPick,
+      apr: reportPct(sel.apr, true), runtimeLabel: 'Mean 30-day PnL', runtime: sel.windows ? reportPct(sel.windows.mean, true) : 'Unavailable',
+      levStyle: 'height: 18px; padding: 0 6px; font-size: 10px; background: ' + (aiLong ? 'rgb(47 212 140 / 0.14)' : 'rgb(229 72 77 / 0.16)') + '; color: ' + sideCol,
+      dist: sel.windows ? [['Made money', reportPct(sel.windows.winRate)], ['Median 30d', reportPct(sel.windows.median, true)], ['Worst 10%', reportPct(sel.windows.p10, true)]]
         .map(([label, value]) => ({ label, value, color: tone(value), cell: 'display: flex; flex-direction: column; gap: 7px' })) : [],
       rows: [
-        { label: isLong ? 'Price drop steps' : 'Price rise steps', value: shapeSub(shapeP) + (shapeP.stepScalePct > 100 ? ' · x' + (shapeP.stepScalePct / 100).toFixed(2) : ''), color: 'var(--ink-1)' },
-        { label: 'Take profit per round', value: +(shapeP.takeProfitBps / 100).toFixed(2) + '%', color: 'var(--profit)' },
-        { label: 'Stop loss', value: (isLong ? '-' : '+') + +(shapeP.stopLossBps / 100).toFixed(2) + '% from avg entry', color: 'var(--loss)' },
-        { label: 'Leverage', value: pk.lev + 'x', color: 'var(--ink-1)' },
+        { label: aiLong ? 'Price drop steps' : 'Price rise steps', value: +Number(sp.step).toFixed(2) + '% · ' + sp.n + ' adds' + (Number(sp.sm) > 1 ? ' · x' + Number(sp.sm).toFixed(2) : ''), color: 'var(--ink-1)' },
+        { label: 'Take profit per round', value: +Number(sp.tp).toFixed(2) + '%', color: 'var(--profit)' },
+        { label: 'Stop loss', value: (aiLong ? '-' : '+') + +Number(sp.sl).toFixed(2) + '% from avg entry', color: 'var(--loss)' },
+        { label: 'Leverage', value: sel.leverage + 'x', color: 'var(--ink-1)' },
       ],
-    };
-    const more = Object.keys(AI).filter((k) => k !== st.preset).map((k) => ({ title: AI[k].title, ...aiCard(k), pick: () => this.setState({ preset: k }) }));
-    const useAi = () => { const s = findShape(st.preset); if (s) this.setState({ mode: 'manual', shapeBase: s.id, ...shapeForm(s), lev: Math.min(AI[st.preset].lev, levCap), addsAuto: true, ...resetFit }); };
-    const ask = () => {
-      const q = (st.prompt || '').trim();
-      if (!q) return;
-      const t = q.toLowerCase();
-      const side = /short|bear|down|drop|fall|dump/.test(t) ? 'short' : (/long|bull|up|dip|bounce|rebound/.test(t) ? 'long' : st.side);
-      const k = /safe|slow|steady|careful|conservative/.test(t) ? 'steady' : (/fast|active|quick|aggressive|scalp/.test(t) ? 'active' : 'balanced');
-      this.setState({ side, preset: k, prompt: '', aiNote: 'Picked ' + (side === 'long' ? 'Long' : 'Short') + ', ' + AI[k].title + ' for: ' + q });
+    } : null;
+    const more = sidePool.filter((r) => !sel || setupId(r) !== setupId(sel)).slice(0, 2).map((r) => ({ title: setupTitle(r) + ' · ' + r.leverage + 'x', apr: reportPct(r.apr, true),
+      runtimeLabel: 'Mean 30-day PnL', runtime: reportPct(r.windows.mean, true), pick: () => this.setState({ aiSel: { market: id, id: setupId(r) }, marketplaceAi: null, linkNote: '' }) }));
+    // The Marketplace link path: the row's own settings in the Manual form, where the plane validates them.
+    const useAi = () => { if (sel) this.openSetup(sel); };
+    // Analyze: the server reads the market and the positive setups, the model picks one, code shows its figures.
+    const analyze = async () => {
+      if (st.aiBusy) return;
+      const market = id;
+      this.setState({ aiBusy: true, aiError: '' });
+      const res = await requestAnalysis({ kind: 'strategy', strategy: 'futures-dca', market });
+      if (this.state.market !== market) { this.setState({ aiBusy: false }); return; }
+      if (!res.ok) { this.setState({ aiBusy: false, aiError: res.message }); return; }
+      const row = positiveSetups('futures-dca', market).find((r) => setupId(r) === res.data.pick.id);
+      if (!row) { this.setState({ aiBusy: false, aiError: 'The analysis is unavailable right now. Try again in a minute.' }); return; }
+      this.setState({ aiBusy: false, side: setupSide(row), aiSel: { market, id: setupId(row) }, marketplaceAi: null, linkNote: '', details: false, ...resetFit,
+        aiPick: { market, id: setupId(row), read: res.data.read, expiresAtLocal: res.expiresAtLocal } });
     };
 
     // Layout
@@ -291,21 +323,29 @@ export default class DcaDetailScreen extends DCLogic {
       setMarket: (e) => setMarketTo(e.target.value),
       modeTabs: [['ai', 'Ask AI'], ['manual', 'Manual']].map(([k, label]) => ({ label, cls: tab(st.mode === k), pick: () => this.setState({ mode: k }) })),
       isAi: st.mode === 'ai', isManual: st.mode !== 'ai',
-      sideBtns: [['long', 'Long'], ['short', 'Short']].map(([k, label]) => ({ label, on: st.side === k, pick: () => this.setState({ side: k, ...resetFit }),
-        style: 'height: 30px; border: none; border-radius: 6px; cursor: pointer; font: 600 13px/1 var(--font-sans); background: ' + (st.side === k ? (k === 'long' ? 'var(--profit)' : 'var(--loss)') : 'transparent') + '; color: ' + (st.side === k ? (k === 'long' ? 'var(--ink-inverse)' : '#FFFFFF') : 'var(--ink-3)') })),
-      askPh: 'e.g. buy ' + id + ' dips slowly', prompt: st.prompt, setPrompt: (e) => this.setState({ prompt: e.target.value }), askKey: (e) => { if (e.key === 'Enter') ask(); }, ask,
-      hasAiNote: !!st.aiNote, aiNote: st.aiNote, ai, more, useAi,
-      aiIntro: 'I read trend, volatility and funding on ' + id + '-PERP and show the research setups for the side you chose. Code sets every price and size. Use a setup to fill the Manual form; the review shows the backtest of exactly what you sign.',
+      sideBtns: [['long', 'Long'], ['short', 'Short']].map(([k, label]) => {
+        const ok = poolSide(k).length > 0, on = aiSide === k;
+        return { label, on, disabled: !ok, title: ok ? undefined : 'No ' + label + ' setup on ' + id + ' had a positive 2026 backtest.',
+          pick: () => { if (ok) this.setState({ side: k, ...resetFit }); },
+          style: 'height: 30px; border: none; border-radius: 6px; cursor: ' + (ok ? 'pointer' : 'not-allowed') + '; font: 600 13px/1 var(--font-sans); background: ' + (on ? (k === 'long' ? 'var(--profit)' : 'var(--loss)') : 'transparent') + '; color: ' + (on ? (k === 'long' ? 'var(--ink-inverse)' : '#FFFFFF') : 'var(--ink-3)') + (ok ? '' : '; opacity: 0.45') };
+      }),
+      analyze, aiBusy: st.aiBusy, aiError: st.aiError, analyzeLabel: st.aiBusy ? 'Reading ' + id : 'Analyze ' + id,
+      aiThinking: 'Reading ' + id + ': trend, volatility, funding and the backtests',
+      aiEmpty: 'No Futures DCA setup on ' + id + ' had a positive 2026 backtest.',
+      aiRead: shownPick ? pickNow.read : null,
+      aiUntil: shownPick ? new Date(pickNow.expiresAtLocal).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',
+      ai, more, useAi,
+      aiIntro: 'Analyze reads trend, volatility and funding on ' + id + '-PERP and picks from the setups below.',
       showDetails: st.details, toggleDetails: () => this.setState({ details: !st.details }), detailsChevron: st.details ? 'transform: rotate(180deg)' : '',
-      useStyle: 'height: 44px; font-weight: 600; background: ' + sideCol + '; color: ' + (isLong ? 'var(--ink-inverse)' : '#FFFFFF'),
+      useStyle: 'height: 44px; font-weight: 600; background: ' + sideCol + '; color: ' + (aiLong ? 'var(--ink-inverse)' : '#FFFFFF'),
       linkNote: st.linkNote,
       ticket: {
         available: FUNDS === null ? '--' : (Math.floor(FUNDS * 100) / 100).toFixed(2), depositHref: '/trade/' + id.toLowerCase() + '/manual', mark: fmtP(d.price),
         side: st.side, setSide: (s) => this.setState({ side: s, ...resetFit }),
         leverage: st.lev, leverageOptions: levOpts, setLeverage: (x) => this.setState({ lev: x, ...resetFit }),
-        chips, step: st.step, stepScale: st.stepScale, adds: effAdds, baseWeight: st.baseWeight, addWeight: st.addWeight, takeProfit: st.takeProfit, stopLoss: st.stopLoss,
-        set: setField, fieldHint,
-        addsNote: addsNote ?? (userFit !== null ? 'At this amount, up to ' + userFit + ' adds fit (each order at least 5 USDC).' : null),
+        step: st.step, stepScale: st.stepScale, adds: effAdds, baseWeight: st.baseWeight, addWeight: st.addWeight, takeProfit: st.takeProfit, stopLoss: st.stopLoss,
+        set: setField, fieldHint, autoFill,
+        addsNote: userFit !== null ? 'At this amount, up to ' + userFit + ' adds fit (each order at least 5 USDC).' : null,
         addsFix: userFit !== null ? { label: 'Use ' + userFit + ' adds', apply: () => this.setState({ adds: String(userFit), addsAuto: false, ...resetFit }) } : null,
         showAdvanced: st.adv, toggleAdvanced: () => this.setState({ adv: !st.adv }),
         amount: st.amount, setAmount: (t) => this.setState({ amount: t, ...resetFit }), pct, sliderDisabled: !(FUNDS > 0),
@@ -338,7 +378,7 @@ export default class DcaDetailScreen extends DCLogic {
     <a href="/" className="fl-navlink fl-navlink--active" style={{ ...navLink, color: "var(--brand)" }}>{"Marketplace"}</a>
     <a href="/trade/sol" className="fl-navlink" style={navLink}>{"Trade"}</a>
     <a href="/agent" className="fl-navlink" style={navLink}>{"Account"}</a>
-    <a href="https://docs.phoenix.trade" className="fl-navlink" style={{ ...navLink, gap: "6px" }}>{"Docs"}
+    <a href="https://docs.4lpha.tech/sol" target="_blank" rel="noopener noreferrer" className="fl-navlink" style={{ ...navLink, gap: "6px" }}>{"Docs"}
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13.6 4.6h5.8v5.8M19.4 4.6 11 13" /><path d="M18 13.6v4.4a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5V7.5A1.5 1.5 0 0 1 6 6h4.4" /></svg>
     </a>
   </nav>
@@ -347,7 +387,8 @@ export default class DcaDetailScreen extends DCLogic {
       <img src="/assets/design/coin-sol.svg" alt="" width="16" height="16" /><span>{"SOLANA"}</span>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg>
     </button>
-    <WalletButton />
+    <WallpaperButton />
+<WalletButton />
   </div>
 </header>
 <div style={{ position: "relative", zIndex: "30", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px 28px", padding: "10px 20px", borderBottom: "1px solid var(--line-1)", whiteSpace: "nowrap" }}>
@@ -367,8 +408,8 @@ export default class DcaDetailScreen extends DCLogic {
     </div>
   </div>
   <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-    <span style={{ font: "700 17px/1 var(--font-sans)", color: "var(--loss)" }}>{v.m.price}</span>
-    <span style={{ fontSize: "11px", color: "var(--loss)" }}>{v.m.change}</span>
+    <span style={{ font: "700 17px/1 var(--font-sans)", color: v.m.change.startsWith("-") ? "var(--loss)" : "var(--profit)" }}>{v.m.price}</span>
+    <span style={{ fontSize: "11px", color: v.m.change.startsWith("-") ? "var(--loss)" : "var(--profit)" }}>{v.m.change}</span>
   </div>
   {v.stats.map((s) => (
     <div key={s.label} style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
@@ -440,20 +481,25 @@ export default class DcaDetailScreen extends DCLogic {
       {v.linkNote ? <p className="ticket-caption" role="status" style={{ margin: v.isAi ? "0" : "12px 18px 0" }}>{v.linkNote}</p> : null}
       {v.isAi ? (<>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px", padding: "3px", borderRadius: "8px", background: "var(--raised-3)" }}>
-          {v.sideBtns.map((b) => <button key={b.label} type="button" aria-pressed={b.on} onClick={b.pick} style={css(b.style)}>{b.label}</button>)}
+          {v.sideBtns.map((b) => <button key={b.label} type="button" aria-pressed={b.on} disabled={b.disabled} title={b.title} onClick={b.pick} style={css(b.style)}>{b.label}</button>)}
         </div>
         <div style={{ display: "flex", gap: "10px", alignItems: "flex-start" }}>
           <span style={{ flex: "0 0 auto", display: "flex", alignItems: "center", justifyContent: "center", width: "26px", height: "26px", borderRadius: "8px", background: "var(--raised-3)" }}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3.5l1.9 5 5 1.9-5 1.9-1.9 5-1.9-5-5-1.9 5-1.9z" /><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" /></svg>
           </span>
-          <span style={{ fontSize: "13px", lineHeight: "1.5", color: "var(--ink-2)" }}>{v.aiIntro}</span>
+          {v.aiBusy ? (
+            <span role="status" style={{ display: "flex", alignItems: "center", gap: "8px", minHeight: "26px", fontSize: "13px", lineHeight: "1.5", color: "var(--ink-2)" }}>
+              <span className="cp__working__dots" aria-hidden="true"><span /><span /><span /></span>
+              {v.aiThinking}
+            </span>
+          ) : (
+            <span style={{ fontSize: "13px", lineHeight: "1.5", color: "var(--ink-2)" }}>{v.aiIntro}</span>
+          )}
         </div>
-        <div style={{ display: "flex", gap: "8px" }}>
-          <input className="fl-input" placeholder={v.askPh} value={v.prompt} onChange={v.setPrompt} onKeyDown={v.askKey} style={{ flex: "1", height: "38px" }} aria-label="Describe what you want" />
-          <button type="button" className="fl-btn fl-btn--secondary" onClick={v.ask} style={{ height: "38px" }}>{"Ask"}</button>
-        </div>
-        {v.hasAiNote ? <span style={{ fontSize: "12px", color: "var(--ink-3)" }}>{v.aiNote}</span> : null}
-        <div style={{ display: "flex", flexDirection: "column", gap: "14px", padding: "16px", border: "1px solid var(--line-2)", borderRadius: "12px", background: "var(--raised)" }}>
+        <button type="button" className="fl-btn fl-btn--secondary fl-btn--lg fl-btn--block" onClick={v.analyze} disabled={v.aiBusy}>{v.analyzeLabel}</button>
+        {v.aiError ? <p role="status" style={{ margin: 0, fontSize: "13px", color: "var(--ink-2)" }}>{v.aiError}</p> : null}
+        {!v.ai ? <p role="status" style={{ margin: 0, fontSize: "13px", color: "var(--ink-2)" }}>{v.aiEmpty}</p> : (
+        <div style={{ display: "flex", flexDirection: "column", gap: "14px", padding: "16px", border: "1px solid var(--line-2)", borderRadius: "12px", background: "var(--raised)", opacity: v.aiBusy ? 0.45 : 1, transition: "opacity 160ms" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
             <span style={{ font: "700 15px/1.2 var(--font-sans)" }}>{v.ai.title}</span>
             <span className="sol-tag" style={css(v.ai.levStyle)}>{v.ai.lev}</span>
@@ -473,13 +519,18 @@ export default class DcaDetailScreen extends DCLogic {
               </span>
             </div>
           </div>
-          <span style={{ fontSize: "11px", lineHeight: "1.5", color: "var(--ink-3)" }}>{"History, not an expected return. " + replayPeriod.from + " to " + replayPeriod.until + "."}</span>
           <button type="button" onClick={v.toggleDetails} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0", border: "none", background: "none", cursor: "pointer", color: "var(--ink-1)", font: "600 13px/1 var(--font-sans)" }}>
             {"Details"}
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={css(v.detailsChevron)}><path d="M7 10l5 5 5-5" /></svg>
           </button>
           {v.showDetails ? (
             <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+              {v.aiRead ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                  <p style={{ margin: 0, fontSize: "13px", lineHeight: "1.5", color: "var(--ink-1)" }}>{v.aiRead}</p>
+                  <span style={{ fontSize: "11px", color: "var(--ink-3)" }}>{"AI read, valid until " + v.aiUntil + "."}</span>
+                </div>
+              ) : null}
               {v.ai.dist.length ? (
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "8px", padding: "12px", borderRadius: "8px", background: "var(--raised-2)" }}>
                   {v.ai.dist.map((s) => (
@@ -502,6 +553,8 @@ export default class DcaDetailScreen extends DCLogic {
           ) : null}
           <button type="button" className="fl-btn fl-btn--block" onClick={v.useAi} style={css(v.useStyle)}>{"Use this setup"}</button>
         </div>
+        )}
+        {v.more.length ? (
         <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
           <span style={{ fontSize: "13px", color: "var(--ink-2)" }}>{"Want another setup? Pick one below."}</span>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
@@ -514,11 +567,13 @@ export default class DcaDetailScreen extends DCLogic {
             ))}
           </div>
         </div>
+        ) : null}
       </>) : null}
       {v.isManual ? <DcaTicket t={v.ticket} /> : null}
     </div>
   </aside>
 </div>
+<PriceTicker />
 </div>
 </>
     );

@@ -2,6 +2,8 @@
 // Display tables for the owner's Phoenix main account. Display only: no figure here reaches a transaction.
 import type { ReactNode } from 'react';
 import type { Account, Conditional } from '../../lib/manual/client';
+import { MarketTokenMark } from '../market/MarketPicker';
+import { PnlShare } from '../share/PnlShare';
 
 const n = (v: string | number | null | undefined) => (v == null || v === '' ? NaN : Number(v));
 export function price(v: string | number | null | undefined) {
@@ -48,9 +50,9 @@ export function Side({ side }: { side: string }) {
   return <span className={'acct-badge ' + (long ? 'acct-long' : 'acct-short')}>{label.charAt(0).toUpperCase() + label.slice(1)}</span>;
 }
 
-export function PositionsTable({ account, blocked, onClose, linkToManual, empty = 'No open positions.' }: {
+export function PositionsTable({ account, blocked, onClose, linkToManual, publicOwner, empty = 'No open positions.' }: {
   account: Pick<Account, 'positions' | 'triggers'>; blocked?: boolean; onClose?: (symbol: string) => void; empty?: string;
-  linkToManual?: boolean;
+  linkToManual?: boolean; publicOwner?: string;
 }) {
   return (
     <Table empty={empty} head={[['Market', 'l'], 'Size', 'Position value', 'Entry price', 'Mark price', 'Liq. price', 'uPnL', ['TP / SL', 'l'], ...(onClose ? [''] : [])]}>
@@ -58,14 +60,18 @@ export function PositionsTable({ account, blocked, onClose, linkToManual, empty 
         const size = n(p.size), entry = n(p.entryPrice), mark = n(p.markPrice ?? null);
         const pnl = p.unrealizedPnlMicro == null ? NaN : Number(p.unrealizedPnlMicro) / 1e6;
         const basis = size * entry;
+        const pct = Number.isFinite(pnl) && basis > 0 ? pnl / basis * 100 : NaN;
         const tp = account.triggers.filter((t) => t.symbol === p.symbol && t.kind === 'take_profit').map((t) => price(t.triggerPrice));
         const sl = account.triggers.filter((t) => t.symbol === p.symbol && t.kind === 'stop_loss').map((t) => price(t.triggerPrice));
         const lev = n(p.leverage ?? null);
+        const href = publicOwner ? '/trade/positions/' + encodeURIComponent(publicOwner) + '/' + encodeURIComponent(p.symbol.replace(/-PERP$/i,''))
+          : linkToManual ? '/trade/' + encodeURIComponent(p.symbol.toLowerCase()) + '/manual' : null;
         return (
-          <tr key={p.symbol} className={linkToManual ? 'account-position-row' : undefined}>
+          <tr key={p.symbol} className={href ? 'account-position-row' : undefined}>
             <td className="acct-l">
-              {linkToManual ? <a className="acct-symbol account-position-link" href={'/trade/' + encodeURIComponent(p.symbol.toLowerCase()) + '/manual'}
-                aria-label={'Trade ' + p.symbol + ' manually'}>{p.symbol}</a> : <span className="acct-symbol">{p.symbol}</span>} <Side side={p.side} />
+              <span className="acct-market-mark"><MarketTokenMark symbol={p.symbol}/></span>
+              {href ? <a className="acct-symbol account-position-link" href={href}
+                aria-label={publicOwner ? 'View ' + p.symbol + ' position' : 'Trade ' + p.symbol + ' manually'}>{p.symbol}</a> : <span className="acct-symbol">{p.symbol}</span>} <Side side={p.side} />
               {Number.isFinite(lev) && <span className="acct-badge">{lev.toFixed(1)}x</span>}
             </td>
             <td className={tone(p.side === 'long' ? 1 : -1)}>{qty(p.size)} {p.symbol}</td>
@@ -75,7 +81,13 @@ export function PositionsTable({ account, blocked, onClose, linkToManual, empty 
             <td>{p.liquidationPrice ? price(p.liquidationPrice) : '--'}</td>
             <td className={tone(pnl)}>
               {usd(pnl, true)}
-              {Number.isFinite(pnl) && basis > 0 && <small> ({(pnl / basis * 100).toFixed(2)}%)</small>}
+              {Number.isFinite(pct) && <>
+                <small> ({pct.toFixed(2)}%)</small>
+                <PnlShare data={{ kind: 'position', symbol: p.symbol, side: p.side.charAt(0).toUpperCase() + p.side.slice(1),
+                  tone: pnl > 0 ? 'up' : pnl < 0 ? 'down' : 'flat',
+                  percent: (pct > 0 ? '+' : '') + pct.toFixed(2) + '%', leverage: Number.isFinite(lev) ? lev.toFixed(1) + 'x' : null,
+                  entry: entry > 0 ? '$' + price(entry) : '--', mark: mark > 0 ? '$' + price(mark) : '--' }}/>
+              </>}
             </td>
             <td className="acct-l acct-tpsl">
               <span>TP {tp.length ? tp.join(', ') : '--'}</span>

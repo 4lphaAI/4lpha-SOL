@@ -146,7 +146,7 @@ export function fracText(v: number | null | undefined, signed = false): string {
   return (signed && v > 0 ? '+' : '') + (v * 100).toFixed(2) + '%';
 }
 
-/** The status sub-line of a running agent: "Round 3 · 4/8 adds · TP 61.20". */
+/** The status sub-line of a running agent: "Round 3 · TP 61.20" (no adds count, operator 2026-12-07). */
 export function dcaStatusLine(s: DcaStatus | null | undefined): string | null {
   if (!s) return null;
   if (s.phase === 'stopped_out') {
@@ -157,9 +157,39 @@ export function dcaStatusLine(s: DcaStatus | null | undefined): string | null {
   if (s.roundPhase === 'idle') parts.push(s.roundsSettled ? 'next round after the cooldown' : 'opening soon');
   else if (s.roundPhase === 'opening') parts.push('opening');
   else if (s.roundPhase === 'closing') parts.push('closing');
-  else parts.push(s.addsFilled + '/' + s.addsTotal + ' adds');
   if (s.roundPhase !== 'idle' && s.takeProfitPrice) parts.push('TP ' + s.takeProfitPrice);
   return parts.join(' · ');
+}
+
+/** One row of the agent's Rounds list: what the round did, its net and tone, display only. */
+export interface DcaRoundLine {
+  readonly roundNo: number;
+  readonly result: string;
+  readonly net: string;
+  readonly tone: 'profit' | 'loss' | null;
+  readonly openedAt: string | null;
+  readonly closedAt: string | null;
+  readonly openSignature: string | null;
+}
+
+/** The Rounds list under the agent row (operator, 2026-12-07): the plane's rounds, newest first. */
+export function dcaRoundLines(s: DcaStatus | null | undefined): DcaRoundLine[] {
+  if (!s?.rounds) return [];
+  const ended = s.stopReason === 'user_stop' ? 'Stopped by you' : s.stopReason === 'equity_stop' ? 'Ended at its equity floor'
+    : s.stopReason === 'venue_event' ? 'Ended by a Phoenix liquidation or settlement' : s.stopReason === 'stop_loss' ? 'Ended at its stop loss' : 'Ended';
+  const open = s.roundPhase === 'opening' ? 'Opening' : s.roundPhase === 'closing' ? 'Closing'
+    : s.roundPhase === 'active' ? 'Running' + (s.takeProfitPrice ? ' · TP ' + s.takeProfitPrice : '') : 'Running';
+  return s.rounds.map((r) => {
+    const net = r.netMicro === null ? null : BigInt(r.netMicro);
+    return {
+      roundNo: r.roundNo,
+      result: r.result === 'take_profit' ? 'Take profit' : r.result === 'ended' ? ended : r.result === 'open' ? open : r.result.replace(/_/g, ' '),
+      // a small net keeps four decimals so a few cents still read (60530 micro-USDC: +0.0605)
+      net: net === null ? '--' : (net > 0n ? '+' : '') + (Number(net) / 1e6).toFixed(Math.abs(Number(net)) < 1_000_000 ? 4 : 2) + ' USDC',
+      tone: net === null || net === 0n ? null : net > 0n ? 'profit' : 'loss',
+      openedAt: r.openedAt, closedAt: r.closedAt, openSignature: r.openSignature,
+    };
+  });
 }
 
 export interface ChartLevel { readonly price: number; readonly title?: string; readonly color: string }

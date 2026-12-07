@@ -24,9 +24,9 @@ export function RelatedStrategyCards({strategy, market, onSelect}: Props) {
     <div className={styles.list}>
       {cards.map(card => <article className={styles.card} key={card.detail}>
         <div className={styles.header}>
-          <TokenMark symbol={card.market} logo={card.coin} size={22} />
+          <TokenMark symbol={card.market} logo={card.coin} size={26} />
           <div className={styles.identity}>
-            <a className={styles.title} href={card.detail} onClick={e => open(e,card.setup)}>{card.name}</a>
+            <a className={styles.title} href={card.detail} onClick={e => open(e,card.setup)}><span className="market-card-symbol">{card.market}</span> {card.cat}</a>
             <div className={styles.setup}>{card.hasSide && <span style={{color:card.sideColor}}>{card.side} · </span>}
               {card.t3} · {card.hasSide ? card.presetLabel.replace(/ (?:long|short)$/i,"") : card.presetLabel}</div>
           </div>
@@ -46,7 +46,7 @@ export function RelatedStrategyCards({strategy, market, onSelect}: Props) {
         <div className={styles.stats}>
           {card.stats.map((s,i) => <div className={styles.figure} key={s.label}>
             <MarketplaceMetric label={s.label} small align={i === 0 ? "start" : i === 1 ? "middle" : "end"} />
-            <b>{s.value}</b>
+            <b style={{color:s.color}}>{s.value}</b>
           </div>)}
         </div>
       </article>)}

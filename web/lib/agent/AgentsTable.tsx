@@ -9,9 +9,16 @@ import '../../components/manual/manual.css';
 import '../../components/design/grid-ticket.css';
 import { shortAddress } from '../wallet/WalletProvider';
 import { usdcText } from './draft';
+import { strategyName } from './strategyName';
+import { MarketTokenMark } from '../../components/market/MarketPicker';
+import { PnlShare } from '../../components/share/PnlShare';
+import { shareStrategy } from '../../components/share/pnlCard';
+import { price } from '../../components/manual/AccountTables';
 import { subscribeTradeMarkets } from '../market/live';
+import type { TradeMarket } from '../market/types';
 import { createAgentClient } from './client';
-import { dcaStatusLine } from './dca';
+import { dcaRoundLines, dcaStatusLine, type DcaRoundLine } from './dca';
+import { modeLabel, regimeGridMode } from './regime';
 import type { ActivityItem, AgentView, OwnerAccount } from './types';
 
 const client = createAgentClient();
@@ -27,8 +34,9 @@ const BUTTON: Record<RowAction, string> = {
 };
 
 /** Arbitrage: what the owner-signed swap phase means for the owner, in one line (docs/API.md v0.5 `swap`). */
-export function swapPhaseText(a: Pick<AgentView, 'strategyId' | 'swap'>, now: number): string | null {
-  const s = a.strategyId === 'neutral-carry' ? a.swap : null;
+export function swapPhaseText(a: Pick<AgentView, 'strategyId' | 'swap' | 'regime'>, now: number): string | null {
+  // Smart Switch shows its Arbitrage leg's swap phases while that leg runs.
+  const s = a.strategyId === 'neutral-carry' || (a.strategyId === 'regime' && a.regime?.mode === 'carry') ? a.swap : null;
   if (!s) return null;
   if (s.phase === 'awaiting_swap_in') {
     const left = s.swapInDeadline ? Date.parse(s.swapInDeadline) - now : NaN;
@@ -44,11 +52,11 @@ export function swapPhaseText(a: Pick<AgentView, 'strategyId' | 'swap'>, now: nu
 const HELD: Record<string, string> = {
   swap_in_pending: 'waiting for your swap',
   swap_out_pending: 'waiting for your swap back',
-  exit_needs_owner: 'funding turned negative: press Stop',
-  hedge_lost: 'the short no longer covers the spot: press Stop',
-  foreign_spot: 'spot the agent did not buy: sell it on phoenix.trade',
-  spot_residual: 'spot left after the swap back',
-  swap_receipt_mismatch: 'swap receipt differs: see activity',
+  exit_needs_owner: 'funding negative: press Stop',
+  hedge_lost: 'hedge lost: press Stop',
+  foreign_spot: 'extra spot: sell on phoenix.trade',
+  spot_residual: 'spot left after swap back',
+  swap_receipt_mismatch: 'swap receipt differs',
   phoenix_session_lost: 'sign in to Phoenix again',
   // Futures DCA (docs/specs/futures-dca.md sections 3.7 and 5.6).
   round_net_loss: 'a round closed at a loss after a late add: review',
@@ -67,8 +75,6 @@ const STATE: Record<string, [string, string]> = {
   stopped: ['Stopped', 'This run has ended'],
   error: ['Error', 'The agent stopped on an error'],
 };
-const STRATEGY: Record<string, string> = { grid: 'Grid', 'neutral-carry': 'Neutral Carry', 'regime-switch': 'Regime Switch', 'futures-dca': 'Futures DCA' };
-const COINS = new Set(['SOL', 'BTC', 'ETH', 'HYPE']);
 
 const two = (n: number) => String(n).padStart(2, '0');
 /** "06/12 20:15" in local time. */
@@ -77,6 +83,31 @@ export function shortTime(iso: string | null): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '--' : two(d.getDate()) + '/' + two(d.getMonth() + 1) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes());
 }
+/** A Futures DCA agent's rounds, newest first, under its row (operator, 2026-12-07). Display only, from the plane. */
+export function DcaRounds({ rows }: { rows: readonly DcaRoundLine[] }) {
+  return (
+    <div className="dca-rounds">
+      <table className="dca-rounds-table" aria-label="Rounds">
+        <thead><tr><th>Round</th><th>Result</th><th>Net</th><th>Opened</th><th>Closed</th></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.roundNo}>
+              <td>Round {r.roundNo}</td>
+              <td>{r.result}</td>
+              <td className={r.tone === 'profit' ? 'dca-round-profit' : r.tone === 'loss' ? 'dca-round-loss' : undefined}>{r.net}</td>
+              <td>
+                {shortTime(r.openedAt)}
+                {r.openSignature ? <a href={'https://solscan.io/tx/' + r.openSignature} target="_blank" rel="noreferrer" aria-label="Open the round's open transaction on Solscan" title="Open on Solscan">↗</a> : null}
+              </td>
+              <td>{shortTime(r.closedAt)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** "3d 4h", "2h 15m", "12m", "40s". */
 export function span(ms: number): string {
   if (!(ms >= 0)) return '--';
@@ -107,7 +138,7 @@ export function pnlOf(a: Pick<AgentView, 'depositedMicro' | 'equityMicro' | 'pnl
 
 export interface AccountBook {
   readonly equityMicro?: string | null;
-  readonly positions: readonly { readonly symbol: string; readonly side: string; readonly size: string; readonly liquidationPrice: string | null; readonly markPrice?: string | null }[];
+  readonly positions: readonly { readonly symbol: string; readonly side: string; readonly size: string; readonly liquidationPrice: string | null; readonly markPrice?: string | null; readonly entryPrice?: string | null }[];
   readonly orders: readonly {
     readonly symbol: string; readonly side: string; readonly price?: string | null; readonly size?: string | null; readonly filled?: string | null;
     readonly orderId?: string | null; readonly reduceOnly?: boolean;
@@ -122,7 +153,7 @@ export function accountBook(a: Pick<OwnerAccount, 'positions' | 'orders'> & { eq
     equityMicro: str(a.equityMicro),
     positions: a.positions.flatMap((p) => {
       const r = rec(p), symbol = str(r.symbol), size = str(r.size);
-      return symbol && size ? [{ symbol, side: str(r.side) ?? '', size, liquidationPrice: str(r.liquidationPrice), markPrice: str(r.markPrice) }] : [];
+      return symbol && size ? [{ symbol, side: str(r.side) ?? '', size, liquidationPrice: str(r.liquidationPrice), markPrice: str(r.markPrice), entryPrice: str(r.entryPrice) }] : [];
     }),
     orders: a.orders.flatMap((o) => {
       const r = rec(o), symbol = str(r.symbol);
@@ -137,6 +168,27 @@ export function accountBook(a: Pick<OwnerAccount, 'positions' | 'orders'> & { eq
 }
 const bare = (s: string) => s.replace(/-PERP$/i, '').toUpperCase();
 export const sameMarket = (symbol: string, market: string) => bare(symbol) === bare(market);
+
+export function agentCardPrices(a: AgentView, account: AccountBook | null, marketMark?: number) {
+  const live = a.state !== 'stopped' && a.state !== 'preparing';
+  const dca = a.strategyId === 'futures-dca' ? a.dca : null;
+  const carry = a.strategyId === 'neutral-carry' || a.regime?.mode === 'carry';
+  const side = dca?.side ?? (carry ? 'short' : a.side);
+  const matches = (p: { symbol: string; size: string; side: string }) =>
+    sameMarket(p.symbol, a.market) && Math.abs(Number(p.size)) > 0 && (!side || p.side.toLowerCase() === side);
+  const attributable = a.heldReason !== 'foreign_positions' && dca?.roundPhase !== 'idle' && a.regime?.mode !== 'flat';
+  const own = attributable ? a.positions?.find(matches) : undefined;
+  const current = live && attributable ? account?.positions.find(matches) : undefined;
+  const positive = (v: unknown) => Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null;
+  const basis = live && attributable && dca?.roundPhase === 'active' ? positive(dca.basisPrice) : null;
+  const entry = positive(own?.entryPrice) ?? basis ?? positive(current?.entryPrice);
+  const mark = positive(own?.markPrice) ?? (live ? positive(current?.markPrice) ?? positive(marketMark) : null);
+  const positionSide = (side ?? own?.side ?? current?.side)?.toLowerCase();
+  return {
+    side: positionSide === 'long' ? 'Long' : positionSide === 'short' ? 'Short' : undefined,
+    entry: entry === null ? '--' : '$' + price(entry), mark: mark === null ? '--' : '$' + price(mark),
+  };
+}
 /** No position, resting order or trigger left in this market. */
 export function flatIn(book: AccountBook, market: string): boolean {
   return !book.positions.some((p) => sameMarket(p.symbol, market) && Number(p.size) !== 0) && !book.orders.some((o) => sameMarket(o.symbol, market)) &&
@@ -181,18 +233,14 @@ export function liquidationBySide(book: AccountBook, market: string, maxLeverage
 }
 const liqText = (v: number | null) => (v === null ? 'None' : v >= 1000 ? Math.round(v).toLocaleString('en-US') : v.toFixed(2));
 
-/** Max leverage by market from the shared Phoenix markets poll, with the registry values as fallback. */
-function useMaxLeverage(enabled: boolean): Record<string, number> {
-  const [live, setLive] = useState<Record<string, number>>({});
+/** Share the Phoenix market snapshot between liquidation estimates and card mark prices. */
+function useAgentMarkets(enabled: boolean) {
+  const [live, setLive] = useState<readonly TradeMarket[]>([]);
   useEffect(() => {
     if (!enabled) return;
-    return subscribeTradeMarkets((markets) => {
-      const next: Record<string, number> = {};
-      for (const m of markets ?? []) if (m && m.maxLeverage > 0) next[m.symbol.toUpperCase()] = m.maxLeverage;
-      setLive(next);
-    });
+    return subscribeTradeMarkets(markets => setLive(markets ?? []));
   }, [enabled]);
-  return { ...MAX_LEVERAGE, ...live };
+  return live;
 }
 
 // One read of the owner's main account every 15 s, shared by every table on the page that needs it.
@@ -237,7 +285,7 @@ export function useAccountBook(owner: string | null, enabled = true): AccountBoo
   return owner && enabled ? books.get(owner)?.book ?? null : null;
 }
 
-export function AgentsTable({ owner, rows, activity, actionsFor, disabled, onAct, onPickMarket, onLogin, renderDetails, marketHref, now: fixedNow, book: given }: {
+export function AgentsTable({ owner, rows, activity, actionsFor, disabled, onAct, onPickMarket, onLogin, renderDetails, marketHref, showStatus = true, now: fixedNow, book: given }: {
   /** The connected wallet: its main account gives the active agent's liquidation estimate. */
   owner: string | null;
   rows: readonly AgentView[];
@@ -245,18 +293,21 @@ export function AgentsTable({ owner, rows, activity, actionsFor, disabled, onAct
   activity: Readonly<Record<string, readonly ActivityItem[] | ActivityItem | null>>;
   actionsFor(a: AgentView): readonly RowAction[];
   disabled: boolean;
-  onAct(a: AgentView, action: RowAction): void;
+  onAct?(a: AgentView, action: RowAction): void;
   /** Shows the agent's market on the page (the Grid screen's chart and form). */
   onPickMarket?: (market: string) => void;
   onLogin?: () => void;
   renderDetails?: (agent: AgentView) => ReactNode;
   marketHref?: (agent: AgentView) => string | undefined;
+  showStatus?: boolean;
   now?: number;
   /** A fixed account book (tests and previews); read from the plane otherwise. */
   book?: AccountBook | null;
 }) {
   // Run times and "ago" labels tick every 30 s.
   const [expanded, setExpanded] = useState<string | null>(null);
+  // Futures DCA: the agents whose Rounds list is open under their row.
+  const [roundsOpen, setRoundsOpen] = useState<ReadonlySet<string>>(() => new Set());
   const [clock, setClock] = useState(() => Date.now());
   useEffect(() => {
     if (fixedNow !== undefined) return;
@@ -267,7 +318,7 @@ export function AgentsTable({ owner, rows, activity, actionsFor, disabled, onAct
   const active = rows.some((a) => a.state !== 'stopped' && a.state !== 'preparing');
   const read = useAccountBook(owner, given === undefined && active);
   const book = given === undefined ? read : given;
-  const leverage = useMaxLeverage(active);
+  const markets = useAgentMarkets(active);
   return (
     <div className="acct-wrap grid-agents-wrap">
       <table className="acct-table grid-agents-table">
@@ -278,9 +329,9 @@ export function AgentsTable({ owner, rows, activity, actionsFor, disabled, onAct
             <th>Investment</th>
             <th>Equity / PnL</th>
             <th title="If the price runs through every buy (long) or every sell (short) and the stop does not fire. An estimate: fees, funding and grid profits are left out.">Est. liq.</th>
-            <th className="acct-l">Status</th>
+            {showStatus && <th className="acct-l">Status</th>}
             <th className="acct-l grid-col-activity">Last activity</th>
-            <th>Action</th>
+            <th>{onAct ? 'Action' : 'Details'}</th>
           </tr>
         </thead>
         <tbody>
@@ -288,41 +339,56 @@ export function AgentsTable({ owner, rows, activity, actionsFor, disabled, onAct
             const entry = activity[a.agentId] ?? null;
             const last = Array.isArray(entry) ? (entry as readonly ActivityItem[])[0] ?? null : (entry as ActivityItem | null);
             const pnl = pnlOf(a);
-            const carry = a.strategyId === 'neutral-carry';
+            const strategy = shareStrategy(a.strategyId);
+            const dated = a.valuationAt && !a.finalEquity && (a.state === 'stopped' || Date.parse(a.asOf) - Date.parse(a.valuationAt) > 60000);
+            const carry = a.strategyId === 'neutral-carry' || (a.strategyId === 'regime' && a.regime?.mode === 'carry');
             const dca = a.strategyId === 'futures-dca';
-            const [state, stateNote0] = STATE[a.state] ?? [a.state, ''];
+            // Smart Switch leaves its Arbitrage leg through the Stop path: say "Switching", not "Stopping".
+            const switching = a.strategyId === 'regime' && a.state === 'stopping' && a.regime?.legPhase === 'exiting';
+            const [state, stateNote0] = switching ? ['Switching', 'Leaving Arbitrage: sign the swap back, then it goes on.'] : STATE[a.state] ?? [a.state, ''];
             const stateNote = carry && a.state === 'paused'
-              ? 'No new entries or increases; the hedge, its stop and the safety work stay. If the stop fires while paused, you keep the remaining spot until you resume or stop.'
+              ? 'No new entries. The hedge and its stop stay. If the stop fires, you keep the spot.'
               : dca && a.state === 'paused' ? 'Add orders cancelled; the position keeps its take profit and stop'
               : stateNote0;
             const dcaLine = dca ? dcaStatusLine(a.dca) : null;
+            const rounds = dca ? dcaRoundLines(a.dca) : [];
+            const showRounds = rounds.length > 0 && roundsOpen.has(a.agentId);
+            // Smart Switch: the mode block from the hosted worker (docs/specs/regime-switch-worker.md section 8).
+            const rg = a.strategyId === 'regime' && a.state !== 'stopped' ? a.regime ?? null : null;
             // Futures DCA: the open position's liquidation price as the plane reads it from the account; -- between rounds.
             const dcaPos = book && dca && a.state !== 'stopped' && a.state !== 'preparing'
               ? book.positions.find((p) => sameMarket(p.symbol, a.market) && Number(p.size) !== 0) ?? null : null;
             const held = a.heldReason ? HELD[a.heldReason] ?? a.heldReason.replace(/_/g, ' ') : null;
             const phase = swapPhaseText(a, now);
-            const actions = actionsFor(a);
+            const actions = onAct ? actionsFor(a) : [];
             const open = expanded === a.agentId;
             const href = marketHref?.(a);
             const ended = a.state === 'stopped' ? Date.parse(a.stoppedAt ?? '') : now;
             const started = a.startedAt ? Date.parse(a.startedAt) : NaN;
-            const liq = book && a.strategyId === 'grid' && a.state !== 'stopped' && a.state !== 'preparing' ? liquidationBySide(book, a.market, leverage[a.market.toUpperCase()] ?? 0) : null;
+            const runTime = ended >= started ? span(ended - started) : null;
+            const market = markets.find(m => sameMarket(m.symbol, a.market));
+            const sharedMarket = rows.some(other => other.agentId !== a.agentId && other.owner === a.owner &&
+              other.state !== 'stopped' && other.state !== 'preparing' && sameMarket(other.market, a.market));
+            const leverage = market && market.maxLeverage > 0 ? market.maxLeverage : MAX_LEVERAGE[bare(a.market)] ?? 0;
+            const liq = book && (a.strategyId === 'grid' || regimeGridMode(a)) && a.state !== 'stopped' && a.state !== 'preparing' ? liquidationBySide(book, a.market, leverage) : null;
             // Arbitrage: the short's liquidation price as the plane reads it from the account (not an estimate here).
             const carryShort = book && carry && a.state !== 'stopped' ? book.positions.find((p) => sameMarket(p.symbol, a.market) && p.side === 'short') ?? null : null;
             return (
               <Fragment key={a.agentId}><tr className="agent-summary-row">
                 <td className="acct-l">
                   <span className="grid-agent-cell">
-                    {COINS.has(a.market) ? <img src={'/assets/design/coin-' + a.market.toLowerCase() + '.svg'} alt="" width={22} height={22} /> : null}
+                    <MarketTokenMark symbol={a.market} size={24}/>
                     <span>
                       <span className="grid-agent-name">
                         {href ? <a className="acct-symbol account-agent-link" href={href}>{a.market}-PERP</a>
                           : onPickMarket ? (
                           <button type="button" className="acct-symbol grid-agent-market" title={'Show ' + a.market + '-PERP'} onClick={() => onPickMarket(a.market)}>{a.market}-PERP</button>
                         ) : <span className="acct-symbol">{a.market}-PERP</span>}
-                        <span className="acct-badge acct-long">{STRATEGY[a.strategyId] ?? a.strategyId}</span>
+                        <span className="acct-badge acct-long">{strategyName(a.strategyId)}</span>
                         {(a.strategyId === 'grid' || dca) && <span className="acct-badge">{String(a.params.leverage ?? 1)}x</span>}
                         {dca && a.dca ? <span className={'acct-badge ' + (a.dca.side === 'short' ? 'acct-short' : 'acct-long')}>{a.dca.side === 'short' ? 'Short' : 'Long'}</span> : null}
+                        {rg ? <span className="acct-badge" data-testid="regime-mode" title="The mode it runs now">{modeLabel(rg.mode)}</span> : null}
+                        {rg?.testMode ? <span className="acct-badge" title="Forced targets for a live test">Test mode</span> : null}
                       </span>
                       <small title={a.agentKey}>Key {shortAddress(a.agentKey)}</small>
                     </span>
@@ -330,13 +396,18 @@ export function AgentsTable({ owner, rows, activity, actionsFor, disabled, onAct
                 </td>
                 <td className="acct-time" data-label="Started" title={a.stoppedAt ? 'Ended ' + shortTime(a.stoppedAt) : undefined}>
                   {a.state === 'stopped' && !a.startedAt ? 'Did not start' : shortTime(a.startedAt)}
-                  {Number.isFinite(ended) && Number.isFinite(started) ? <small className="grid-agent-sub">{span(ended - started)}</small> : null}
+                  {runTime && <small className="grid-agent-sub">{runTime}</small>}
                 </td>
                 <td data-label="Investment">{usdcText(a.depositedMicro)} USDC</td>
                 <td data-label="Equity / PnL" title={a.equityMicro === null ? 'Live equity is not reported yet.' : (Number(a.equityMicro) / 1e6).toFixed(6) + ' USDC'}>
                   {a.equityMicro === null ? '--' : usdcText(a.equityMicro) + ' USDC'}
-                  {pnl ? <small className={'grid-agent-pnl ' + pnl.tone}>{pnl.text} · {pnl.pct}</small> : null}
-                  {a.valuationAt && !a.finalEquity && (a.state === 'stopped' || Date.parse(a.asOf) - Date.parse(a.valuationAt) > 60000)
+                  {pnl && <small className={'grid-agent-pnl ' + pnl.tone}>
+                    <span>{pnl.text} · {pnl.pct}</span>
+                    {strategy && pnl.pct.endsWith('%') && <PnlShare data={{ kind: 'agent', strategy, symbol: a.market, percent: pnl.pct, tone: pnl.tone,
+                      ...agentCardPrices(a, sharedMarket ? null : book, market?.price), runTime,
+                      valuation: dated && a.valuationAt ? shortTime(a.valuationAt) : undefined }}/>}
+                  </small>}
+                  {dated && a.valuationAt
                     && <small className="grid-agent-sub">As of {shortTime(a.valuationAt)}</small>}
                 </td>
                 <td data-label="Est. liq.">
@@ -355,19 +426,32 @@ export function AgentsTable({ owner, rows, activity, actionsFor, disabled, onAct
                     </span>
                   ) : '--'}
                 </td>
-                <td className="acct-l">
+                {showStatus && <td className="acct-l">
                   <span className={'grid-agent-state ' + a.state} title={held ? state + ': ' + held : stateNote}>
                     <i aria-hidden="true" />{state}
                   </span>
                   {held && !(phase && a.heldReason?.startsWith('swap_')) ? <small className="grid-agent-sub">{held}</small> : null}
                   {phase ? <small className="grid-agent-sub">{phase}</small> : null}
-                  {dcaLine ? <small className="grid-agent-sub" data-testid="dca-status-line">{dcaLine}</small> : null}
+                  {dcaLine || rounds.length ? (
+                    // the status line, with the expand button of the Rounds list at its end (operator, 2026-12-07)
+                    <small className="grid-agent-sub dca-status-sub" data-testid="dca-status-line">
+                      {dcaLine}
+                      {rounds.length ? (
+                        <button type="button" className="dca-rounds-toggle" aria-expanded={showRounds} data-testid="dca-rounds-toggle"
+                          aria-label={(showRounds ? 'Hide' : 'Show') + ' the ' + rounds.length + ' rounds'} title={(showRounds ? 'Hide' : 'Show') + ' rounds'}
+                          onClick={() => setRoundsOpen((cur) => { const next = new Set(cur); if (next.has(a.agentId)) next.delete(a.agentId); else next.add(a.agentId); return next; })}>
+                          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true" style={{ transform: showRounds ? 'rotate(180deg)' : undefined }}><path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.5" /></svg>
+                        </button>
+                      ) : null}
+                    </small>
+                  ) : null}
+                  {rg?.reason && !held ? <small className="grid-agent-sub" data-testid="regime-reason">{rg.reason}</small> : null}
                   {!held && !carry && a.state === 'stopping' && book && flatIn(book, a.market) ? (
                     <small className="grid-agent-sub" title="The worker watches one order lifetime (about 20 minutes) after closing, so a late order or fill is seen, then marks the agent stopped.">
                       Closed · final check, up to 20 min
                     </small>
                   ) : null}
-                </td>
+                </td>}
                 <td className="acct-l" data-label="Last activity">
                   {last ? (
                     <span className="grid-agent-activity">
@@ -385,19 +469,20 @@ export function AgentsTable({ owner, rows, activity, actionsFor, disabled, onAct
                       </small>
                     </span>
                   ) : (
-                    <span className="grid-agent-quiet">{!renderDetails && a.state === 'running' ? 'Waiting for the first orders' : '--'}</span>
+                    <span className="grid-agent-quiet">{!renderDetails && a.state === 'running' && a.strategyId !== 'neutral-carry' && (a.strategyId !== 'regime' || regimeGridMode(a)) ? 'Waiting for the first orders' : '--'}</span>
                   )}
                 </td>
                 <td>
                   <span className="grid-agent-actions">
                     {onLogin && actions.length ? <button type="button" className="fl-btn fl-btn--secondary fl-btn--sm" disabled={disabled} onClick={onLogin}>Sign in</button> : actions.map((k) => (
-                      <button key={k} type="button" className={BUTTON[k]} disabled={disabled} onClick={() => onAct(a, k)}>{LABEL[k]}</button>
+                      <button key={k} type="button" className={BUTTON[k]} disabled={disabled || !onAct} onClick={() => onAct?.(a, k)}>{LABEL[k]}</button>
                     ))}
                     {renderDetails && <button type="button" className="fl-iconbtn fl-iconbtn--sm" aria-label="Agent details" aria-expanded={open}
                       onClick={() => setExpanded(open ? null : a.agentId)}><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true" style={{transform: open ? 'rotate(180deg)' : undefined}}><path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.5"/></svg></button>}
                   </span>
                 </td>
-              </tr>{renderDetails && open && <tr className="agent-details-row"><td colSpan={8}>{renderDetails(a)}</td></tr>}</Fragment>
+              </tr>{showRounds && <tr className="agent-details-row dca-rounds-row"><td colSpan={showStatus ? 8 : 7}><DcaRounds rows={rounds} /></td></tr>}
+              {renderDetails && open && <tr className="agent-details-row"><td colSpan={showStatus ? 8 : 7}>{renderDetails(a)}</td></tr>}</Fragment>
             );
           })}
         </tbody>

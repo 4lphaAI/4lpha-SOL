@@ -10,6 +10,7 @@ import { fromBase64, toBase64, type CheckedPrepared } from './template';
 import type {
   ActivityItem, AgentView, CarryBacktest, CarryDraftInput, CarryNormalized, CarryValidation, ConfirmResult, DcaDraftInput, DcaNormalized,
   DcaValidation, FieldError, GridDraftInput, GridNormalized, GridValidation, OperationView, OwnerAccount, OwnerOpKind, PreparedOperation, WalletBalances,
+  RegimeDraftInput, RegimeNormalized, RegimeValidation,
 } from './types';
 
 export class AgentApiError extends Error {
@@ -57,14 +58,17 @@ export function createAgentClient(f: Fetch = (i, init) => fetch(i, init)) {
     validateGrid: (draft: GridDraftInput, signal?: AbortSignal) => call<GridValidation>(f, 'drafts/validate', draft, signal),
     validateCarry: (draft: CarryDraftInput, signal?: AbortSignal) => call<CarryValidation>(f, 'drafts/validate', draft, signal),
     validateDca: (draft: DcaDraftInput, signal?: AbortSignal) => call<DcaValidation>(f, 'drafts/validate', draft, signal),
+    /** Smart Switch (plane id `regime`): market, safety level and amount only. */
+    validateRegime: (draft: RegimeDraftInput, signal?: AbortSignal) => call<RegimeValidation>(f, 'drafts/validate', draft, signal),
     /** The carry backtest by year (research "10. Carry backtest", rules mode), per safety level. */
     carryBacktest: (signal?: AbortSignal) => call<CarryBacktest>(f, 'strategies/neutral-carry/backtest', undefined, signal),
     account: (owner: string) => call<OwnerAccount>(f, 'owners/' + owner + '/account'),
     balances: (owner: string) => call<WalletBalances>(f, 'wallets/' + owner + '/balances'),
     agents: (owner: string) => call<AgentView[]>(f, 'owners/' + owner + '/agents'),
+    agent: (id: string, signal?: AbortSignal) => call<AgentView>(f, agentPath(id), undefined, signal),
     activity: (agentId: string, cursor?: string, signal?: AbortSignal) => call<{ items: ActivityItem[]; nextCursor: string | null }>(
       f, agentPath(agentId) + '/activity' + (cursor ? '?cursor=' + encodeURIComponent(cursor) : ''), undefined, signal),
-    prepareDeploy: (normalized: GridNormalized | CarryNormalized | DcaNormalized) => call<PreparedOperation>(f, 'deploy/prepare', normalized),
+    prepareDeploy: (normalized: GridNormalized | CarryNormalized | DcaNormalized | RegimeNormalized) => call<PreparedOperation>(f, 'deploy/prepare', normalized),
     prepareWithdraw: (agentId: string) => call<PreparedOperation>(f, agentPath(agentId) + '/withdraw/prepare', {}),
     prepareRevoke: (agentId: string) => call<PreparedOperation>(f, agentPath(agentId) + '/revoke/prepare', {}),
     /** Arbitrage: the owner-signed swap the agent's phase calls for (swap in after the start, swap back during Stop). */

@@ -37,9 +37,14 @@ describe("selected-buffer detail replays", () => {
         const v=screen.renderVals();
         expect(v.m.id).toBe(row.market);
         if (isSwitch) {
-          expect(v.levels.find(level=>level.on==="true").pct).toBe(pct(row.params.bufferBps/10000));
-          expect(v.hist.apr).toBe(pct(row.apr,true));
+          // Smart Switch opens the real form at the card's safety level and 20 USDC; the replay stays in Backtest outcomes
+          // (the history by year is in the review popup).
+          expect(v.ticket.level).toBe(row.preset.replace(/^adx-4h-/,"").replace(/-hype$/,""));
+          expect(v.ticket.levels.find(level=>level.id===v.ticket.level).buffer).toBe(pct(row.params.bufferBps/10000));
+          expect(v.ticket.amount).toBe("20");
+          expect(v.bt.stats.find(s=>s.label==="APR").value).toBe(pct(row.apr,true));
           expect(v.bt.stats.find(s=>s.label==="Net PnL").value).toBe(pct(row.netReturn,true));
+          expect(v.hist).toBeUndefined();
         } else {
           // Arbitrage opens the real form at the card's level and the 10 USDC minimum; no backtest in the form (the
           // history by year is in the review popup).
@@ -55,11 +60,15 @@ describe("selected-buffer detail replays", () => {
   it("keeps the old research link distinct and leaves it when a new buffer is picked", () => {
     const screen=open(RegimeDetailScreen,{strategy:"regime",market:"HYPE",preset:"adx-4h",leverage:"1"});
     try {
-      expect(screen.renderVals().hist.label).toContain("Archived");
-      screen.renderVals().levels.find(level=>level.pct==="35%").pick();
-      expect(screen.renderVals().hist.apr).toBe("+5.18%");
-      screen.renderVals().levels.find(level=>level.pct==="25%").pick();
-      expect(screen.renderVals().hist.apr).toBe("+4.84%");
+      expect(screen.renderVals().bt.label).toContain("Archived");
+      // The archived run has no safety level: the form opens at the market's default.
+      expect(screen.renderVals().ticket.level).toBe("standard");
+      const apr = () => screen.renderVals().bt.stats.find(s=>s.label==="APR").value;
+      screen.renderVals().ticket.setLevel(screen.renderVals().ticket.levels.find(level=>level.buffer==="35%").id);
+      expect(screen.renderVals().bt.label).not.toContain("Archived");
+      expect(apr()).toBe("+5.18%");
+      screen.renderVals().ticket.setLevel(screen.renderVals().ticket.levels.find(level=>level.buffer==="25%").id);
+      expect(apr()).toBe("+4.84%");
     } finally {screen.componentWillUnmount();}
   });
 });

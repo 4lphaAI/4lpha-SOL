@@ -57,15 +57,20 @@
 .account-phoenix svg {color:var(--ink-3)}
 .account-agent-empty {border-top:1px solid var(--line-1);color:var(--ink-3);font-size:12px;padding:14px 20px}
 .account-holdings {min-width:0;padding:0 16px}
+.account-group-title {margin:0;padding:12px 16px 6px;font-size:13px;font-weight:600}
 .account-holdings>header {display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--ink-1);margin-bottom:8px}
 .account-holdings>header small {font-variant-numeric:tabular-nums;color:var(--ink-3)}
 .account-detail>.account-holdings {padding-top:0}
 .account-holdings-history {padding-block:8px}
 .account-position-row {position:relative}
+.account-agent-table[data-public] .agent-summary-row{position:relative}
+.account-agent-table[data-public] .account-agent-link::after{content:"";position:absolute;inset:0}
+.account-agent-table[data-public] .agent-summary-row :is(button,a:not(.account-agent-link)){position:relative;z-index:1}
 .acct-table td .account-position-link {color:inherit;text-decoration:none}
 .acct-table td .account-agent-link {color:inherit;text-decoration:none}
 .acct-table td .account-agent-link:is(:hover,:focus-visible) {color:var(--brand);text-decoration:underline}
 .account-position-link::after {content:"";position:absolute;inset:0}
+.account-position-row .pnl-share-trigger {position:relative;z-index:1}
 .account-position-row:hover .account-position-link,.account-position-link:focus-visible {text-decoration:underline;color:var(--brand)}
 .account-detail {overflow:hidden}
 .account-run-events {min-width:0}
@@ -81,10 +86,9 @@
   .account-agent-table thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
   .account-agent-table .agent-summary-row {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px;padding:16px;border-bottom:1px solid var(--line-1)}
   .account-agent-table .agent-summary-row td {padding:0;border:0;text-align:left;min-width:0;white-space:normal}
+  .account-agent-table .agent-summary-row .grid-agent-pnl {justify-content:start}
   .account-agent-table .agent-summary-row td[data-label]::before {content:attr(data-label);display:block;font-size:11px;color:var(--ink-3);margin-bottom:4px}
-  .account-agent-table .agent-summary-row td:first-child {grid-column:1;grid-row:1}
-  .account-agent-table .agent-summary-row td:nth-child(6) {grid-column:2;grid-row:1;text-align:right}
-  .account-agent-table .agent-summary-row td:nth-child(7),.account-agent-table .agent-summary-row td:last-child {grid-column:1/-1}
+  .account-agent-table .agent-summary-row td:first-child,.account-agent-table .agent-summary-row td[data-label="Last activity"],.account-agent-table .agent-summary-row td:last-child {grid-column:1/-1}
   .account-agent-table .grid-agent-liq {display:flex;gap:12px}
   .account-agent-table .agent-details-row,.account-agent-table .agent-details-row>td {display:block}
 }

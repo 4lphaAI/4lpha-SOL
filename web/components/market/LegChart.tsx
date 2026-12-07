@@ -2,6 +2,7 @@
 // One leg of the Neutral Carry terminal: Phoenix perp (mark) or the collateral's spot
 // price from CoinGecko. Fills its parent's height. Read-only polling of /api/market.
 import CoinGeckoCredit from "./CoinGeckoCredit";
+import PhoenixMarkCredit from "./PhoenixMarkCredit";
 import { useEffect, useRef, useState } from "react";
 import { CandlestickSeries, ColorType, CrosshairMode, LineStyle, createChart, type IChartApi, type ISeriesApi, type UTCTimestamp } from "lightweight-charts";
 import type { ApiEnvelope, Bar, CandlesResponse, Market, SpotSeries, Timeframe } from "../../lib/market/types";
@@ -155,7 +156,7 @@ export default function LegChart({ symbol, kind, timeframe, title, timeframes, b
         ) : null}
       </div>
       <div style={{ padding: "4px 12px 6px", font: "400 10px/1.3 var(--font-sans)", color: "var(--ink-3)" }}>
-        {kind === "perp" ? "Phoenix mark price" : (
+        {kind === "perp" ? <PhoenixMarkCredit /> : (
           <>
             {"Spot: "}
             <CoinGeckoCredit />

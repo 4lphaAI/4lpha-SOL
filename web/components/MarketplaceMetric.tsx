@@ -8,6 +8,7 @@ const tips = {
   "330D Return": "Total gain or loss over 330 days.",
   "Max Drawdown": "Largest drop from a previous peak, measured hourly.",
   "Sharpe Ratio": "Return earned per unit of volatility.",
+  "Running": "Agents currently running this strategy on this market, across all wallets and presets.",
 };
 type Props = { label: keyof typeof tips; align?: "start" | "middle" | "end"; small?: boolean };
 

@@ -39,6 +39,13 @@ describe('Phoenix main account dashboard', () => {
     for (const changes of [{ authority: 'other' }, { traderSubaccountIndex: 1 }, { portfolioValue: null }])
       expect(() => snapshot({ ...main, ...changes }, 'owner', 'trader')).toThrow();
   });
+  it('skips closed positions with blank display sizes while preserving equity and open positions', () => {
+    const closed = { symbol: 'BTC', positionSize: { value: 0, decimals: 0, ui: '' } };
+    const read = (positions: unknown[]) => snapshot({ ...main, positions }, 'owner', 'trader');
+    expect(read([closed])).toMatchObject({ positions: [], equity: 3 });
+    expect(read([closed, ...main.positions]).positions).toEqual(read(main.positions).positions);
+    expect(() => read([{ ...closed, positionSize: { value: 1, decimals: 0, ui: '' } }])).toThrow();
+  });
   it('combines realized and open PnL with signed funding and fees, sorted by observation time', () => {
     const point = { timestamp: 1700000000, cumulativePnl: 1, unrealizedPnl: -2, cumulativeFundingPayment: 0.5,
       cumulativeMakerFee: -0.25, cumulativeTakerFee: 0.5 };

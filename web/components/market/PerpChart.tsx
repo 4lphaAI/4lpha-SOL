@@ -2,7 +2,13 @@
 // Phoenix mark-price candles with volume, plus CoinGecko spot (close) on the price axis when available.
 // Read-only: polls the web app's own /api/market routes.
 import CoinGeckoCredit from "./CoinGeckoCredit";
-import { useEffect, useRef, useState } from "react";
+import PhoenixMarkCredit from "./PhoenixMarkCredit";
+import { CHART_BASE } from "./chartUtil";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useWallet } from "../../lib/wallet/WalletProvider";
+import { usePart } from "../account/usePart";
+import type { Snapshot } from "../../lib/account/phoenix";
+import { chartPosition, positionBadge } from "./positionLabel";
 import {
   CandlestickSeries,
   ColorType,
@@ -109,6 +115,7 @@ export function fillMarkers(bars: readonly Bar[], marks: readonly FillMark[], up
 }
 
 export interface PerpChartProps {
+  readonly showLiquidation?: boolean;
   readonly setup?: AnalysisSetup;
   readonly levels?: readonly PriceLevel[];
   /** The owner's fills on this market, marked B or S. */
@@ -121,7 +128,14 @@ export interface PerpChartProps {
   readonly fill?: boolean;
 }
 
-export default function PerpChart({ symbol, timeframe, height = 480, fill = false, setup, levels, indicator, marks }: PerpChartProps) {
+export default function PerpChart(props: PerpChartProps) {
+  const { address } = useWallet();
+  const snapshot = usePart<Snapshot>(address, 'snapshot', 15000);
+  return <MarketPerpChart {...props} positions={snapshot?.data?.positions} />;
+}
+
+export function MarketPerpChart({ symbol, timeframe, height = 480, fill = false, setup, levels, indicator, marks, showLiquidation = false, positions }: PerpChartProps & { positions?: Snapshot['positions'] }) {
+  const position = useMemo(() => chartPosition(positions ?? [], symbol), [positions, symbol]);
   const boxRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candleRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
@@ -148,17 +162,13 @@ export default function PerpChart({ symbol, timeframe, height = 480, fill = fals
     const down = c("var(--loss)");
     colorsRef.current = { up, down };
     const chart = createChart(el, {
-      autoSize: true,
+      ...CHART_BASE,
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
         textColor: c("var(--ink-3)"),
         fontFamily: getComputedStyle(el).fontFamily,
         fontSize: 11,
         attributionLogo: false,
-      },
-      grid: {
-        vertLines: { color: "rgba(255, 255, 255, 0.04)" },
-        horzLines: { color: "rgba(255, 255, 255, 0.05)" },
       },
       crosshair: { mode: CrosshairMode.Normal },
       rightPriceScale: { borderColor: "rgba(255, 255, 255, 0.08)", scaleMargins: { top: 0.06, bottom: 0.24 } },
@@ -227,6 +237,26 @@ export default function PerpChart({ symbol, timeframe, height = 480, fill = fals
     );
     return () => { if (chartRef.current) lines.forEach(line => series.removePriceLine(line)); };
   }, [levels]);
+
+  useEffect(() => {
+    const candles = candleRef.current, chart = chartRef.current, el = boxRef.current;
+    if (!candles || !chart || !el || !position || loadedKey !== key) return;
+    const { up, down } = colorsRef.current;
+    const side = position.side === 'Long' ? up : down;
+    const entry = candles.createPriceLine({ price: position.entry, color: side, lineWidth: 2, lineStyle: LineStyle.Solid, axisLabelVisible: true, title: '' });
+    const liquidation = showLiquidation && position.liquidation > 0 ? candles.createPriceLine({
+      price: position.liquidation, title: 'Liq', color: down, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true,
+    }) : null;
+    const badge = positionBadge(candles, position, { side, pnl: position.pnl == null || position.pnl === 0 ? resolveColor(el, 'var(--ink-2)') : position.pnl > 0 ? up : down,
+      background: resolveColor(el, 'var(--raised)'), border: resolveColor(el, 'var(--line-2)') });
+    candles.attachPrimitive(badge);
+    return () => {
+      if (chartRef.current !== chart) return;
+      candles.detachPrimitive(badge);
+      candles.removePriceLine(entry);
+      if (liquidation) candles.removePriceLine(liquidation);
+    };
+  }, [position, loadedKey, key, showLiquidation]);
 
   useEffect(() => {
     marksRef.current = marks ?? [];
@@ -352,7 +382,7 @@ export default function PerpChart({ symbol, timeframe, height = 480, fill = fals
         ) : null}
       </div>
       <div style={{ position: "relative", margin: "6px 0 0", ...(fill ? { flex: 1, minHeight: "200px" } : { height: height + "px" }) }}>
-        <div ref={boxRef} style={{ position: "absolute", inset: 0 }} />
+        <div ref={boxRef} role="img" aria-label={symbol + ' perpetual chart' + (position && status === 'ready' ? '. ' + position.label + ', ' + position.pnlText : '')} style={{ position: "absolute", inset: 0 }} />
         {status !== "ready" ? (
           <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", font: "400 12px/1 var(--font-sans)", color: "var(--ink-3)", pointerEvents: "none" }}>
             {status === "loading" ? "Loading Phoenix candles…" : "Phoenix market data is unavailable right now."}
@@ -360,7 +390,7 @@ export default function PerpChart({ symbol, timeframe, height = 480, fill = fals
         ) : null}
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "6px 14px 8px", font: "400 10px/1.3 var(--font-mono)", color: "var(--ink-3)" }}>
-        <span>{"Candles: Phoenix mark price"}</span>
+        <span>Candles: <PhoenixMarkCredit /></span>
         <span>
           {spotInfo && "pool" in spotInfo ? (
             <>

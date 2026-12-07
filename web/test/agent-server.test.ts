@@ -15,7 +15,8 @@ function request(action: 'check' | 'send', body: unknown, headers: Record<string
 }
 function plane(owner: string, ok = true) {
   return vi.fn(async (url: URL | string, init?: RequestInit) => {
-    expect(String(url)).toBe('http://plane/v1/owners/' + owner + '/account');
+    // The session-only route (no venue read) answers the session check.
+    expect(String(url)).toBe('http://plane/v1/auth/session');
     expect(new Headers(init?.headers).get('cookie')).toBe('__Host-4lpha-session=s1');
     return new Response(JSON.stringify(ok ? { data: { owner } } : { error: { code: 'unauthorized' } }), { status: ok ? 200 : 401 });
   }) as unknown as typeof fetch;
@@ -110,7 +111,7 @@ function planeWithSubmit(owner: string, answer: (wire: string) => Response) {
   const submitted: string[] = [];
   const f = vi.fn(async (url: URL | string, init?: RequestInit) => {
     expect(new Headers(init?.headers).get('cookie')).toBe('__Host-4lpha-session=s1');
-    if (String(url).endsWith('/account')) return new Response(JSON.stringify({ data: { owner } }), { status: 200 });
+    if (String(url).endsWith('/v1/auth/session')) return new Response(JSON.stringify({ data: { owner } }), { status: 200 });
     expect(String(url)).toBe('http://plane/v1/operations/op_0b6d6f43-8c6f-4c3e-9d0b-6a1c2f3e4d5a/submit');
     expect(new Headers(init?.headers).get('origin')).toBe(ORIGIN);
     const wire = JSON.parse(String(init?.body)).wire as string;

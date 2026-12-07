@@ -24,13 +24,13 @@ const SCREENS = {
   Chat: dynamic(() => import("./Chat"), { ssr: false }),
 };
 
-/** @param {{ name: keyof typeof SCREENS, market?: string }} props */
-export default function DesignScreen({ name, market }) {
+/** @param {{ name: keyof typeof SCREENS, market?: string, initialSettings?: object }} props */
+export default function DesignScreen({ name, market, initialSettings }) {
   const Screen = SCREENS[name];
   const { address } = useWallet();
   const agentPanel = ["CarryDetail", "GridConfigure", "DcaDetail", "RegimeDetail"].includes(name);
   const availableUsdc = useAvailableUsdc(agentPanel ? address : null);
-  return <Screen market={market} availableUsdc={availableUsdc} />;
+  return <Screen market={market} availableUsdc={availableUsdc} initialSettings={initialSettings} />;
 }
 
 /**

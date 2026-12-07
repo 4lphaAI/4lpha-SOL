@@ -152,7 +152,7 @@ export default function Page() {
                         letterSpacing: "-0.02em",
                       }}
                     >
-                      {"SOL Neutral Carry"}
+                      {"SOL Arbitrage"}
                     </span>
                     <span
                       className={"fl-status fl-status--paused fl-status--pill"}

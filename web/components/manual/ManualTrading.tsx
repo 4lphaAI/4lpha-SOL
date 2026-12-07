@@ -521,6 +521,8 @@ const blank = (symbol: string): Draft => ({
   postOnly: false,
 });
 type TicketSetup = { side: "long" | "short"; entry: string; sl: string; tp: string };
+/** A chat order (code-computed numbers) for the owner to review here and sign in Solflare (ruling 11). */
+type TicketOrder = { side: "long" | "short"; type: "market" | "limit"; margin: string; leverage: number; limitPrice: string | null; stopLoss: string | null; takeProfit: string | null };
 
 export function ManualTicket({
   ref,
@@ -531,7 +533,7 @@ export function ManualTicket({
   takerFeeBps = null,
   maxOrderFeeBps,
 }: {
-  ref?: Ref<{ applySetup: (setup: TicketSetup) => void }>;
+  ref?: Ref<{ applySetup: (setup: TicketSetup) => void; applyOrder: (order: TicketOrder, opts?: { autoSign?: boolean }) => void }>;
   active: boolean;
   symbol: string;
   mark: number | null;
@@ -550,11 +552,35 @@ export function ManualTicket({
       edit({ type: 'limit', side: setup.side === 'long' ? 'buy' : 'sell', limitPrice: setup.entry,
         takeProfit: setup.tp, stopLoss: setup.sl });
     },
+    applyOrder(o, opts) {
+      const patch: Partial<Draft> = { action: 'order', side: o.side === 'long' ? 'buy' : 'sell', type: o.type, margin: o.margin,
+        leverage: Math.max(1, Math.round(o.leverage)), limitPrice: o.type === 'limit' ? o.limitPrice : null, stopLoss: o.stopLoss, takeProfit: o.takeProfit };
+      edit(patch);
+      if (!opts?.autoSign) return;
+      // Full access (operator, 2026-12-07): get the plane's quote now and, when it allows signing, open Solflare
+      // without the Sign click. The owner still approves in the wallet; any refusal leaves the review popup open.
+      const draft: Draft = { ...form, ...patch, symbol };
+      autoSignFor.current = draft;
+      void m.review(draft);
+    },
   }));
   const allowed = ['SOL', 'BTC', 'ETH', 'HYPE'].includes(symbol);
   const needsSetup = !!m.wallet.address && (m.needLogin || !m.account?.depositEnabled);
   const disabled = m.busy || Boolean(m.pending) || Boolean(m.account?.manualLocked);
   const q = m.quote?.quote;
+  // Full access auto-sign: once, for the draft it was asked for, and only when the review popup would allow Sign.
+  const autoSignFor = useRef<Draft | null>(null);
+  useEffect(() => {
+    const want = autoSignFor.current;
+    if (!want) return;
+    if (m.reviewError) { autoSignFor.current = null; return; }
+    const quoted = m.quote;
+    if (!quoted || quoted.draft !== want) return;
+    // The review run still holds busy for a moment after its quote lands: wait for it to clear.
+    if (m.busy) return;
+    autoSignFor.current = null;
+    if (allowed && !disabled && quoted.quote.enabled && m.account?.depositEnabled) void m.sign();
+  }, [m.quote, m.reviewError, m.busy, allowed, disabled, m.account?.depositEnabled, m]);
   return (
     <div className="manual-ticket">
       <section className="ticket-card" aria-label="Manual order">
@@ -656,23 +682,22 @@ export function ManualTicket({
 }
 export function PhoenixAccountCard() {
   const m = useManual();
-  const [details,setDetails] = useState(() => typeof window !== 'undefined' && window.innerHeight>1050);
+  // Collapsed to its heading when the screen opens (operator, 2026-12-07); the toggle shows every figure.
+  const [details,setDetails] = useState(false);
   return (
     <section aria-label="Your Phoenix account" className="ticket-account">
       <div className="ticket-account-heading">
-          <button className="ticket-account-toggle" type="button" aria-expanded={details} title="Show or hide margin details"
+          <button className="ticket-account-toggle" type="button" aria-expanded={details} title="Show or hide account details"
             onClick={()=>setDetails(v=>!v)}><img src="/assets/design/phoenix.png" alt="" width={14} height={14} />Your Phoenix account <span aria-hidden="true">{details?'▴':'▾'}</span></button>
         <FundingControl />
       </div>
-      <dl>
+      {details ? <dl>
         {(
           [
             ['Account equity', m.account?.equityMicro],
             ['Available margin', m.account?.availableMicro],
-              ...(details ? [
-                ['Initial margin',m.account?.initialMarginMicro],
-                ['Maintenance margin',m.account?.maintenanceMarginMicro],
-              ] as const : []),
+            ['Initial margin',m.account?.initialMarginMicro],
+            ['Maintenance margin',m.account?.maintenanceMarginMicro],
           ] as const
         ).map(([name, value]) => (
           <div key={name}>
@@ -680,7 +705,7 @@ export function PhoenixAccountCard() {
             <dd>{value == null ? '--' : accountUsdc(value) + ' USDC'}</dd>
           </div>
         ))}
-      </dl>
+      </dl> : null}
     </section>
   );
 }

@@ -1,6 +1,7 @@
 // Server side of the owner transaction path: the independent check with simulation on the web app's own RPC
 // (WEB_SOLANA_RPC_URL, a key kept apart from the plane's), and the broadcast of exactly the bytes the owner signed,
 // once. Both require the caller's 4lpha session for the same owner (read through the plane). Nothing here signs.
+import { appOrigin } from '../origin';
 import {
   createSolanaRpc,
   fetchAddressesForLookupTables,
@@ -161,22 +162,30 @@ export async function checkSignedAndSend(intent: OwnerIntent, reviewedMessageBas
 }
 
 /** The caller's 4lpha session must be the owner's: the plane answers the owner's private account read only then. */
-export async function sessionIsOwner(f: typeof fetch, plane: string, cookieHeader: string | null, owner: string): Promise<boolean> {
+/**
+ * Whether the caller's session belongs to `owner`. Reads the plane's session-only route (`GET /v1/auth/session`, no
+ * venue read); an older plane without it falls back to the account route. A missing or foreign session is `false`; a
+ * plane that does not answer (busy, a Phoenix rate limit behind the account route) is a 503 refusal, never "sign in".
+ */
+export async function sessionIsOwner(f: typeof fetch, plane: string, cookieHeader: string | null, owner: string, origin?: string): Promise<boolean> {
   const session = (cookieHeader ?? '').split(';').map((s) => s.trim()).find((s) => s.startsWith('__Host-4lpha-session='));
   if (!session) return false;
-  try {
-    const res = await f(new URL('/v1/owners/' + owner + '/account', plane), {
-      headers: { cookie: session, accept: 'application/json' },
-      cache: 'no-store',
-      redirect: 'error',
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) return false;
-    const body = (await res.json()) as { data?: { owner?: unknown } };
-    return body.data?.owner === owner;
-  } catch {
-    return false;
-  }
+  const read = async (path: string) => {
+    try {
+      return await f(new URL(path, plane), {
+        headers: { cookie: session, accept: 'application/json', 'content-type': 'application/json', ...(origin ? { origin } : {}) },
+        cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10_000),
+      });
+    } catch {
+      throw new RouteRefusal('The trading server did not answer. Nothing was sent. Try again in a moment.', 503, 'venue_unavailable');
+    }
+  };
+  let res = await read('/v1/auth/session');
+  if (res.status === 404) res = await read('/v1/owners/' + owner + '/account');
+  if (res.status === 401 || res.status === 403) return false;
+  if (!res.ok) throw new RouteRefusal('The trading server is busy right now. Nothing was sent. Try again in a moment.', 503, 'venue_unavailable');
+  const body = (await res.json().catch(() => null)) as { data?: { owner?: unknown } } | null;
+  return body?.data?.owner === owner;
 }
 
 export interface RouteEnv {
@@ -276,7 +285,7 @@ export function planeSubmit(f: typeof fetch, plane: string, cookieHeader: string
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 
 export async function agentRoute(req: Request, action: 'check' | 'send', env: RouteEnv): Promise<Response> {
-  if (req.headers.get('origin') !== new URL(req.url).origin || req.headers.get('sec-fetch-site') === 'cross-site' ||
+  if (req.headers.get('origin') !== appOrigin(req) || req.headers.get('sec-fetch-site') === 'cross-site' ||
       req.headers.get('content-type')?.split(';')[0] !== 'application/json') {
     return json({ error: { message: 'Open this action from the agent page.' } }, 403);
   }
@@ -293,7 +302,7 @@ export async function agentRoute(req: Request, action: 'check' | 'send', env: Ro
   }
   try {
     const intent = parseIntent(body);
-    if (!(await sessionIsOwner(env.fetch ?? fetch, env.planeUrl, req.headers.get('cookie'), intent.owner))) {
+    if (!(await sessionIsOwner(env.fetch ?? fetch, env.planeUrl, req.headers.get('cookie'), intent.owner, appOrigin(req)))) {
       return json({ error: { message: 'Sign in with this wallet first.', code: 'unauthorized' } }, 401);
     }
     if (isSwapKind(intent.kind)) {
@@ -301,14 +310,15 @@ export async function agentRoute(req: Request, action: 'check' | 'send', env: Ro
       const deps: SwapDeps = {
         rpc: env.swapRpc ?? webSwapRpc(env.rpcUrl), readAgent: planeAgent(env.fetch ?? fetch, env.planeUrl, req.headers.get('cookie')),
         mark: env.mark ?? ((m) => (isSwapMarket(m) ? phoenixMark(m) : Promise.resolve(null))), now: env.now ?? Date.now,
+        submit: planeSubmit(env.fetch ?? fetch, env.planeUrl, req.headers.get('cookie'), appOrigin(req)),
       };
       const data = action === 'check' ? await checkSwapUnsigned(swap, body.wire, deps)
-        : await checkSwapSignedAndSend(swap, body.reviewedMessageBase64, body.signedWire, deps, WALLET_CHANGE_REFUSED);
+        : await checkSwapSignedAndSend(swap, body.reviewedMessageBase64, body.signedWire, deps, WALLET_CHANGE_REFUSED, body.operationId);
       return json({ data });
     }
     const owned = intent as OwnerIntent;
     const rpc = env.rpc ?? webRpc(env.rpcUrl);
-    const submit = planeSubmit(env.fetch ?? fetch, env.planeUrl, req.headers.get('cookie'), new URL(req.url).origin);
+    const submit = planeSubmit(env.fetch ?? fetch, env.planeUrl, req.headers.get('cookie'), appOrigin(req));
     const data = action === 'check' ? await checkUnsigned(owned, body.wire, rpc)
       : await checkSignedAndSend(owned, body.reviewedMessageBase64, body.signedWire, rpc, body.operationId, submit);
     return json({ data });

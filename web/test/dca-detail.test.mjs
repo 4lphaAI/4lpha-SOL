@@ -1,6 +1,6 @@
 // The Futures DCA screen's state: it opens on Manual at Balanced 2x with 20 USDC, the adds follow the shape and are cut
-// to what the plane says the amount carries, a typed adds count stays with a fix offered, and a Marketplace link opens
-// its research shape at 3x at most.
+// silently to what the plane says the amount carries, a typed adds count stays with a fix offered, and a Marketplace
+// link opens its research shape at 3x at most.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import DcaDetailScreen from "../components/design/DcaDetail.jsx";
 import { replayCatalog } from "../lib/marketplaceReplay";
@@ -37,8 +37,7 @@ describe("Futures DCA screen", () => {
       const v = screen.renderVals();
       expect([screen.state.mode, screen.state.shapeBase, screen.state.lev, screen.state.amount, screen.state.side]).toEqual(["manual", "balanced", 2, "20", "long"]);
       expect(v.ticket.leverageOptions).toEqual([1, 2, 3]);
-      expect(v.ticket.chips.map(c => c.id)).toEqual(["steady", "balanced", "active", "custom"]);
-      expect(v.ticket.chips.find(c => c.on).id).toBe("balanced");
+      expect(v.ticket.chips).toBeUndefined(); // no shape chips on the form (operator, 2026-12-07)
       expect(v.ticket.draft).toEqual({ strategyId: "futures-dca", market: "SOL", side: "long", shape: "balanced", params: { leverage: 2 }, amountMicro: "20000000" });
       expect(v.ticket.deployHint).toBeNull();
       expect(v.planLevels).toEqual([]);
@@ -51,9 +50,9 @@ describe("Futures DCA screen", () => {
       screen.onValidation(refusal(5));
       let v = screen.renderVals();
       expect(v.ticket.adds).toBe("5");
-      expect(v.ticket.addsNote).toBe("5 of 8 adds fit 20 USDC: each order must be at least 5 USDC");
+      expect(v.ticket.addsNote).toBeNull(); // the automatic cut is silent (operator, 2026-12-07)
       expect(v.ticket.addsFix).toBeNull();
-      expect(v.ticket.chips.find(c => c.on).id).toBe("balanced");
+      expect(screen.state.shapeBase).toBe("balanced");
       expect(v.ticket.draft).toMatchObject({ shape: "custom", params: { leverage: 2, adds: 5, stepBps: 100, baseWeight: 30, addWeight: 15, takeProfitBps: 120, stopLossBps: 1200 } });
       // A plane answer with no adds hint (accepted) keeps the cut.
       screen.onValidation({ ok: true, errors: [], normalized: { market: "SOL", side: "long" }, estimate: { base: { price: "60.54" }, adds: [{ price: "59.93" }], provisionalBracket: { takeProfitPrice: "61.88", stopLossPrice: "53.81" } } });
@@ -86,8 +85,55 @@ describe("Futures DCA screen", () => {
       expect(screen.state.shapeBase).toBe("custom");
       screen.renderVals().ticket.set("takeProfit", "1.2");
       expect(screen.state.shapeBase).toBe("balanced");
-      screen.renderVals().ticket.chips.find(c => c.id === "steady").pick();
-      expect([screen.state.shapeBase, screen.state.step, screen.state.stepScale, screen.state.adds]).toEqual(["steady", "1.5", "1.20", "6"]);
+    } finally { screen.componentWillUnmount(); }
+  });
+
+  it("Auto-fill fixes only what the plane would refuse: a bad field, the adds, the amount; a valid field stays", () => {
+    const screen = openScreen();
+    try {
+      const t = screen.renderVals().ticket;
+      t.set("step", "9"); // outside 0.5% to 5%
+      screen.renderVals().ticket.set("takeProfit", "1.5"); // valid: kept
+      screen.renderVals().ticket.set("adds", "8");
+      screen.renderVals().ticket.setAmount("5"); // below the 10 USDC minimum
+      screen.onValidation(refusal(5));
+      expect(screen.renderVals().ticket.draft).toBeNull();
+      screen.renderVals().ticket.autoFill();
+      const v = screen.renderVals();
+      expect([screen.state.step, screen.state.takeProfit, screen.state.amount, screen.state.lev, screen.state.addsAuto]).toEqual(["1", "1.5", "10", 2, true]);
+      expect(v.ticket.adds).toBe("5"); // the plane's fit
+      expect(v.ticket.fieldHint).toBeNull();
+      expect(v.ticket.amtHint).toBe("");
+      expect(v.ticket.draft).toMatchObject({ market: "SOL", side: "long", shape: "custom", amountMicro: "10000000", params: { leverage: 2, adds: 5, stepBps: 100, takeProfitBps: 150 } });
+      // A form that already fits is left as it is.
+      const before = { ...screen.state };
+      screen.renderVals().ticket.autoFill();
+      expect([screen.state.step, screen.state.takeProfit, screen.state.amount]).toEqual([before.step, before.takeProfit, before.amount]);
+    } finally { screen.componentWillUnmount(); }
+  });
+
+  it("Auto-fill never raises the amount above the server maximum: it cuts the adds instead (live 2026-12-07)", () => {
+    const screen = openScreen();
+    try {
+      screen.state.dcaMaxUsdc = 20;
+      const t = screen.renderVals().ticket;
+      t.setSide("short");
+      screen.renderVals().ticket.set("step", "0.5");
+      screen.renderVals().ticket.set("takeProfit", "0.6");
+      screen.renderVals().ticket.set("adds", "5");
+      screen.renderVals().ticket.setAmount("27");
+      screen.state.minMicro = "27000000"; // the plane's minimum for 5 adds of this shape
+      screen.renderVals().ticket.autoFill();
+      expect([screen.state.amount, screen.state.addsAuto, screen.state.step, screen.state.takeProfit]).toEqual(["20", true, "0.5", "0.6"]);
+      expect(screen.renderVals().ticket.amtHint).toBe("");
+      // the plane answers for 20 USDC: two adds fit, and the form follows
+      screen.onValidation(refusal(2));
+      expect(screen.renderVals().ticket.adds).toBe("2");
+      // a plane minimum that fits under the maximum does raise a too small amount
+      screen.renderVals().ticket.setAmount("12");
+      screen.state.minMicro = "15000000";
+      screen.renderVals().ticket.autoFill();
+      expect(screen.state.amount).toBe("15");
     } finally { screen.componentWillUnmount(); }
   });
 
@@ -118,14 +164,25 @@ describe("Futures DCA screen", () => {
     }
   });
 
-  it("uses an Ask AI setup to fill the Manual form", () => {
+  it("shows only positive Ask AI setups and uses one to fill the Manual form", () => {
     const screen = openScreen();
     try {
       screen.renderVals().modeTabs.find(t => t.label === "Ask AI").pick();
-      expect(screen.renderVals().isAi).toBe(true);
-      screen.renderVals().more.find(m => m.title === "Steady wide steps").pick();
-      screen.renderVals().useAi();
-      expect([screen.state.mode, screen.state.shapeBase, screen.state.lev]).toEqual(["manual", "steady", 1]);
+      let v = screen.renderVals();
+      expect(v.isAi).toBe(true);
+      // SOL's positive 2026 setups are all short: the card follows that side and Long cannot be picked.
+      expect(v.ai.title.startsWith("Short · ")).toBe(true);
+      expect(v.ai.apr.startsWith("+")).toBe(true);
+      expect(v.sideBtns.find(b => b.label === "Long").disabled).toBe(true);
+      for (const m of v.more) expect(m.apr.startsWith("+")).toBe(true);
+      // No "AI pick" until Analyze has answered.
+      expect(v.ai.isPick).toBe(false);
+      const other = v.more.find(m => m.title === "Steady wide steps · 2x");
+      other.pick();
+      v = screen.renderVals();
+      expect(v.ai.title).toBe("Short · Steady wide steps");
+      v.useAi();
+      expect([screen.state.mode, screen.state.side, screen.state.lev]).toEqual(["manual", "short", 2]);
     } finally { screen.componentWillUnmount(); }
   });
 });

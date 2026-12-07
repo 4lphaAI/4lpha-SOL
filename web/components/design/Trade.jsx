@@ -4,21 +4,61 @@
 // Phoenix data (and CoinGecko spot) through /api/market. Account, orders and copilot are still placeholders.
 /* eslint-disable */
 import React from "react";
+import SigmaInline from "../copilot/SigmaInline";
 import { DCLogic, css } from "./runtime";
+import { WallpaperButton } from "../wallpaper/Wallpaper";
 import WalletButton from "../wallet/WalletButton";
 import TickerScreen from "./Ticker";
 import { historyTabs } from "../manual/History";
 import { ManualProvider, ManualTicket, PhoenixAccountCard, ManualActivity, ManualStatus } from "../manual/ManualTrading";
-import PerpChart from "../market/PerpChart";
+import WalletPerpChart from "./GridChart";
 import MarketPicker, { hrefFor } from "../market/MarketPicker";
-import { subscribeTicker, subscribeTradeMarkets, subscribeOrderBook, fmtPrice, fmtUsdCompact, fmtPct, untilNextHour } from "../../lib/market/live";
+import { DEFAULT_CHART_TIMEFRAME, subscribeTicker, subscribeTradeMarkets, subscribeOrderBook, fmtPrice, fmtUsdCompact, fmtPct, untilNextHour } from "../../lib/market/live";
+import { requestAnalysis, timeLeft } from "../../lib/copilot/analyzeClient";
 
-function simulateSetup(symbol, mark, change24h) {
-  const side = change24h < 0 ? 'short' : 'long';
-  const direction = side === 'long' ? 1 : -1;
-  const decimals = Math.max(2, Math.min(16, 4 - Math.floor(Math.log10(mark))));
-  return { symbol, side, entry: mark.toFixed(decimals), sl: (mark * (1 - direction * 0.01)).toFixed(decimals),
-    tp: (mark * (1 + direction * 0.022)).toFixed(decimals) };
+/**
+ * The card for one Analyze result: the model's side and read, code-built levels (entry, stop, target), and the
+ * local time it expires. Wait has no levels.
+ */
+/**
+ * Chat messages that ask for a read (long or short, analyze, where to enter): the Analyze card answers them
+ * (operator, 2026-12-07). "Set up a position" is not one of them: it goes to Sigma's order flow, which asks
+ * for amount, market, leverage and stop loss and drafts the order.
+ */
+const ANALYZE_INTENT = /\b(long or short|short or long|buy or sell|analy[sz]e|where (to|should i) enter|entry point|should i (buy|sell|long|short|go long|go short))\b/i;
+
+/** The chat's answer to an entry question: the setup in one line, the model's read, and the agent that fits (code). */
+const AGENT_MARKETS = ['SOL', 'BTC', 'ETH', 'HYPE'];
+/** Each agent's page, opened on this market. */
+const AGENT_HREF = {
+  'futures-dca': (m) => '/strategies/futures-dca?market=' + m,
+  grid: (m) => '/deploy/grid?market=' + m,
+  'neutral-carry': (m) => '/strategies/neutral-carry?market=' + m,
+  regime: (m) => '/strategies/regime-switch?market=' + m,
+};
+
+/**
+ * The chat's answer to an entry question: the setup in one line, the model's read, and the agent that fits (code),
+ * with a small button to that agent's page. Agents run on SOL, BTC, ETH and HYPE only; elsewhere, a plain order.
+ */
+function chatReply(idea) {
+  const lv = idea.levels;
+  const head = '**' + idea.side.toUpperCase() + ' ' + idea.symbol + ', medium term.** ' + (lv ? 'Entry ' + lv.entry + ', take profit ' + lv.target + ', stop ' + lv.stop + ' (R:R ' + lv.rr + '); the card above has it for 30 minutes.' : '');
+  const a = idea.agent;
+  if (!a || !AGENT_MARKETS.includes(idea.symbol)) {
+    const note = '4lpha agents run on SOL, BTC, ETH and HYPE; on ' + idea.symbol + ' the way in is this setup as a plain order.';
+    return { text: [head, idea.read, note].filter(Boolean).join('\n\n') };
+  }
+  const agent = '**Agent that fits now: ' + a.name + '.** ' + a.why + (a.alsoCarry ? ' Funding also meets the carry rule, so Arbitrage is an option.' : '');
+  const actions = [{ id: 'agent_' + a.id, label: 'Open ' + a.name, primary: true, href: AGENT_HREF[a.id](idea.symbol) }];
+  if (a.alsoCarry) actions.push({ id: 'agent_neutral-carry', label: 'Open Arbitrage', href: AGENT_HREF['neutral-carry'](idea.symbol) });
+  return { text: [head, idea.read, agent].join('\n\n'), actions };
+}
+
+function setupFrom(idea, expiresAtLocal) {
+  const lv = idea.levels;
+  return { symbol: idea.symbol, side: idea.side, entry: lv ? lv.entry : null, sl: lv ? lv.stop : null, tp: lv ? lv.target : null,
+    rr: lv ? lv.rr : null, read: idea.read, manual: !!idea.manual && !!lv, expiresAtLocal };
 }
 
 function TradeDivider({ vertical = false }) {
@@ -56,7 +96,31 @@ export default class TradeScreen extends DCLogic {
     super(props);
     this.ticketRef = React.createRef();
     this.mk = props.market || 'SOL';
-    this.state = { tf: '1h', tab: props.initialTab || 'copilot', analysis: 'idle', btab: 'positions' };
+    this.state = { tf: DEFAULT_CHART_TIMEFRAME, tab: props.initialTab || 'copilot', analysis: 'idle', btab: 'positions' };
+  }
+  /** Every second: the clock, and an Analyze card that reached its expiry leaves the panel and the chart. */
+  /** Applies an order from the chat to the ticket once the ticket shows its market (it remounts on a market change). */
+  componentDidUpdate() {
+    const p = this.pendingOrder;
+    if (p && p.symbol === this.mk && this.ticketRef.current) {
+      this.pendingOrder = null;
+      this.ticketRef.current.applyOrder(p.order, { autoSign: p.autoSign });
+    }
+  }
+  /** A valid chat order: open its market, fill the Manual ticket and show it. The owner reviews and signs in Solflare. */
+  reviewOrder = (o, opts) => {
+    const order = { side: o.side, type: o.orderType, margin: o.marginUsdc, leverage: Number(o.leverage), limitPrice: o.orderType === 'limit' ? o.entryPrice : null,
+      stopLoss: o.stopPrice, takeProfit: o.takeProfitPrice };
+    // Full access asks the ticket to sign on its own (Solflare still asks the owner); Manual only fills it.
+    this.pendingOrder = { symbol: o.symbol, order, autoSign: !!opts?.autoSign };
+    if (o.symbol !== this.mk) this.pickMarket(o.symbol);
+    this.setState({ tab: 'manual', suggestedSide: o.side });
+  };
+  tick() {
+    const now = Date.now();
+    const s = this.state;
+    if (s.analysis === 'done' && s.setup && now >= s.setup.expiresAtLocal) this.setState({ now, analysis: 'idle', setup: null, suggestedSide: null });
+    else this.setState({ now });
   }
   componentDidMount() {
     if (!window.history.state?.tradeSymbol) {
@@ -66,11 +130,12 @@ export default class TradeScreen extends DCLogic {
     this.restoreMarket();
     window.addEventListener('popstate', this.restoreMarket);
     this.unMarkets = subscribeTradeMarkets((markets) => this.setState({ markets }));
-    this.clock = setInterval(() => this.setState({ now: Date.now() }), 1000);
+    this.clock = setInterval(() => this.tick(), 1000);
   }
   componentWillUnmount() {
     clearTimeout(this.t);
     clearInterval(this.clock);
+    this.analyzeAbort?.abort();
     window.removeEventListener('popstate', this.restoreMarket);
     this.unTickers();
     this.unBook();
@@ -85,8 +150,9 @@ export default class TradeScreen extends DCLogic {
     this.unTickers?.();
     this.unBook?.();
     clearTimeout(this.t);
+    this.analyzeAbort?.abort();
     this.mk = symbol;
-    this.setState({ ticker: null, book: null, suggestedSide: null, analysis: 'idle' });
+    this.setState({ ticker: null, book: null, suggestedSide: null, analysis: 'idle', setup: null, analysisError: null });
     document.title = '4lpha | AI Trading Agent | Trade ' + symbol;
     this.subscribeMarket();
   }
@@ -194,23 +260,30 @@ export default class TradeScreen extends DCLogic {
       onCopilot: st.tab === 'copilot', onManual: st.tab === 'manual',
       tabCopilotCls: 'sol-tab' + (st.tab === 'copilot' ? ' sol-tab--on' : ''), tabManualCls: 'sol-tab' + (st.tab === 'manual' ? ' sol-tab--on' : ''),
       toCopilot: () => this.setState({ tab: 'copilot' }), toManual: () => this.setState({ tab: 'manual' }),
-      setup: st.setup, aIdle: st.analysis === 'idle', aBusy: st.analysis === 'busy', aDone: st.analysis === 'done',
+      setup: st.setup, aIdle: st.analysis === 'idle', aBusy: st.analysis === 'busy', aDone: st.analysis === 'done' && !!st.setup,
+      // The chart draws the zones only for a long or short idea.
+      chartSetup: st.analysis === 'done' && st.setup && st.setup.side !== 'wait' ? st.setup : undefined,
+      setupLeft: st.setup ? timeLeft(st.setup.expiresAtLocal, st.now || Date.now()) : '',
       analyzeLabel: st.analysis === 'busy' ? 'Reading ' + MK : 'Analyze ' + MK,
       ticketMark: tk?.symbol === MK && tk.markPrice > 0 && Date.now() - tk.timestampMs <= 30000 ? tk.markPrice : null,
       ticketMarket: meta, mk: MK, mkPerp: MK + '-PERP', markets, maxLevLabel: 'Phoenix · up to ' + MAXLEV + 'x', sizeHead: 'SIZE ' + MK,
       mkOpts: ['SOL', 'BTC', 'ETH', 'HYPE'].map((k) => ({ id: k })),
-      analyze: () => {
-        const ticker = tk?.symbol === MK ? tk : null;
-        const mark = ticker?.markPrice > 0 ? ticker.markPrice : meta?.price;
-        if (!(mark > 0) || !Number.isFinite(mark)) {
-          this.setState({ analysis: 'no-price', setup: null, suggestedSide: null });
-          return;
-        }
-        const setup = simulateSetup(MK, mark, ticker?.change24hPct ?? meta?.change24hPct ?? 0);
-        this.setState({ analysis: 'done', setup, suggestedSide: null });
+      // Analyze: the server reads the market, the model picks long, short or wait, code builds the levels.
+      analyze: async () => {
+        if (st.analysis === 'busy') return;
+        this.analyzeAbort?.abort();
+        const abort = new AbortController();
+        this.analyzeAbort = abort;
+        const symbol = MK;
+        this.setState({ analysis: 'busy', setup: null, suggestedSide: null, analysisError: null });
+        const res = await requestAnalysis({ kind: 'trade', symbol }, abort.signal);
+        if (abort.signal.aborted || this.mk !== symbol) return;
+        if (!res.ok) { this.setState({ analysis: 'error', analysisError: res.message }); return; }
+        this.setState({ analysis: 'done', setup: setupFrom(res.data, res.expiresAtLocal) });
       },
-      dismiss: () => this.setState({ analysis: 'idle', suggestedSide: null }),
+      dismiss: () => this.setState({ analysis: 'idle', setup: null, suggestedSide: null }),
       useSetup: () => {
+        if (!st.setup || !st.setup.manual) return;
         this.ticketRef.current?.applySetup(st.setup);
         this.setState({ tab: 'manual', suggestedSide: st.setup.side });
       },
@@ -251,7 +324,7 @@ export default class TradeScreen extends DCLogic {
 {"Account"}
 </a>
 {" "}
-<a href="https://docs.phoenix.trade" className="fl-navlink" style={{ display: "flex", alignItems: "center", gap: "6px", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--text-muted)", textDecoration: "none" }}>
+<a href="https://docs.4lpha.tech/sol" target="_blank" rel="noopener noreferrer" className="fl-navlink" style={{ display: "flex", alignItems: "center", gap: "6px", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--text-muted)", textDecoration: "none" }}>
 {"Docs"}
 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
 <path d="M13.6 4.6h5.8v5.8M19.4 4.6 11 13" />
@@ -273,6 +346,7 @@ export default class TradeScreen extends DCLogic {
 </svg>
 </button>
 {" "}
+<WallpaperButton />
 <WalletButton />
 {" "}
 </div>
@@ -327,7 +401,7 @@ export default class TradeScreen extends DCLogic {
 {" "}
 </div>
 {" "}
-<PerpChart key={v.mk} symbol={v.mk} timeframe={v.chartTf} setup={v.aDone ? v.setup : undefined} fill />
+<WalletPerpChart key={v.mk} symbol={v.mk} timeframe={v.chartTf} setup={v.chartSetup} fill />
 </section>
 {" "}
 <section className="sol-term__book" aria-label="Order book" style={{ display: "flex", flexDirection: "column", minWidth: "0" }}>
@@ -426,29 +500,7 @@ export default class TradeScreen extends DCLogic {
 {" "}
 <div className="ticket-copilot-content">
 {" "}
-{this.state.analysis === "no-price" && <p role="status">Price unavailable for {v.mk}. Try Analyze again when the market price loads.</p>}
-{v.aIdle ? (<>
-{" "}
-<div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "10px", padding: "36px 12px", textAlign: "center" }}>
-{" "}
-<span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "40px", height: "40px", border: "1px solid var(--brand-line)", borderRadius: "10px", background: "var(--brand-tint)", color: "var(--brand)" }}>
-<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-<path d="M12 3c.4 3.2 1.4 5.6 3 7.2 1.6 1.6 4 2.6 7.2 3-3.2.4-5.6 1.4-7.2 3-1.6 1.6-2.6 4-3 7.2-.4-3.2-1.4-5.6-3-7.2-1.6-1.6-4-2.6-7.2-3 3.2-.4 5.6-1.4 7.2-3 1.6-1.6 2.6-4 3-7.2z" fill="currentColor" />
-</svg>
-</span>
-{" "}
-<span style={{ font: "600 14px/1.3 var(--font-sans)" }}>
-{"Copilot reads " + v.mk + " for you"}
-</span>
-{" "}
-<span style={{ maxWidth: "32ch", fontSize: "13px", lineHeight: "1.5", color: "var(--ink-2)" }}>
-{"Preview a simulated setup using the current market price."}
-</span>
-{" "}
-</div>
-{" "}
-</>) : null}
-{" "}
+{this.state.analysis === "error" && <p role="status" style={{ margin: 0, fontSize: "13px", color: "var(--ink-2)" }}>{this.state.analysisError}</p>}
 {v.aBusy ? (<>
 {" "}
 <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "10px", padding: "36px 12px", textAlign: "center" }}>
@@ -472,7 +524,7 @@ export default class TradeScreen extends DCLogic {
 {" "}
 <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "12px 14px", borderBottom: "1px solid var(--line-1)" }}>
 {" "}
-<span className="sol-tag" style={{ color: v.setup.side === "long" ? "var(--profit)" : "var(--loss)", background: "var(--raised-2)" }}>
+<span className="sol-tag" style={{ color: v.setup.side === "long" ? "var(--profit)" : v.setup.side === "short" ? "var(--loss)" : "var(--ink-2)", background: "var(--raised-2)" }}>
 {v.setup.side.toUpperCase()}
 </span>
 {" "}
@@ -480,12 +532,9 @@ export default class TradeScreen extends DCLogic {
 {v.setup.symbol}
 </span>
 {" "}
-<span style={{ marginLeft: "auto", fontSize: "12px", color: "var(--ink-3)" }}>
-{"Simulation"}
-</span>
-{" "}
 </div>
 {" "}
+{v.setup.side !== "wait" ? (<>
 <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "8px", padding: "12px 14px" }}>
 {" "}
 <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
@@ -517,31 +566,32 @@ export default class TradeScreen extends DCLogic {
 {" "}
 </div>
 {" "}
-<div style={{ display: "flex", flexWrap: "wrap", gap: "12px", padding: "0 14px 12px", font: "400 11px/1.3 var(--font-mono)", color: "var(--ink-3)" }}>
+</>) : null}
+<div style={{ display: "flex", flexWrap: "wrap", gap: "12px", padding: v.setup.side === "wait" ? "12px 14px" : "0 14px 12px", font: "400 11px/1.3 var(--font-mono)", color: "var(--ink-3)" }}>
+{v.setup.rr ? <span>{"R:R " + v.setup.rr}</span> : null}
 <span>
-{"R:R 2.2"}
+{"MEDIUM TERM"}
 </span>
 <span>
-{"INTRADAY"}
-</span>
-<span>
-{"MARK-BASED LEVELS"}
+{"EXPIRES IN " + v.setupLeft.toUpperCase()}
 </span>
 </div>
 {" "}
-<details className="ticket-analysis-detail">
+<details className="ticket-analysis-detail" open={v.setup.side === "wait"}>
   <summary>
     <span className="fl-eyebrow">Detail</span>
     <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="m4.5 2.5 3.5 3.5-3.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
   </summary>
-  <p>This simulation uses the market price at analysis time. A negative 24h change selects Short. The stop is 1% from entry and the target is 2.2%.</p>
+  <p>{v.setup.read}</p>
 </details>
 {" "}
 <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "12px 14px", borderTop: "1px solid var(--line-1)" }}>
 {" "}
+{v.setup.manual ? (
 <button type="button" className="fl-btn fl-btn--primary fl-btn--sm" onClick={v.useSetup}>
 {"Use in Manual"}
 </button>
+) : null}
 {" "}
 <button type="button" className="fl-btn fl-btn--ghost fl-btn--sm" onClick={v.dismiss}>
 {"Dismiss"}
@@ -553,9 +603,9 @@ export default class TradeScreen extends DCLogic {
 {" "}
 </>) : null}
 {" "}
-<div style={{ flex: "1" }} />
+<SigmaInline key={v.mk} className="sigma-inline--trade" page={{ screen: "trade", market: v.mk }} placeholder={"Ask about " + v.mk + "..."} suggestions={["Set up a " + v.mk + " position for me", "Should I long or short " + v.mk + "?"]} onReviewOrder={this.reviewOrder} intercept={(text) => (ANALYZE_INTENT.test(text) ? (v.analyze(), requestAnalysis({ kind: 'trade', symbol: v.mk }).then((res) => (res.ok ? chatReply(res.data) : res.message))) : null)} />
 {" "}
-<button type="button" className="fl-btn fl-btn--secondary fl-btn--lg fl-btn--block" onClick={v.analyze}>
+<button type="button" className="fl-btn fl-btn--secondary fl-btn--block" onClick={v.analyze} disabled={v.aBusy}>
 {v.analyzeLabel}
 </button>
 {" "}

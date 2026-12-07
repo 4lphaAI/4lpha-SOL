@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import Image from 'next/image';
+import { TokenMark } from '../market/MarketPicker';
 import { TicketChoice } from './TicketControls';
 import { accountUsdc, usdc } from '../../lib/manual/client';
 
@@ -23,7 +23,7 @@ export function FundingAmount({ action, displayedAmount, setAmount, inputLocked,
   return (<div className="funding-amount">
             <label htmlFor={id}>Amount</label>
             <div className="funding-input-row">
-              <TicketChoice label={action + " token"} value="USDC" badge={<Image src="/assets/usdc.svg" alt="" width={18} height={18} unoptimized />}
+              <TicketChoice label={action + " token"} value="USDC" badge={<TokenMark symbol="USDC" logo="/assets/usdc.svg" size={18}/>}
                 options={[{ value: 'USDC', label: 'USDC' }, ...(action === 'Deposit' ? [{ value: 'SOL', label: 'SOL', note: 'Swap to USDC first', disabled: true }] : [])]} />
               <input id={id} aria-label={action + " amount (USDC)"} inputMode="decimal" placeholder="0" value={displayedAmount}
                 disabled={inputLocked} onChange={e => setAmount(e.target.value)} autoFocus />
