@@ -6,14 +6,19 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { rename, writeFile } from "node:fs/promises";
 import { demoAddress } from "./address";
-import { newAccount, type Account } from "./exchange";
+import { deposit, newAccount, type Account } from "./exchange";
 import { log as agentLog } from "./agents/types";
 import type { DemoAgent } from "./agents/types";
 
 export const DEMO_COOKIE = "__Host-4lpha-demo";
 /** Readable flag so the browser knows to start the demo wallet before any request (not an identity). */
 export const DEMO_FLAG_COOKIE = "4lpha-demo";
-export const START_WALLET_USDC = 1000;
+/** Virtual USDC in the Phoenix account when a demo starts (operator, 2026-12-08: ready to use, no deposit needed). */
+export const START_ACCOUNT_USDC = 1000;
+/** The wallet starts empty: Deposit tops the account up with virtual USDC (TOP_UP_USDC at a time). */
+export const START_WALLET_USDC = 0;
+/** The most one Deposit adds when the wallet holds less (the demo faucet). */
+export const TOP_UP_USDC = 1000;
 export const START_WALLET_SOL = 0.05;
 export const MAX_SESSIONS = 5000;
 export const IDLE_MS = 14 * 86_400_000;
@@ -175,16 +180,22 @@ export function endSession(sid: string) {
 }
 
 /**
- * A demo starts ready to use, with no wallet step (operator, 2026-12-08): signed in to 4lpha and to Phoenix, and an open,
- * empty Phoenix account. The demo cookie is the identity; nothing a sign-in would prove is needed here.
+ * A demo starts ready to use, with no wallet step (operator, 2026-12-08): signed in to 4lpha and to Phoenix, and an open
+ * Phoenix account that already holds START_ACCOUNT_USDC virtual USDC. The demo cookie is the identity; nothing a sign-in
+ * would prove is needed here.
  */
 function ready(now: number): Pick<DemoState, "signedIn" | "phoenixSession" | "account"> {
   const account = newAccount(now);
-  account.registered = true;
+  deposit(account, START_ACCOUNT_USDC, now, "demo");
   return { signedIn: true, phoenixSession: true, account };
 }
 
-/** Starts the account over: same session and address, fresh wallet balance, an empty account, no agents. */
+/** What one Deposit can add: the wallet's USDC, or the demo faucet's TOP_UP_USDC when the wallet holds less. */
+export function topUpAvailable(s: Pick<DemoState, "walletUsdc">): number {
+  return Math.max(s.walletUsdc, TOP_UP_USDC);
+}
+
+/** Starts the account over: same session and address, an empty wallet, 1,000 virtual USDC in the account, no agents. */
 export function resetSession(s: DemoState, now = Date.now()) {
   s.walletUsdc = START_WALLET_USDC;
   s.walletSol = START_WALLET_SOL;

@@ -113,7 +113,8 @@ describe("demo chat orders (one balance for the ticket and the chat)", () => {
     deposit(s.account, 300, Date.now(), "demo");
     const session = chatSession();
     await mirrorPaper(s, session);
-    expect(session.orderState.paper.cashUsdc).toBe("300");
+    // A demo starts with 1,000 virtual USDC in the account; 300 more were deposited here.
+    expect(session.orderState.paper.cashUsdc).toBe("1300");
     const orderId = "ord_" + randomUUID();
     session.orderState.orders[orderId] = { fields: { symbol: "SOL", side: "long", size: { value: "50", unit: "usd_margin" }, leverage: "2", stopLoss: { value: "10", unit: "pct" } }, text: "long $50 SOL at 2x, stop loss 10%", createdAt: Date.now() } as never;
     const r = await demoChatExecute(s, session, orderId);

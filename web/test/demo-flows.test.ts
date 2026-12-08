@@ -214,7 +214,10 @@ describe("demo mode: session and the demo/live switch", () => {
     expect((await plane("POST", "auth/nonce", cookie, { wallet: other })).json.error?.code).toBe("demo_active");
     expect((await plane("POST", "agents/ag_00000000-0000-4000-8000-000000000000/stop", cookie, {}, true)).json.error?.code).toBe("demo_active");
     const acct = await plane("GET", "owners/" + owner + "/account", cookie);
-    expect(acct.json.data).toMatchObject({ owner, registered: true, depositEnabled: true, manualLocked: false, equityMicro: "0" });
+    // Ready to use: 1,000 virtual USDC already in the account, an empty wallet (Deposit tops up).
+    expect(acct.json.data).toMatchObject({ owner, registered: true, depositEnabled: true, manualLocked: false, equityMicro: "1000000000" });
+    expect(sessionByOwner(owner)!.walletUsdc).toBe(0);
+    expect((await plane("GET", "manual/funding/status", cookie)).json.data.walletUsdcMicro).toBe("1000000000");
   });
 
   it("refuses a cross-site write", async () => {
@@ -229,9 +232,10 @@ describe("demo mode: manual trading", () => {
     const { cookie, owner } = await start();
     await openAndFund(cookie, owner, "500");
     const s = sessionByOwner(owner)!;
-    expect(s.walletUsdc).toBe(500);
+    // The top-up came from the demo faucet (the wallet was empty), on top of the 1,000 a demo starts with.
+    expect(s.walletUsdc).toBe(0);
     let acct = await plane("GET", "owners/" + owner + "/account", cookie);
-    expect(acct.json.data.equityMicro).toBe("500000000");
+    expect(acct.json.data.equityMicro).toBe("1500000000");
 
     const draft = { action: "order", symbol: "SOL", side: "buy", type: "market", margin: "50", leverage: 5, limitPrice: null, stopLoss: "90", takeProfit: "120", slippageBps: 100, id: null, postOnly: false };
     const q = await plane("POST", "manual/orders/validate", cookie, draft);
@@ -277,9 +281,11 @@ describe("demo mode: manual trading", () => {
     const wp = await plane("POST", "manual/funding/withdraw/prepare", cookie, { amount: "100", feeMicro: ws.json.data.feeMicro, feeShown: false, requestId: randomUUID() });
     expect(await manualCheckOk(cookie, { owner, kind: "withdraw", amountMicro: wp.json.data.amountMicro, feeMicro: wp.json.data.feeMicro, wire: wp.json.data.transactions[0].base64 })).toBe(true);
     expect((await plane("POST", "manual/submit", cookie, { operationId: wp.json.data.operationId, wire: await signWire(owner, wp.json.data.transactions[0].base64) })).status).toBe(200);
-    expect(s.walletUsdc).toBe(600);
+    expect(s.walletUsdc).toBe(100);
     const usdc = await walletUsdc.GET(new Request(ORIGIN + "/api/wallet/usdc?owner=" + owner));
-    expect(((await usdc.json()) as { data: { atoms: string } }).data.atoms).toBe("600000000");
+    expect(((await usdc.json()) as { data: { atoms: string } }).data.atoms).toBe("100000000");
+    // A top-up takes the wallet's USDC first, then the faucet: still up to 1,000 at a time.
+    expect((await plane("GET", "manual/funding/status", cookie)).json.data.walletUsdcMicro).toBe("1000000000");
   });
 
   it("rests a limit order and fills it when the book trades through", async () => {
@@ -318,7 +324,7 @@ describe("demo mode: agents", () => {
     expect(acct.json.data).toMatchObject({ manualLocked: false, demo: true });
     await tickAt(Date.now());
     const s = { account: agentAccount(owner, p.agentId), get walletUsdc() { return sessionByOwner(owner)!.walletUsdc; } };
-    expect(sessionByOwner(owner)!.account.collateral).toBeCloseTo(50, 6);
+    expect(sessionByOwner(owner)!.account.collateral).toBeCloseTo(1050, 6);
     expect(s.account.orders.length).toBeGreaterThan(0);
     expect(sessionByOwner(owner)!.account.orders).toHaveLength(0);
     // A buy fills when the price dips through it; the grid re-arms a sell one line up.
@@ -337,7 +343,7 @@ describe("demo mode: agents", () => {
     const w = await plane("POST", "agents/" + p.agentId + "/withdraw/prepare", cookie, {}, true);
     expect(w.status).toBe(200);
     await runOwnerOp(cookie, owner, w.json.data, { kind: "withdraw", owner, agentKey: p.agentKey });
-    expect(s.walletUsdc).toBeGreaterThan(940);
+    expect(s.walletUsdc).toBeCloseTo(50, 1); // the agent's 50 USDC, less the grid's fees and fills
     expect(s.account.collateral).toBeCloseTo(0, 6);
     agents = await plane("GET", "owners/" + owner + "/agents", cookie, undefined, true);
     expect(agents.json.data[0].demoOpen).toBe(false);
@@ -447,8 +453,10 @@ describe("demo mode: agents", () => {
     const s = sessionByOwner(owner)!;
     placeOrder(s.account, quotesNow(), { symbol: "SOL", side: "buy", type: "market", size: 0.2, leverage: 2, limitPrice: null, slippageBps: 100, reduceOnly: false, postOnly: false, source: "manual", takeProfit: null, stopLoss: null }, Date.now());
     expect(s.account.positions).toHaveLength(1);
-    // A second agent starts over the open manual position, funded from the main account and then the wallet.
-    const n2 = dcaNormalized("280000000");
+    // A second agent starts over the open manual position, funded from the main account and then the wallet
+    // (400 USDC there, as after a withdrawal).
+    s.walletUsdc = 400;
+    const n2 = dcaNormalized("1400000000");
     const p2 = (await plane("POST", "deploy/prepare", cookie, n2, true)).json.data as PreparedOperation;
     expect(BigInt(p2.expected.depositMicro ?? "0")).toBeGreaterThan(0n);
     await runOwnerOp(cookie, owner, p2, { kind: "deploy", owner, amountMicro: n2.amountMicro, swapsEnabled: false });
@@ -460,16 +468,17 @@ describe("demo mode: agents", () => {
     // Value is only moved, never made: wallet + main + agents stay near the start, less fees and spread.
     const q = quotesNow();
     const total = () => s.walletUsdc + valuation(s.account, q).equity + s.agents.reduce((t, a) => t + valuation(a.account, q).equity, 0);
-    expect(total()).toBeGreaterThan(995);
-    expect(total()).toBeLessThanOrEqual(1000 + 1e-6);
+    // 1,000 at the start, 300 deposited, 400 in the wallet.
+    expect(total()).toBeGreaterThan(1695);
+    expect(total()).toBeLessThanOrEqual(1700 + 1e-6);
     // Revoke the running DCA: its position closes at market and what is left moves to the main account.
     const before = valuation(s.account, q).equity;
     const r = (await plane("POST", "agents/" + p2.agentId + "/revoke/prepare", cookie, {}, true)).json.data as PreparedOperation;
     await runOwnerOp(cookie, owner, r, { kind: "revoke", owner, agentKey: p2.agentKey });
     expect(agentAccount(owner, p2.agentId).positions).toHaveLength(0);
     expect(agentAccount(owner, p2.agentId).collateral).toBeCloseTo(0, 6);
-    expect(valuation(s.account, q).equity).toBeGreaterThan(before + 270);
-    expect(total()).toBeGreaterThan(990);
+    expect(valuation(s.account, q).equity).toBeGreaterThan(before + 1350);
+    expect(total()).toBeGreaterThan(1690);
   });
 });
 

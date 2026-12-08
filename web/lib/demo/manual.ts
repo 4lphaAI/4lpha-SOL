@@ -8,7 +8,7 @@ import {
 } from "./exchange";
 import { dec, iso, micro, microPos, parsePrice, parseUsdc, price as fmtPrice } from "./format";
 import { base58 } from "./address";
-import { shared, type DemoOperation, type DemoState } from "./store";
+import { shared, topUpAvailable, type DemoOperation, type DemoState } from "./store";
 import { demoSignatureOf, manualTx, messageOfWire, signaturesOfWire } from "./tx";
 import { activeAgents } from "./agents/run";
 
@@ -270,7 +270,8 @@ export function fundingStatus(c: Ctx, solCost: boolean): Reply {
   const lock = manualLocked(c.s);
   const a = c.s.account;
   return ok({
-    owner: c.s.owner, registered: a.registered, activated: a.registered, finalizing: false, walletUsdcMicro: microPos(c.s.walletUsdc), walletAssertions: false,
+    // Deposit tops the account up: the wallet's USDC, or up to TOP_UP_USDC of virtual USDC when the wallet holds less.
+    owner: c.s.owner, registered: a.registered, activated: a.registered, finalizing: false, walletUsdcMicro: microPos(topUpAvailable(c.s)), walletAssertions: false,
     ...(solCost && a.registered ? { solCost: { walletSol: dec(c.s.walletSol, 9), tokenAccountRentSol: "0", estimatedFeeSol: "0.000015", walletReserveSol: "0.002", suggestedTopUpSol: "0", insufficient: false } } : {}),
     manualLocked: lock.locked, canSponsor: true, enabled: true,
   });
@@ -328,7 +329,7 @@ export function fundingPrepare(c: Ctx, body: Record<string, unknown>): Reply {
   }
   const other = openOperation(c.s, "manual_", c.now);
   if (other) return err(409, "operation_pending", "Another transaction is waiting for your signature.");
-  if (amount > c.s.walletUsdc + 1e-9) return err(400, "validation_failed", "Insufficient wallet USDC for this deposit.");
+  if (amount > topUpAvailable(c.s) + 1e-9) return err(400, "validation_failed", "Up to " + dec(topUpAvailable(c.s), 2) + " virtual USDC per deposit.");
   const tx = manualTx(c.s.owner, id, "deposit " + dec(amount, 6) + " USDC");
   const op = newOperation(c.s, id, "manual_deposit", { amountMicro, txId: "manual-1" }, tx.messageBase64, c.now);
   op.result = { operationId: id, kind: "manual_deposit", bindDeposit: true, walletAssertions: false, owner: c.s.owner, amountMicro, expiresAt: iso(op.expiresAt), transactions: [{ id: "manual-1", base64: tx.wireBase64 }] };
@@ -622,8 +623,9 @@ async function execute(c: Ctx, op: DemoOperation) {
   try {
     if (op.kind === "manual_deposit") {
       const amount = Number(op.payload.amountMicro) / 1e6;
-      if (amount > c.s.walletUsdc + 1e-9) throw new ExchangeError("insufficient_funds", "Insufficient wallet USDC for this deposit.");
-      c.s.walletUsdc -= amount;
+      if (amount > topUpAvailable(c.s) + 1e-9) throw new ExchangeError("insufficient_funds", "Up to " + dec(topUpAvailable(c.s), 2) + " virtual USDC per deposit.");
+      // The wallet's USDC first; the rest is new virtual USDC from the demo faucet.
+      c.s.walletUsdc -= Math.min(amount, Math.max(0, c.s.walletUsdc));
       deposit(a, amount, c.now, sig);
     } else if (op.kind === "manual_withdraw") {
       const amount = Number(op.payload.amountMicro) / 1e6;
