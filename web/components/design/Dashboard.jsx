@@ -10,10 +10,13 @@ import { useWallet } from "../../lib/wallet/WalletProvider";
 import { ReadOnlyBadge } from "../account/ReadOnlyBadge";
 import { useSearchParams } from "next/navigation";
 import { isAddress } from "@solana/kit";
+import { useDemo } from "../../lib/demo/client";
+import { looksLikeDemoAddress } from "../../lib/demo/address";
 import { ShareAccount } from "../account/PublicAccount";
 
 export default function DashboardScreen() {
   const { address } = useWallet();
+  const demoOn = useDemo().status !== "off";
   const ghosts = useSearchParams().getAll('ghost');
   const publicView = ghosts.length > 0;
   const owner = publicView ? (ghosts.length === 1 && isAddress(ghosts[0]) ? ghosts[0] : null) : address;
@@ -95,15 +98,17 @@ export default function DashboardScreen() {
 {" "}
 <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
 {!publicView && <ManualProvider fundingOnly><FundingControl accountEntry /></ManualProvider>}
-{owner && <ShareAccount key={owner} owner={owner}/>}
-<a className="fl-btn fl-btn--secondary fl-btn--sm account-phoenix" href={'https://www.phoenix.trade/portfolio/value/1w' + (owner ? '?ghost=' + encodeURIComponent(owner) : '')} target="_blank" rel="noopener noreferrer">
+{/* Demo Mode: no public link for a demo account (its results are not real). */}
+{owner && !demoOn && <ShareAccount key={owner} owner={owner}/>}
+{/* Demo Mode: a demo address has no Phoenix account to open. */}
+{!(demoOn || (owner && looksLikeDemoAddress(owner))) && <a className="fl-btn fl-btn--secondary fl-btn--sm account-phoenix" href={'https://www.phoenix.trade/portfolio/value/1w' + (owner ? '?ghost=' + encodeURIComponent(owner) : '')} target="_blank" rel="noopener noreferrer">
 <img src="/assets/design/phoenix.png" width="18" height="18" alt=""/>
 {"Open on Phoenix"}
 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
 <path d="M13.6 4.6h5.8v5.8M19.4 4.6 11 13" />
 <path d="M18 13.6v4.4a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5V7.5A1.5 1.5 0 0 1 6 6h4.4" />
 </svg>
-</a>
+</a>}
 </div>
 {" "}
 </div>

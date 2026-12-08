@@ -3,7 +3,11 @@ import { verifyOnWebRpc } from '../../../../lib/manual/check';
 import { verifyDepositOnWebRpc } from '../../../../lib/manual/deposit-check';
 import { verifyWithdrawalOnWebRpc } from '../../../../lib/manual/withdraw-check';
 import { webEnv } from '../../../../lib/serverEnv';
+import { demoManualCheck } from '../../../../lib/demo/web-routes';
 export async function POST(req: Request) {
+  // Demo Mode: a demo session's transactions are checked against what it prepared, never on the RPC.
+  const demo = await demoManualCheck(req);
+  if (demo) return demo;
   if (
     req.headers.get('origin') !== appOrigin(req) ||
     req.headers.get('content-type')?.split(';')[0] !== 'application/json'

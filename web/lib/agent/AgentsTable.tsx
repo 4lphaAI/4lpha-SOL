@@ -243,6 +243,19 @@ function useAgentMarkets(enabled: boolean) {
   return live;
 }
 
+/** The book an agent trades in: its own account in Demo Mode, else the owner's main account. */
+export function agentBook(a: AgentView, owner: AccountBook | null): AccountBook | null {
+  return a.demoBook ? accountBook(a.demoBook) : owner;
+}
+
+/** Demo Mode: every agent's own account in one book (the agent screens' Open orders), or null outside it. */
+export function demoAgentsBook(agents: readonly AgentView[]): AccountBook | null {
+  const own = agents.filter((a) => a.demoBook);
+  if (!own.length) return null;
+  const books = own.map((a) => accountBook(a.demoBook!));
+  return { equityMicro: null, positions: books.flatMap((b) => b.positions), orders: books.flatMap((b) => b.orders), triggers: books.flatMap((b) => b.triggers ?? []) };
+}
+
 // One read of the owner's main account every 15 s, shared by every table on the page that needs it.
 type BookEntry = { book: AccountBook | null; subs: Set<() => void>; gen: number; timer?: ReturnType<typeof setTimeout> };
 const books = new Map<string, BookEntry>();
@@ -317,7 +330,7 @@ export function AgentsTable({ owner, rows, activity, actionsFor, disabled, onAct
   const now = fixedNow ?? clock;
   const active = rows.some((a) => a.state !== 'stopped' && a.state !== 'preparing');
   const read = useAccountBook(owner, given === undefined && active);
-  const book = given === undefined ? read : given;
+  const ownerBook = given === undefined ? read : given;
   const markets = useAgentMarkets(active);
   return (
     <div className="acct-wrap grid-agents-wrap">
@@ -336,6 +349,8 @@ export function AgentsTable({ owner, rows, activity, actionsFor, disabled, onAct
         </thead>
         <tbody>
           {rows.map((a) => {
+            // Demo Mode: the agent's own account; live: the owner's main account, where the one agent trades.
+            const book = agentBook(a, ownerBook);
             const entry = activity[a.agentId] ?? null;
             const last = Array.isArray(entry) ? (entry as readonly ActivityItem[])[0] ?? null : (entry as ActivityItem | null);
             const pnl = pnlOf(a);
@@ -404,7 +419,7 @@ export function AgentsTable({ owner, rows, activity, actionsFor, disabled, onAct
                   {pnl && <small className={'grid-agent-pnl ' + pnl.tone}>
                     <span>{pnl.text} · {pnl.pct}</span>
                     {strategy && pnl.pct.endsWith('%') && <PnlShare data={{ kind: 'agent', strategy, symbol: a.market, percent: pnl.pct, tone: pnl.tone,
-                      ...agentCardPrices(a, sharedMarket ? null : book, market?.price), runTime,
+                      ...agentCardPrices(a, sharedMarket && !a.demoBook ? null : book, market?.price), runTime,
                       valuation: dated && a.valuationAt ? shortTime(a.valuationAt) : undefined }}/>}
                   </small>}
                   {dated && a.valuationAt

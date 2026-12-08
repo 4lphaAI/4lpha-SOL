@@ -166,7 +166,8 @@ export function deployBlock(account: OwnerAccount | null, balances: WalletBalanc
   // An active agent must be stopped; a stopped one still holds the permission until Withdraw or Revoke (README section 12).
   if (account.lockedByAgentId) return AGENT_LOCK_TEXT;
   if (account.manualLocked) return 'The last agent still holds the trading permission. Withdraw or Revoke it in History first.';
-  if (account.positions.length || account.orders.length || account.triggers.length) {
+  // Demo Mode: each agent has an account of its own, so open positions in the main account do not block a start.
+  if (!account.demo && (account.positions.length || account.orders.length || account.triggers.length)) {
     return 'Your main Phoenix account has open positions, orders or triggers. Close them first: the agent needs an empty main account.';
   }
   if (balances && BigInt(balances.solLamports) < BigInt(balances.minSolLamportsToStart)) {
@@ -590,7 +591,9 @@ export type AgentAction = 'pause' | 'resume' | 'stop' | 'withdraw' | 'revoke' | 
  * swaps, docs/API.md v0.5): "Sign the swap" while it waits for the swap in, "Sign the swap back" during Stop; no Pause
  * before the hedge is in place (the plane refuses it while the short is being placed).
  */
-export function agentActions(a: AgentView, current: boolean): AgentAction[] {
+export function agentActions(a: AgentView, newest: boolean): AgentAction[] {
+  // Live: only the newest agent holds the main account. Demo Mode says per agent (each has its own account).
+  const current = a.demoOpen ?? newest;
   const out: AgentAction[] = [];
   // Smart Switch's Arbitrage leg uses the same owner-signed swaps (docs/specs/regime-switch-worker.md section 7).
   const phase = a.strategyId === 'neutral-carry' || a.strategyId === 'regime' ? a.swap?.phase ?? null : null;

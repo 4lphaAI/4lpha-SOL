@@ -17,7 +17,8 @@ export function shareStrategy(id: string): Strategy | null {
   if (id === 'regime-switch') return 'regime';
   return Object.hasOwn(strategies, id) ? id as Strategy : null;
 }
-export type PnlCard = { symbol: string; percent: string; tone: PnlTone; entry: string; mark: string } & (
+/** demo: a Demo Mode result; the image itself carries the label, so it never leaves the page as a real one. */
+export type PnlCard = { symbol: string; percent: string; tone: PnlTone; entry: string; mark: string; demo?: boolean } & (
   | { kind: 'position'; side: string; leverage: string | null }
   | { kind: 'agent'; strategy: Strategy; runTime: string | null; side?: string; valuation?: string }
 );
@@ -32,6 +33,31 @@ async function loadImage(src: string) {
   image.src = src;
   await image.decode();
   return image;
+}
+
+export const DEMO_STAMP = 'DEMO · VIRTUAL USDC · NOT REAL';
+export const DEMO_FOOTER = '4lpha Demo Mode: virtual USDC on live Phoenix prices. Nothing was traded.';
+
+/** The Demo Mode label, drawn into the picture: a stamp at the top right and a footer band across the bottom. */
+function demoStamp(ctx: CanvasRenderingContext2D, width: number, height: number) {
+  const amber = '#f5b941', ink = '#16181c';
+  ctx.save();
+  ctx.font = '800 46px Arial, sans-serif';
+  const w = Math.min(ctx.measureText(DEMO_STAMP).width, 760) + 64, h = 84, x = width - w - 64, y = 56;
+  ctx.fillStyle = amber;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 18);
+  ctx.fill();
+  ctx.fillStyle = ink;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(DEMO_STAMP, x + 32, y + h / 2 + 2, 760);
+  ctx.fillStyle = 'rgba(22, 24, 28, 0.82)';
+  ctx.fillRect(0, height - 78, width, 78);
+  ctx.fillStyle = amber;
+  ctx.fillRect(0, height - 78, width, 4);
+  ctx.font = '600 30px Arial, sans-serif';
+  ctx.fillText(DEMO_FOOTER, 64, height - 37, width - 128);
+  ctx.restore();
 }
 
 export async function renderPnlCard(data: PnlCard, scene: Scene): Promise<Blob> {
@@ -84,5 +110,6 @@ export async function renderPnlCard(data: PnlCard, scene: Scene): Promise<Blob> 
   const entryY = data.kind === 'agent' ? 550 : 535;
   text('Entry price', 96, entryY, 34, white, '400'); text(data.entry, 317, entryY, 44, white, '700', 410);
   text('Mark price', 96, entryY + 75, 34, white, '400'); text(data.mark, 317, entryY + 75, 44, white, '700', 410);
+  if (data.demo) demoStamp(ctx, canvas.width, canvas.height);
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(Error('PNG unavailable')), 'image/png'));
 }

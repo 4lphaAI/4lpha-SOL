@@ -8,6 +8,8 @@ import "./copilot/copilot.css";
 import { WalletProvider } from "../lib/wallet/WalletProvider";
 import { WallpaperProvider } from "../components/wallpaper/Wallpaper";
 import { GlobalLauncher } from "../components/copilot/GlobalLauncher";
+import { DemoProvider } from "../lib/demo/client";
+import { DemoModeBar } from "../components/demo/DemoModeBar";
 
 // The public address, for absolute link-preview URLs (override with SITE_URL on another domain).
 const SITE_URL = process.env.SITE_URL?.trim() || "https://sol.4lpha.tech";
@@ -42,10 +44,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body>
         <WallpaperProvider>
-          <WalletProvider>
-            {children}
-            <GlobalLauncher />
-          </WalletProvider>
+          <DemoProvider>
+            <DemoModeBar />
+            <WalletProvider>
+              {children}
+              <GlobalLauncher />
+            </WalletProvider>
+          </DemoProvider>
         </WallpaperProvider>
       </body>
     </html>

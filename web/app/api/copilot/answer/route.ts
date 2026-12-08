@@ -4,6 +4,7 @@ import { jsonError, sseResponse } from "@/lib/copilot/http";
 import { guardLlmRun, quotaEvent } from "@/lib/copilot/llm-guard";
 import { llmClient } from "@/lib/llm";
 import { plane } from "@/lib/plane";
+import { demoCopilotRun } from "@/lib/demo/copilot";
 import { scrub } from "@/lib/scrub";
 
 export const runtime = "nodejs";
@@ -21,6 +22,8 @@ export async function POST(req: Request) {
   // The screen the user asked from (checked by code); used for this run only.
   session.page = readPageContext(body.page);
   session.surface = readSurface(body.surface);
+  // Demo Mode: never a live chat order; drafts check the demo account.
+  await demoCopilotRun(req, session);
   // The last open answer restarts the model, so it counts against the quota like a new message.
   const startsRun = session.pending.has(body.questionId) && session.pending.size === 1 && !session.activeTurn;
   const blocked = await guardLlmRun(req, session, { startsRun });

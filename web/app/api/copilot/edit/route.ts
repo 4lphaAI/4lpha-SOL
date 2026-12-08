@@ -4,6 +4,7 @@ import { jsonError, sseResponse } from "@/lib/copilot/http";
 import { guardLlmRun, safeErrorMessage, quotaEvent } from "@/lib/copilot/llm-guard";
 import { llmClient } from "@/lib/llm";
 import { plane } from "@/lib/plane";
+import { demoCopilotRun } from "@/lib/demo/copilot";
 import { scrub } from "@/lib/scrub";
 
 export const runtime = "nodejs";
@@ -26,6 +27,8 @@ export async function POST(req: Request) {
   // The screen the user asked from (checked by code); used for this run only.
   session.page = readPageContext(body.page);
   session.surface = readSurface(body.surface);
+  // Demo Mode: never a live chat order; drafts check the demo account.
+  await demoCopilotRun(req, session);
   if (session.activeTurn) return jsonError(409, "Wait for the current turn to finish before editing.");
 
   // The browser counts its own messages; check the server's message at that place is the same one.

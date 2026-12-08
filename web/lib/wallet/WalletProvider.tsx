@@ -6,6 +6,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useWallets } from "@wallet-standard/react";
 import type { UiWallet, UiWalletAccount } from "@wallet-standard/react";
 import { getWalletFeature } from "@wallet-standard/react";
+import { useDemo } from "../demo/client";
+import { DEMO_WALLET_NAME } from "../demo/wallet";
 
 const STORAGE_KEY = "4lpha.wallet";
 const SOLANA_MAINNET = "solana:mainnet";
@@ -37,6 +39,13 @@ function isSolanaWallet(w: UiWallet): boolean {
   return SUPPORTED_WALLET.test(w.name.trim()) && w.features.includes("standard:connect") && w.chains.some((c) => c.startsWith("solana:"));
 }
 
+/** Demo Mode offers the demo wallet alone (docs/specs/demo-mode.md): a real wallet is never connected in a demo session,
+ *  and the demo wallet is never offered outside one. */
+function offered(w: UiWallet, demo: boolean): boolean {
+  if (demo) return w.name === DEMO_WALLET_NAME && w.features.includes("standard:connect");
+  return w.name !== DEMO_WALLET_NAME && isSolanaWallet(w);
+}
+
 function pickAccount(w: UiWallet | null, prefer: string | null): UiWalletAccount | null {
   if (!w) return null;
   const sol = w.accounts.filter((a) => a.chains.length === 0 || a.chains.includes(SOLANA_MAINNET) || a.chains.some((c) => c.startsWith("solana:")));
@@ -51,9 +60,10 @@ function message(err: unknown): string {
 
 export function WalletProvider({ children }: { children: ReactNode }) {
   const all = useWallets();
+  const demo = useDemo().status !== "off";
   const wallets = useMemo(
-    () => all.filter(isSolanaWallet).sort((a, b) => Number(/solflare/i.test(b.name)) - Number(/solflare/i.test(a.name))),
-    [all],
+    () => all.filter((w) => offered(w, demo)).sort((a, b) => Number(/solflare/i.test(b.name)) - Number(/solflare/i.test(a.name))),
+    [all, demo],
   );
   const [walletName, setWalletName] = useState<string | null>(null);
   const [preferAddress, setPreferAddress] = useState<string | null>(null);
@@ -106,9 +116,18 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     }
   }, [wallet]);
 
+  // Demo Mode needs no wallet step: the demo wallet connects by itself as soon as it is registered, whatever was saved.
+  const demoOn = useDemo().status === "on";
+  useEffect(() => {
+    if (!demoOn || walletName) return;
+    const w = wallets.find((x) => x.name === DEMO_WALLET_NAME);
+    // oxlint-disable-next-line react/set-state-in-effect -- connect() sets state only after the wallet answers
+    if (w) void connect(w, true);
+  }, [demoOn, wallets, walletName, connect]);
+
   // Reconnect quietly to the wallet used last time (the wallet decides; no prompt).
   useEffect(() => {
-    if (triedSilent.current || walletName) return;
+    if (demoOn || triedSilent.current || walletName) return;
     let saved: string | null = null;
     try {
       saved = localStorage.getItem(STORAGE_KEY);
@@ -120,7 +139,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     triedSilent.current = true;
     // oxlint-disable-next-line react/set-state-in-effect -- connect() sets state only after the wallet answers
     void connect(w, true);
-  }, [wallets, walletName, connect]);
+  }, [demoOn, wallets, walletName, connect]);
 
   const value = useMemo<WalletState>(
     () => ({
