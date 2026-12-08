@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react';
 import { useWallet } from '../wallet/WalletProvider';
 import { createAgentClient } from './client';
-import { sameMarket, useAccountBook, type AccountBook } from './AgentsTable';
+import { agentBook, sameMarket, useAccountBook, type AccountBook } from './AgentsTable';
 import { SWAP_ASSETS, isSwapMarket } from './swap';
 import type { ActivityItem, AgentView } from './types';
 
@@ -47,7 +47,7 @@ export function carryPositionRows(agents: readonly AgentView[], book: AccountBoo
     // Smart Switch in its Arbitrage leg shows the same two legs.
     const carryLeg = a.strategyId === 'neutral-carry' || (a.strategyId === 'regime' && a.regime?.mode === 'carry');
     if (!carryLeg || a.state === 'stopped' || (market && a.market !== market)) continue;
-    const short = book?.positions.find((p) => sameMarket(p.symbol, a.market) && p.side === 'short') ?? null;
+    const short = agentBook(a, book)?.positions.find((p) => sameMarket(p.symbol, a.market) && p.side === 'short') ?? null;
     if (short) {
       out.push({ key: a.agentId + ':short', market: a.market + '-PERP', leg: 'Short', size: '-' + short.size + ' ' + a.market, mark: short.markPrice ?? '--',
         liquidation: short.liquidationPrice && Number(short.liquidationPrice) > 0 ? short.liquidationPrice : 'None', note: 'Perp short', tx: shortTx(activity[a.agentId]), href: phoenixPortfolio(a.owner) });

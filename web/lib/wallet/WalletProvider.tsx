@@ -116,9 +116,18 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     }
   }, [wallet]);
 
+  // Demo Mode needs no wallet step: the demo wallet connects by itself as soon as it is registered, whatever was saved.
+  const demoOn = useDemo().status === "on";
+  useEffect(() => {
+    if (!demoOn || walletName) return;
+    const w = wallets.find((x) => x.name === DEMO_WALLET_NAME);
+    // oxlint-disable-next-line react/set-state-in-effect -- connect() sets state only after the wallet answers
+    if (w) void connect(w, true);
+  }, [demoOn, wallets, walletName, connect]);
+
   // Reconnect quietly to the wallet used last time (the wallet decides; no prompt).
   useEffect(() => {
-    if (triedSilent.current || walletName) return;
+    if (demoOn || triedSilent.current || walletName) return;
     let saved: string | null = null;
     try {
       saved = localStorage.getItem(STORAGE_KEY);
@@ -130,7 +139,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     triedSilent.current = true;
     // oxlint-disable-next-line react/set-state-in-effect -- connect() sets state only after the wallet answers
     void connect(w, true);
-  }, [wallets, walletName, connect]);
+  }, [demoOn, wallets, walletName, connect]);
 
   const value = useMemo<WalletState>(
     () => ({

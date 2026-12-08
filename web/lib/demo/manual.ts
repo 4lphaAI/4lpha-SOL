@@ -10,7 +10,7 @@ import { dec, iso, micro, microPos, parsePrice, parseUsdc, price as fmtPrice } f
 import { base58 } from "./address";
 import { shared, type DemoOperation, type DemoState } from "./store";
 import { demoSignatureOf, manualTx, messageOfWire, signaturesOfWire } from "./tx";
-import { activeAgent } from "./agents/run";
+import { activeAgents } from "./agents/run";
 
 export interface Reply {
   status: number;
@@ -93,12 +93,12 @@ export function needSession(c: Ctx, owner?: string): Reply | null {
 
 // ------------------------------------------------------------------ account
 
-export function manualLocked(s: DemoState): { locked: boolean; agentId: string | null } {
-  const a = activeAgent(s);
-  if (a) return { locked: true, agentId: a.agentId };
-  // A stopped agent whose permission was never returned keeps the account delegated (ruling 9: withdraw revokes).
-  const delegated = s.agents.some((x) => x.state === "stopped" && !x.revoked);
-  return { locked: delegated, agentId: null };
+/**
+ * Never locked in Demo Mode: each demo agent trades in an account of its own, so the main account stays the owner's to
+ * trade by hand (live locks it while its one agent holds the permission, ruling 7).
+ */
+export function manualLocked(_s: DemoState): { locked: boolean; agentId: string | null } {
+  return { locked: false, agentId: null };
 }
 
 /** Conditional groups: the take profit and stop loss of one market form one group, id = its lowest trigger id. */
@@ -143,6 +143,8 @@ export function accountData(s: DemoState, q: Quotes, now: number) {
     triggers: a.triggers.map((t) => ({ symbol: t.symbol, triggerId: t.id, kind: t.kind, triggerPrice: fmtPrice(t.price), size: null, status: "active", conditional: true })),
     manualLocked: lock.locked,
     lockedByAgentId: lock.agentId,
+    // Demo Mode only: agents run in accounts of their own, so open positions here do not block a start.
+    demo: true,
     asOf: iso(now),
     orderWalletAssertions: false,
   };
@@ -343,7 +345,7 @@ export async function withdrawStatus(c: Ctx): Promise<Reply> {
   }
   const q = await c.quotes(symbolsOf(a));
   const free = withdrawable(a, q);
-  const agent = c.s.agents.length ? (activeAgent(c.s) ? "running" : "history") : null;
+  const agent = c.s.agents.length ? (activeAgents(c.s).length ? "running" : "history") : null;
   const reason = lock.locked ? (lock.agentId ? "Manual withdrawal is locked while the agent is active." : "Trading access is still delegated. Revoke access to enable manual withdrawal.") : null;
   return ok({
     owner: c.s.owner, registered: true, delegated: lock.locked && !lock.agentId, availableMicro: lock.locked ? "0" : microPos(free), feeMicro: micro(WITHDRAW_FEE_USDC), reason,

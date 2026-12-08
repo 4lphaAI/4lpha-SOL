@@ -165,7 +165,7 @@ async function startTarget(s: DemoState, a: DemoAgent, sim: RegimeSim, q: Quotes
       sim.reason = "Grid stopped out. Next start after the hour.";
       return;
     }
-    const amount = Math.min(valuation(s.account, q).equity - a.baselineUsdc, a.amountUsdc);
+    const amount = Math.min(valuation(a.account, q).equity, a.amountUsdc);
     const leg = gridLeg(a, s, q, sim.atr, Math.floor(amount * 1e6) / 1e6);
     if (typeof leg === "string") {
       sim.reason = leg;

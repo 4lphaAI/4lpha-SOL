@@ -8,10 +8,13 @@ import { stepDca } from "./dca";
 import { stepRegime } from "./regime";
 import { recordDaily } from "../account";
 
-/** The owner's agent that is not stopped (one at a time, ruling 7). */
-export function activeAgent(s: DemoState): DemoAgent | null {
-  return s.agents.find((a) => a.state !== "stopped") ?? null;
+/** The owner's agents that are not stopped (several at a time in Demo Mode). */
+export function activeAgents(s: DemoState): DemoAgent[] {
+  return s.agents.filter((a) => a.state !== "stopped");
 }
+
+/** At most this many agents run at once per demo owner (the tick steps every one of them every 3 s). */
+export const MAX_ACTIVE_AGENTS = 10;
 
 export function agentById(agentId: string): { session: DemoState; agent: DemoAgent } | null {
   for (const s of allSessions()) {
@@ -21,9 +24,9 @@ export function agentById(agentId: string): { session: DemoState; agent: DemoAge
   return null;
 }
 
-/** Agent equity = account equity less what the owner held outside the agent's amount at the start. */
-export function agentEquity(s: DemoState, a: DemoAgent, q: Quotes): number {
-  return valuation(s.account, q).equity - a.baselineUsdc;
+/** Agent equity: the equity of its own account. */
+export function agentEquity(_s: DemoState, a: DemoAgent, q: Quotes): number {
+  return valuation(a.account, q).equity;
 }
 
 export async function stepAgents(s: DemoState, q: Quotes, now: number) {

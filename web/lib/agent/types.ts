@@ -224,6 +224,10 @@ export interface AgentView {
   /** Smart Switch's mode block (docs/specs/regime-switch-worker.md section 8), null for other strategies. */
   readonly regime?: RegimeStatus | null;
   readonly asOf: string;
+  /** Demo Mode only: the agent's own virtual account, which its table row reads instead of the main account. */
+  readonly demoBook?: { readonly equityMicro?: string | null; readonly positions: readonly unknown[]; readonly orders: readonly unknown[]; readonly triggers?: readonly unknown[] };
+  /** Demo Mode only: Withdraw or Revoke is still open for this agent (each demo agent has its own account). */
+  readonly demoOpen?: boolean;
 }
 
 /** Smart Switch (plane id `regime`): the draft the plane validates. The preset is a Neutral Carry safety level. */
@@ -452,6 +456,8 @@ export interface OwnerAccount {
   readonly positions: readonly unknown[];
   readonly orders: readonly unknown[];
   readonly triggers: readonly unknown[];
+  /** Demo Mode only: agents run in accounts of their own, so this account's positions do not block a start. */
+  readonly demo?: boolean;
 }
 
 export interface WalletBalances {

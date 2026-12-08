@@ -1,5 +1,7 @@
-// A demo agent: one per demo owner (ruling 7), running on the demo account with the live strategy rules.
-import type { Symbol } from "../exchange";
+// A demo agent: the live strategy rules on a virtual account of its own. Demo Mode allows several agents per owner and
+// manual trading beside them: each agent trades only in its own account (docs/specs/demo-mode.md, "Agents"), which live
+// does not (one agent in the main account, ruling 7).
+import type { Account, Symbol } from "../exchange";
 
 export type DemoStrategy = "grid" | "neutral-carry" | "futures-dca" | "regime";
 export const DEMO_STRATEGIES: readonly DemoStrategy[] = ["grid", "neutral-carry", "futures-dca", "regime"];
@@ -29,8 +31,8 @@ export interface DemoAgent {
   stoppedAt: number | null;
   /** USDC the agent was started with (its amount). */
   amountUsdc: number;
-  /** Account equity that is not the agent's: equity just before the start, kept out of the agent's PnL. */
-  baselineUsdc: number;
+  /** The agent's own virtual account: funded at the start, emptied by Withdraw or Revoke. */
+  account: Account;
   /** Equity at the last valuation and when (frozen at stop). */
   equityUsdc: number | null;
   valuationAt: number | null;

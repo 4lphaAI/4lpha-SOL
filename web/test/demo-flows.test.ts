@@ -9,7 +9,7 @@ import { demoSignature, demoSignTransaction } from "../lib/demo/wallet";
 import { base58 } from "../lib/demo/address";
 import { allSessions, sessionByOwner } from "../lib/demo/store";
 import { runTick } from "../lib/demo/loop";
-import type { Quote, Quotes, Symbol } from "../lib/demo/exchange";
+import { placeOrder, valuation, type Account, type Quote, type Quotes, type Symbol } from "../lib/demo/exchange";
 import type { MarketReader } from "../lib/demo/market";
 import { signInText } from "../lib/manual/client";
 import { checkPrepared } from "../lib/agent/template";
@@ -39,6 +39,17 @@ function quote(symbol: Symbol): Quote {
     bids: [{ price: m * 0.9999, size: 1e6 }], asks: [{ price: m * 1.0001, size: 1e6 }],
   };
 }
+function quotesNow(): Quotes {
+  const out: Quotes = {};
+  for (const s of ["SOL", "BTC", "ETH", "HYPE"] as Symbol[]) out[s] = quote(s);
+  return out;
+}
+
+/** A demo agent's own account (each demo agent trades in an account of its own). */
+function agentAccount(owner: string, agentId: string): Account {
+  return sessionByOwner(owner)!.agents.find((a) => a.agentId === agentId)!.account;
+}
+
 const reader: MarketReader = {
   async quotes(symbols) {
     const out: Quotes = {};
@@ -138,12 +149,11 @@ async function manualCheckOk(cookie: string, body: Record<string, unknown>) {
 }
 
 async function openAndFund(cookie: string, owner: string, amount = "500") {
-  await signIn(cookie, owner);
+  // A demo starts signed in with an open, empty Phoenix account: no wallet step and no setup signature.
+  void signText;
   const ch = await plane("POST", "manual/funding/challenge", cookie, {});
-  expect(ch.json.data.status).toBe("signature_required");
-  const lines = String(ch.json.data.message).split("\n");
-  expect(lines).toEqual(["Setup Phoenix Account", "I authorize 4lpha to open my Phoenix account only. 4lpha pays the setup fee.", "Wallet: " + owner, "Site: https://" + HOST, "Network: Solana mainnet", "Nonce: " + ch.json.data.nonce, "Expires: " + ch.json.data.expiresAt]);
-  const open = await plane("POST", "manual/funding/open", cookie, { nonce: ch.json.data.nonce, expiresAt: ch.json.data.expiresAt, signature: await signText(ch.json.data.message) });
+  expect(ch.json.data.status).toBe("ready");
+  const open = await plane("POST", "manual/funding/open", cookie, {});
   expect(open.json.data.status).toBe("ready");
   const requestId = randomUUID();
   const p = await plane("POST", "manual/funding/prepare", cookie, { amount, requestId });
@@ -191,9 +201,10 @@ describe("demo mode: session and the demo/live switch", () => {
     expect(r.status).toBe(503);
   });
 
-  it("refuses another owner's account inside a demo session and answers sign-in first", async () => {
+  it("starts ready to use (no wallet step) and refuses another owner's account inside a demo session", async () => {
     const { cookie, owner } = await start();
-    expect((await plane("GET", "owners/" + owner + "/account", cookie)).status).toBe(401);
+    expect((await plane("GET", "owners/" + owner + "/account", cookie)).status).toBe(200);
+    // Signing in again still works (the web's own flow may ask); it changes nothing.
     await signIn(cookie, owner);
     const other = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
     // A live wallet's request inside a demo browser is told why, never served live or as another wallet.
@@ -203,7 +214,7 @@ describe("demo mode: session and the demo/live switch", () => {
     expect((await plane("POST", "auth/nonce", cookie, { wallet: other })).json.error?.code).toBe("demo_active");
     expect((await plane("POST", "agents/ag_00000000-0000-4000-8000-000000000000/stop", cookie, {}, true)).json.error?.code).toBe("demo_active");
     const acct = await plane("GET", "owners/" + owner + "/account", cookie);
-    expect(acct.json.data).toMatchObject({ owner, registered: false, depositEnabled: false, manualLocked: false });
+    expect(acct.json.data).toMatchObject({ owner, registered: true, depositEnabled: true, manualLocked: false, equityMicro: "0" });
   });
 
   it("refuses a cross-site write", async () => {
@@ -298,15 +309,18 @@ describe("demo mode: agents", () => {
     const prep = await plane("POST", "deploy/prepare", cookie, n, true);
     expect(prep.status).toBe(200);
     const p = prep.json.data as PreparedOperation;
-    expect(p.expected.depositMicro).toBe("0"); // the account already holds the USDC
+    expect(p.expected.depositMicro).toBe("0"); // the main account already holds the USDC
     await runOwnerOp(cookie, owner, p, { kind: "deploy", owner, amountMicro: n.amountMicro, swapsEnabled: false });
     let agents = await plane("GET", "owners/" + owner + "/agents", cookie, undefined, true);
-    expect(agents.json.data[0]).toMatchObject({ strategyId: "grid", state: "running", depositedMicro: "50000000" });
+    expect(agents.json.data[0]).toMatchObject({ strategyId: "grid", state: "running", depositedMicro: "50000000", demoOpen: true });
+    // The main account stays the owner's: not locked, 50 USDC moved to the agent's own account.
     const acct = await plane("GET", "owners/" + owner + "/account", cookie);
-    expect(acct.json.data.manualLocked).toBe(true);
+    expect(acct.json.data).toMatchObject({ manualLocked: false, demo: true });
     await tickAt(Date.now());
-    const s = sessionByOwner(owner)!;
+    const s = { account: agentAccount(owner, p.agentId), get walletUsdc() { return sessionByOwner(owner)!.walletUsdc; } };
+    expect(sessionByOwner(owner)!.account.collateral).toBeCloseTo(50, 6);
     expect(s.account.orders.length).toBeGreaterThan(0);
+    expect(sessionByOwner(owner)!.account.orders).toHaveLength(0);
     // A buy fills when the price dips through it; the grid re-arms a sell one line up.
     mark.SOL = 97.9;
     await tickAt(Date.now());
@@ -323,8 +337,11 @@ describe("demo mode: agents", () => {
     const w = await plane("POST", "agents/" + p.agentId + "/withdraw/prepare", cookie, {}, true);
     expect(w.status).toBe(200);
     await runOwnerOp(cookie, owner, w.json.data, { kind: "withdraw", owner, agentKey: p.agentKey });
-    expect((await plane("GET", "owners/" + owner + "/account", cookie)).json.data.manualLocked).toBe(false);
-    expect(s.walletUsdc).toBeGreaterThan(450);
+    expect(s.walletUsdc).toBeGreaterThan(940);
+    expect(s.account.collateral).toBeCloseTo(0, 6);
+    agents = await plane("GET", "owners/" + owner + "/agents", cookie, undefined, true);
+    expect(agents.json.data[0].demoOpen).toBe(false);
+    expect((await plane("POST", "agents/" + p.agentId + "/withdraw/prepare", cookie, {}, true)).status).toBe(400);
     // Public reads by agent id work without the cookie (marketplace pages), never with a write.
     const pub = await plane("GET", "agents/" + p.agentId, null, undefined, true);
     expect(pub.json.data.agentId).toBe(p.agentId);
@@ -341,14 +358,15 @@ describe("demo mode: agents", () => {
     await tickAt(Date.now() + 3000);
     const view = (await plane("GET", "agents/" + p.agentId, cookie, undefined, true)).json.data as AgentView;
     expect(view.state).toBe("running");
-    expect(sessionByOwner(owner)!.account.orders.length).toBeGreaterThan(0);
+    expect(agentAccount(owner, p.agentId).orders.length).toBeGreaterThan(0);
   });
 
   it("runs Arbitrage with the owner's swaps: Phoenix sign-in, swap in, hedge, stop, swap back, stopped", async () => {
     const { cookie, owner } = await start();
     await openAndFund(cookie, owner, "200");
     const n = carryNormalized("100000000");
-    expect((await plane("POST", "deploy/prepare", cookie, n, true)).json.error?.code).toBe("phoenix_session_missing");
+    // A demo starts signed in to Phoenix (no wallet step); signing in again still works.
+    expect((await plane("GET", "phoenix-session", cookie, undefined, true)).json.data.status).toBe("active");
     const nonce = await plane("POST", "phoenix-session/nonce", cookie, {}, true);
     expect(phoenixLoginMessageOk(nonce.json.data.message, owner, Date.now())).toBe(true);
     await plane("POST", "phoenix-session/verify", cookie, { signature: await signText(nonce.json.data.message) }, true);
@@ -363,7 +381,7 @@ describe("demo mode: agents", () => {
     expect(sp.kind).toBe("swap_in");
     checkSwapPrepared(sp, { kind: "swap_in", owner, agent: view });
     await runSwap(cookie, owner, sp, view);
-    const s = sessionByOwner(owner)!;
+    const s = { account: agentAccount(owner, p.agentId) };
     expect(s.account.spot.SOL).toBeGreaterThan(0.7);
     await tickAt(Date.now());
     view = (await plane("GET", "agents/" + p.agentId, cookie, undefined, true)).json.data;
@@ -402,7 +420,7 @@ describe("demo mode: agents", () => {
     await runOwnerOp(cookie, owner, p, { kind: "deploy", owner, amountMicro: n.amountMicro, swapsEnabled: false });
     const t0 = Date.now();
     await tickAt(t0);
-    const s = sessionByOwner(owner)!;
+    const s = { account: agentAccount(owner, p.agentId) };
     expect(s.account.positions[0]!.size).toBeGreaterThan(0);
     let view = (await plane("GET", "agents/" + p.agentId, cookie, undefined, true)).json.data as AgentView;
     expect(view.dca).toMatchObject({ roundNo: 1, roundPhase: "active", side: "long" });
@@ -418,14 +436,40 @@ describe("demo mode: agents", () => {
     expect(view.dca!.roundPhase).toBe("active");
   });
 
-  it("refuses a second agent and a deploy over an open position", async () => {
+  it("runs several agents beside manual trading, each in its own account, and revokes one into the main account", async () => {
     const { cookie, owner } = await start();
     await openAndFund(cookie, owner, "300");
     const p = (await plane("POST", "deploy/prepare", cookie, gridNormalized("50000000"), true)).json.data as PreparedOperation;
     await runOwnerOp(cookie, owner, p, { kind: "deploy", owner, amountMicro: "50000000", swapsEnabled: false });
-    expect((await plane("POST", "deploy/prepare", cookie, gridNormalized("50000000"), true)).json.error?.code).toBe("agent_exists");
+    // Manual trading is open beside the agent.
     const draft = { action: "order", symbol: "SOL", side: "buy", type: "market", margin: "10", leverage: 2, limitPrice: null, stopLoss: null, takeProfit: null, slippageBps: 100, id: null, postOnly: false };
-    expect((await plane("POST", "manual/orders/validate", cookie, draft)).json.error?.code).toBe("manual_locked");
+    expect((await plane("POST", "manual/orders/validate", cookie, draft)).json.error).toBeUndefined();
+    const s = sessionByOwner(owner)!;
+    placeOrder(s.account, quotesNow(), { symbol: "SOL", side: "buy", type: "market", size: 0.2, leverage: 2, limitPrice: null, slippageBps: 100, reduceOnly: false, postOnly: false, source: "manual", takeProfit: null, stopLoss: null }, Date.now());
+    expect(s.account.positions).toHaveLength(1);
+    // A second agent starts over the open manual position, funded from the main account and then the wallet.
+    const n2 = dcaNormalized("280000000");
+    const p2 = (await plane("POST", "deploy/prepare", cookie, n2, true)).json.data as PreparedOperation;
+    expect(BigInt(p2.expected.depositMicro ?? "0")).toBeGreaterThan(0n);
+    await runOwnerOp(cookie, owner, p2, { kind: "deploy", owner, amountMicro: n2.amountMicro, swapsEnabled: false });
+    await tickAt(Date.now());
+    const agents = (await plane("GET", "owners/" + owner + "/agents", cookie, undefined, true)).json.data as AgentView[];
+    expect(agents.filter((a) => a.state === "running")).toHaveLength(2);
+    expect(agentAccount(owner, p2.agentId).positions).toHaveLength(1);
+    expect(s.account.positions).toHaveLength(1); // the manual one, apart
+    // Value is only moved, never made: wallet + main + agents stay near the start, less fees and spread.
+    const q = quotesNow();
+    const total = () => s.walletUsdc + valuation(s.account, q).equity + s.agents.reduce((t, a) => t + valuation(a.account, q).equity, 0);
+    expect(total()).toBeGreaterThan(995);
+    expect(total()).toBeLessThanOrEqual(1000 + 1e-6);
+    // Revoke the running DCA: its position closes at market and what is left moves to the main account.
+    const before = valuation(s.account, q).equity;
+    const r = (await plane("POST", "agents/" + p2.agentId + "/revoke/prepare", cookie, {}, true)).json.data as PreparedOperation;
+    await runOwnerOp(cookie, owner, r, { kind: "revoke", owner, agentKey: p2.agentKey });
+    expect(agentAccount(owner, p2.agentId).positions).toHaveLength(0);
+    expect(agentAccount(owner, p2.agentId).collateral).toBeCloseTo(0, 6);
+    expect(valuation(s.account, q).equity).toBeGreaterThan(before + 270);
+    expect(total()).toBeGreaterThan(990);
   });
 });
 

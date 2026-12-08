@@ -2,10 +2,38 @@
 // The Grid screen's Open orders tab: the resting orders and triggers of the connected wallet's main Phoenix account,
 // where the agent trades (ruling 7), in the Trade screen's table layout. Display only: no cancel here, the agent
 // manages its own orders (Pause or Stop it instead).
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { price, qty, Side, Table, usd } from "../manual/AccountTables";
-import { sameMarket, useAccountBook, type AccountBook } from "../../lib/agent/AgentsTable";
+import { demoAgentsBook, sameMarket, useAccountBook, type AccountBook } from "../../lib/agent/AgentsTable";
+import { createAgentClient } from "../../lib/agent/client";
+import { useDemo } from "../../lib/demo/client";
 import { useWallet } from "../../lib/wallet/WalletProvider";
+
+const agentClient = createAgentClient();
+
+/**
+ * The book the agent screens show: the main account live (where the one agent trades), or in Demo Mode every agent's
+ * own account (manual orders in the main account are not an agent's). Read every 15 s.
+ */
+function useAgentScreenBook(address: string | null): AccountBook | null {
+  const demo = useDemo().status === "on";
+  const main = useAccountBook(address, !demo);
+  const [own, setOwn] = useState<AccountBook | null>(null);
+  useEffect(() => {
+    if (!demo || !address) return;
+    let live = true;
+    const read = () => agentClient.agents(address).then((list) => {
+      if (live) setOwn(demoAgentsBook(list) ?? { equityMicro: null, positions: [], orders: [], triggers: [] });
+    }).catch(() => undefined);
+    void read();
+    const t = setInterval(read, 15_000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [demo, address]);
+  return demo ? (address ? own : null) : main;
+}
 
 const n = (v: string | null | undefined) => (v == null || v === "" ? NaN : Number(v));
 
@@ -61,14 +89,14 @@ export function OpenOrdersTable({ book, market, signedOut }: { book: AccountBook
 /** The Open orders tab body for the connected wallet. */
 export function GridOpenOrders({ market }: { market: string | null }) {
   const { address } = useWallet();
-  const book = useAccountBook(address);
+  const book = useAgentScreenBook(address);
   return <OpenOrdersTable book={book} market={market} signedOut={!address} />;
 }
 
 /** "(15)" after the tab label once the account has been read. */
 export function OpenOrdersCount({ market }: { market: string | null }) {
   const { address } = useWallet();
-  const book = useAccountBook(address);
+  const book = useAgentScreenBook(address);
   if (!book) return null;
   const { orders } = openOrderRows(book, market);
   return <>{" (" + orders.length + ")"}</>;

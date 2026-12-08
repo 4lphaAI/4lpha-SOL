@@ -2,14 +2,15 @@
 // shapes, so web/lib/agent/* and the strategy screens run unchanged on virtual agents. Validation and the strategy
 // catalog stay the live plane's (lib/demo/upstream.ts); prepare, confirm and every owner action act on the demo session.
 import { randomBytes, randomUUID } from "node:crypto";
-import { deposit, isSymbol, swapSpot, valuation, withdraw, withdrawable, type Quotes } from "../exchange";
-import { dec, iso, micro, microPos } from "../format";
+import { cancelOrder, closePosition, deposit, isSymbol, liquidationPrice, newAccount, swapSpot, valuation, withdraw, withdrawable, type Account, type Quotes } from "../exchange";
+import { dec, iso, micro, microPos, price as fmtPrice } from "../format";
+import { lastQuotes } from "../loop";
 import { base58 } from "../address";
 import { err, ok, demoActive, newOperation, settleExpiry, symbolsOf, demoTextSignature, checkSigned, SHARED, type Ctx, type Reply } from "../manual";
 import type { DemoOperation, DemoState } from "../store";
 import { ownerOpTx, swapTx, demoSignatureOf, messageOfWire } from "../tx";
 import { upstream } from "../upstream";
-import { activeAgent, agentEquity } from "./run";
+import { activeAgents, agentEquity, MAX_ACTIVE_AGENTS } from "./run";
 import { isDemoStrategy, log, type DemoAgent } from "./types";
 import { gridInputOf, planGrid } from "./grid";
 import { carryStart, carrySwapIn, carrySwapOut, carryView, carryEntryEligible, type CarrySim } from "./carry";
@@ -25,10 +26,32 @@ const STRATEGY_LABEL: Record<string, string> = { grid: "Grid", "neutral-carry": 
 
 // ------------------------------------------------------------------ views
 
-export function agentViewData(s: DemoState, a: DemoAgent, now: number) {
+/** The agent's own account in the owner-account shape (lib/agent/AgentsTable accountBook), priced at the last snapshot. */
+function bookOf(acct: Account, q: Quotes) {
+  const v = valuation(acct, q);
+  return {
+    equityMicro: microPos(v.equity),
+    positions: acct.positions.map((p) => {
+      const mark = q[p.symbol]?.mark ?? p.entry;
+      const liq = liquidationPrice(acct, p.symbol, q);
+      return { symbol: p.symbol, side: p.size > 0 ? "long" : "short", size: dec(Math.abs(p.size), 8), entryPrice: fmtPrice(p.entry), markPrice: fmtPrice(mark),
+        liquidationPrice: liq === null ? null : fmtPrice(liq), unrealizedPnlMicro: micro(p.size * (mark - p.entry)) };
+    }),
+    orders: acct.orders.map((o) => ({ orderId: o.id, symbol: o.symbol, side: o.side, price: fmtPrice(o.price), size: dec(o.size - o.filled, 8), filled: dec(o.filled, 8), reduceOnly: o.reduceOnly })),
+    triggers: acct.triggers.map((t) => ({ symbol: t.symbol, triggerId: t.id, kind: t.kind, triggerPrice: fmtPrice(t.price), size: null })),
+  };
+}
+
+/** True while the agent still has an account to give back: Withdraw or Revoke is left to do. */
+export function agentOpen(a: DemoAgent): boolean {
+  return a.state !== "preparing" && !a.revoked;
+}
+
+export function agentViewData(s: DemoState, a: DemoAgent, now: number, q: Quotes = lastQuotes()) {
   const n = a.normalized;
   const started = a.startedAt !== null;
   const equity = !started ? null : a.equityUsdc ?? a.amountUsdc;
+  const book = bookOf(a.account, q);
   return {
     agentId: a.agentId, owner: s.owner, account: { portfolioIndex: 0, subaccountIndex: 0 }, agentKey: a.agentKey, state: a.state, heldReason: a.heldReason,
     strategyId: a.strategyId, market: a.market, preset: a.preset, params: (n.params as Record<string, unknown>) ?? {},
@@ -37,7 +60,10 @@ export function agentViewData(s: DemoState, a: DemoAgent, now: number) {
     startedAt: a.startedAt === null ? null : iso(a.startedAt), stoppedAt: a.stoppedAt === null ? null : iso(a.stoppedAt), depositedMicro: micro(a.amountUsdc),
     equityMicro: equity === null ? null : micro(equity), pnlMicro: equity === null ? null : micro(equity - a.amountUsdc),
     valuationAt: a.valuationAt === null ? null : iso(a.valuationAt), finalEquity: a.finalEquity,
-    fundingEarnedMicro: null, feesPaidMicro: null, bufferMicro: null, marginHealth: null, positions: [], collateral: [],
+    fundingEarnedMicro: null, feesPaidMicro: null, bufferMicro: null, marginHealth: null, positions: book.positions, collateral: [],
+    // Demo Mode only: the agent's own account (its table row reads it instead of the main account), and whether
+    // Withdraw or Revoke is still open for it (each demo agent has its own account, so not only the newest one).
+    demoBook: book, demoOpen: agentOpen(a),
     swap: a.strategyId === "neutral-carry" ? carryView(a.sim.carry as CarrySim | undefined) : a.strategyId === "regime" ? carryView(a.sim.carry as CarrySim | undefined) : null,
     dca: a.strategyId === "futures-dca" ? dcaView(a, now) : null,
     regime: a.strategyId === "regime" ? regimeView(a, now) : null,
@@ -114,10 +140,24 @@ export function phoenixVerify(c: Ctx, body: Record<string, unknown>): Reply {
 
 // ------------------------------------------------------------------ validate (live plane), prepare, confirm
 
+/** The plane's permission lines, said for a demo agent (its own account; manual trading stays open beside it). */
+export function demoPermissions(list: unknown): unknown {
+  if (!Array.isArray(list)) return list;
+  return list.map((p) => {
+    if (!p || typeof p !== "object" || typeof (p as { text?: unknown }).text !== "string") return p;
+    const text = (p as { text: string }).text;
+    if (/^Do not trade by hand/i.test(text)) return { ...p, text: "Demo Mode: this agent has its own account, so you can run several agents and keep trading by hand." };
+    return { ...p, text: text.replace(/from your main Phoenix account/g, "from this agent's own demo account") };
+  });
+}
+
 export async function validate(_c: Ctx, raw: string): Promise<Reply> {
   const u = await upstream("POST", "drafts/validate", raw);
   try {
     const j = JSON.parse(u.body) as { data?: unknown; error?: { code: string; message: string }; meta?: Record<string, unknown> };
+    if (j.data && typeof j.data === "object" && "permissions" in j.data) {
+      j.data = { ...(j.data as Record<string, unknown>), permissions: demoPermissions((j.data as { permissions: unknown }).permissions) };
+    }
     return { status: u.status, ...(j.error ? { error: j.error } : { data: j.data }), ...(j.meta ? { meta: j.meta } : {}) };
   } catch {
     return err(502, "unavailable", "The 4lpha service returned an unreadable answer.");
@@ -132,13 +172,16 @@ function openOwnerOp(s: DemoState, now: number): DemoOperation | null {
   return null;
 }
 
-function delegated(s: DemoState): DemoAgent | null {
-  return s.agents.find((a) => a.state === "stopped" && !a.revoked) ?? null;
+/** A new agent account: registered, empty (funded when the start is signed). */
+function agentAccount(now: number): Account {
+  const a = newAccount(now);
+  a.registered = true;
+  return a;
 }
 
-function accountEmpty(s: DemoState): boolean {
-  const a = s.account;
-  return !a.positions.length && !a.orders.length && !a.triggers.length && !Object.keys(a.spot).length;
+/** An account with nothing left in it but USDC. */
+function flat(a: Account): boolean {
+  return !a.positions.length && !a.orders.length && !a.triggers.length && !Object.values(a.spot).some((x) => (x ?? 0) > 1e-12);
 }
 
 function sameJson(a: unknown, b: unknown): boolean {
@@ -146,11 +189,14 @@ function sameJson(a: unknown, b: unknown): boolean {
   return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
 }
 
-function deploySummary(strategy: string, depositMicro: string, agentKey: string, extra: string[]): string[] {
+function deploySummary(strategy: string, depositMicro: string, fromMainMicro: string, agentKey: string, extra: string[]): string[] {
+  const fromMain = Number(fromMainMicro) / 1e6;
+  const fromWallet = Number(depositMicro) / 1e6;
   return [
-    BigInt(depositMicro) > 0n ? "Deposits " + dec(Number(depositMicro) / 1e6, 6) + " USDC from your wallet into your Phoenix account." : "Deposits nothing: the USDC is already in your Phoenix account.",
-    "Lets 4lpha's agent key " + agentKey.slice(0, 4) + "..." + agentKey.slice(-4) + " trade in your main Phoenix account. It cannot withdraw.",
-    "Do not trade by hand in this account while the " + (STRATEGY_LABEL[strategy] ?? strategy) + " agent runs.",
+    "Funds this " + (STRATEGY_LABEL[strategy] ?? strategy) + " agent's own demo account with " +
+      [fromMain > 0 ? dec(fromMain, 6) + " USDC from your main Phoenix account" : "", fromWallet > 0 ? dec(fromWallet, 6) + " USDC from your wallet" : ""].filter(Boolean).join(" and ") + ".",
+    "Lets 4lpha's agent key " + agentKey.slice(0, 4) + "..." + agentKey.slice(-4) + " trade in that account only. It cannot withdraw.",
+    "Demo Mode: each agent has its own account, so you can run several and keep trading by hand.",
     ...extra,
   ];
 }
@@ -160,10 +206,8 @@ export async function prepareDeploy(c: Ctx, body: Record<string, unknown>): Prom
   const strategyId = body.strategyId;
   if (!isDemoStrategy(strategyId) || !isSymbol(body.market)) return err(400, "validation_failed", "Unknown strategy or market.");
   if (openOwnerOp(c.s, c.now)) return err(409, "operation_pending", "Another transaction is waiting for your signature.");
-  if (activeAgent(c.s)) return err(409, "agent_exists", "An agent is already active. Stop it before you start another.");
+  if (activeAgents(c.s).length >= MAX_ACTIVE_AGENTS) return err(409, "agent_exists", "Demo Mode runs up to " + MAX_ACTIVE_AGENTS + " agents at once. Stop one before you start another.");
   if (!c.s.account.registered) return err(409, "trader_not_activated", "Open your Phoenix account first.");
-  if (delegated(c.s)) return err(409, "account_delegated", "Your account is still delegated to the last agent. Withdraw or revoke it first.");
-  if (!accountEmpty(c.s)) return err(409, "main_account_not_empty", "Close your positions, orders and triggers in the main account before starting an agent.");
   // The live plane validates the draft again; the prepared draft must be exactly what it returns.
   const v = await validate(c, JSON.stringify(stripNormalized(body)));
   const vd = v.data as { ok?: boolean; normalized?: Record<string, unknown>; permissions?: unknown[]; estimate?: Record<string, unknown>; errors?: unknown[] } | undefined;
@@ -174,10 +218,19 @@ export async function prepareDeploy(c: Ctx, body: Record<string, unknown>): Prom
     return err(409, "entry_not_eligible", "Funding does not meet the entry rule now (7-day average above 5 % a year). Nothing was started.");
   }
   if ((strategyId === "neutral-carry" || strategyId === "regime") && !c.s.phoenixSession) return err(409, "phoenix_session_missing", "Sign in to Phoenix first.");
+  // Free USDC in the main account first (as live counts the USDC already there), the rest from the wallet.
   const amount = Number(body.amountMicro) / 1e6;
-  const quoteCash = Math.max(0, c.s.account.collateral);
-  const depositUsdc = Math.max(0, Math.round((amount - quoteCash) * 1e6) / 1e6);
-  if (depositUsdc > c.s.walletUsdc + 1e-9) return err(400, "validation_failed", "Your wallet does not hold enough USDC for this start.", { errors: [{ field: "amountMicro", rule: "wallet_usdc", message: "Your demo wallet holds " + c.s.walletUsdc.toFixed(2) + " USDC." }] });
+  // With open positions or orders the main account's free USDC moves with the price until the start is signed: keep 5 %
+  // of it back, so the start does not fail on a small move (it is checked again when it runs).
+  const main = c.s.account;
+  const free = withdrawable(main, await c.quotes(symbolsOf(main)));
+  const mainFree = Math.floor((main.positions.length || main.orders.length ? free * 0.95 : free) * 1e6) / 1e6;
+  const fromMainUsdc = Math.min(amount, mainFree);
+  const depositUsdc = Math.max(0, Math.round((amount - fromMainUsdc) * 1e6) / 1e6);
+  if (depositUsdc > c.s.walletUsdc + 1e-9) {
+    const have = (mainFree + c.s.walletUsdc).toFixed(2);
+    return err(400, "validation_failed", "Your demo wallet and main account do not hold enough free USDC for this start.", { errors: [{ field: "amountMicro", rule: "wallet_usdc", message: "You have " + have + " free USDC (wallet plus main account)." }] });
+  }
   const agentId = "ag_" + randomUUID();
   const agentKey = base58(randomBytes(32));
   const operationId = "op_" + randomUUID();
@@ -186,22 +239,23 @@ export async function prepareDeploy(c: Ctx, body: Record<string, unknown>): Prom
   const tx = await ownerOpTx({ kind: "deploy", owner: c.s.owner, agentKey, depositMicro: BigInt(depositMicro), swapsEnabled });
   const agent: DemoAgent = {
     agentId, agentKey, strategyId, market: body.market, preset: typeof body.preset === "string" ? body.preset : strategyId === "futures-dca" ? String(body.shape ?? "") : null,
-    normalized: body, state: "preparing", heldReason: null, createdAt: c.now, startedAt: null, stoppedAt: null, amountUsdc: amount, baselineUsdc: 0,
+    normalized: body, state: "preparing", heldReason: null, createdAt: c.now, startedAt: null, stoppedAt: null, amountUsdc: amount, account: agentAccount(c.now),
     equityUsdc: null, valuationAt: null, finalEquity: false, activity: [], withdrawn: false, revoked: false, sim: {}, request: "none",
   };
   c.s.agents.push(agent);
-  // Bounded history: every agent that is not stopped, plus the newest 50 stopped ones.
-  const stopped = c.s.agents.filter((x) => x.state === "stopped").sort((x, y) => y.createdAt - x.createdAt);
+  // Bounded history: every agent that is not stopped or still holds its account, plus the newest 50 stopped ones.
+  const stopped = c.s.agents.filter((x) => x.state === "stopped" && !agentOpen(x)).sort((x, y) => y.createdAt - x.createdAt);
   const drop = new Set(stopped.slice(50).map((x) => x.agentId));
   if (drop.size) c.s.agents = c.s.agents.filter((x) => !drop.has(x.agentId));
   const extra: string[] = [];
   const est = vd.estimate ?? {};
   if (strategyId === "grid" && typeof est.qtyPerOrder === "string") extra.push("Places " + est.buyOrders + " buys and " + est.sellOrders + " sells of " + est.qtyPerOrder + " " + body.market + "; worst loss at the stops about " + dec(Number(est.worstLossAtStopMicro ?? 0) / 1e6, 2) + " USDC.");
   if (strategyId === "futures-dca") extra.push("Opens a " + String(body.side) + " round with a take profit and a stop loss on every round.");
-  const op = newOperation(c.s, operationId, "deploy", { txId: "start-1", agentId, depositMicro, swapsEnabled }, tx.messageBase64, c.now);
+  const fromMainMicro = micro(fromMainUsdc);
+  const op = newOperation(c.s, operationId, "deploy", { txId: "start-1", agentId, depositMicro, fromMainMicro, swapsEnabled }, tx.messageBase64, c.now);
   const prepared = {
     operationId, kind: "deploy", agentId, account: { portfolioIndex: 0, subaccountIndex: 0 }, agentKey, permissions: vd.permissions ?? [],
-    transactions: [{ id: "start-1", base64: tx.wireBase64, summary: deploySummary(strategyId, depositMicro, agentKey, extra) }],
+    transactions: [{ id: "start-1", base64: tx.wireBase64, summary: deploySummary(strategyId, depositMicro, fromMainMicro, agentKey, extra) }],
     expected: { depositMicro, positionAuthority: agentKey, swapsEnabled, programs: [...new Set(tx.template.map((t) => t.programId))], instructions: { "start-1": tx.template }, feePayer: c.s.owner, signers: [c.s.owner], messageBase64: tx.messageBase64 },
     expiresAt: iso(op.expiresAt),
   };
@@ -241,22 +295,21 @@ export async function prepareOwnerOp(c: Ctx, agentId: string, action: "withdraw"
   const a = c.s.agents.find((x) => x.agentId === agentId);
   if (!a) return demoActive();
   if (!c.s.signedIn) return err(401, "unauthorized", "Sign in with your wallet first.");
-  const current = [...c.s.agents].sort((x, y) => y.createdAt - x.createdAt)[0];
-  if (action !== "swap" && current?.agentId !== a.agentId) return err(409, "agent_exists", "This is not your current agent.");
+  if (action !== "swap" && !agentOpen(a)) return err(400, "validation_failed", "This agent has already given its account back.", { errors: [{ field: "agent", rule: "not_delegated", message: "Nothing left to withdraw or revoke." }] });
   if (openOwnerOp(c.s, c.now)) return err(409, "operation_pending", "Another transaction is waiting for your signature.");
   const operationId = "op_" + randomUUID();
   if (action === "withdraw") {
-    if (c.s.agents.some((x) => x.state !== "stopped")) return err(409, "agent_not_stopped", "Stop the agent and wait until it is stopped before you withdraw.");
-    if (!accountEmpty(c.s)) return err(409, "main_account_not_empty", "Close everything in the main account before you withdraw.");
-    const q = await c.quotes(symbolsOf(c.s.account));
-    const amount = Math.floor(withdrawable(c.s.account, q) * 1e6) / 1e6;
+    if (a.state !== "stopped") return err(409, "agent_not_stopped", "Stop the agent and wait until it is stopped before you withdraw.");
+    if (!flat(a.account)) return err(409, "main_account_not_empty", "This agent's account still holds positions, orders or spot. Revoke moves them to your main account.");
+    const q = await c.quotes(symbolsOf(a.account));
+    const amount = Math.floor(withdrawable(a.account, q) * 1e6) / 1e6;
     if (!(amount > 0)) return err(400, "validation_failed", "There is nothing to withdraw.", { errors: [{ field: "amountMicro", rule: "nothing_to_withdraw", message: "There is nothing to withdraw." }] });
     const withdrawMicro = micro(amount);
     const tx = await ownerOpTx({ kind: "withdraw", owner: c.s.owner, withdrawMicro: BigInt(withdrawMicro) });
     const op = newOperation(c.s, operationId, "withdraw", { txId: "withdraw-1", agentId, withdrawMicro }, tx.messageBase64, c.now);
     op.result = {
       operationId, kind: "withdraw", agentId, account: { portfolioIndex: 0, subaccountIndex: 0 }, agentKey: a.agentKey, permissions: [],
-      transactions: [{ id: "withdraw-1", base64: tx.wireBase64, summary: ["Withdraws " + dec(amount, 6) + " USDC from your Phoenix account to your wallet.", "Returns the trading permission to your wallet."] }],
+      transactions: [{ id: "withdraw-1", base64: tx.wireBase64, summary: ["Withdraws " + dec(amount, 6) + " USDC from this agent's demo account to your wallet.", "Returns the trading permission to your wallet."] }],
       expected: { withdrawMicro, positionAuthority: c.s.owner, programs: [...new Set(tx.template.map((t) => t.programId))], instructions: { "withdraw-1": tx.template }, feePayer: c.s.owner, signers: [c.s.owner], messageBase64: tx.messageBase64 },
       expiresAt: iso(op.expiresAt),
     };
@@ -268,7 +321,7 @@ export async function prepareOwnerOp(c: Ctx, agentId: string, action: "withdraw"
     const op = newOperation(c.s, operationId, "revoke", { txId: "revoke-1", agentId }, tx.messageBase64, c.now);
     op.result = {
       operationId, kind: "revoke", agentId, account: { portfolioIndex: 0, subaccountIndex: 0 }, agentKey: a.agentKey, permissions: [],
-      transactions: [{ id: "revoke-1", base64: tx.wireBase64, summary: ["Returns the trading permission to your wallet. The agent stops; nothing is withdrawn."] }],
+      transactions: [{ id: "revoke-1", base64: tx.wireBase64, summary: ["Returns the trading permission to your wallet. The agent stops; nothing is withdrawn.", "Demo Mode: what this agent's account holds moves to your main Phoenix account, with its positions closed at market."] }],
       expected: { positionAuthority: c.s.owner, programs: [...new Set(tx.template.map((t) => t.programId))], instructions: { "revoke-1": tx.template }, feePayer: c.s.owner, signers: [c.s.owner], messageBase64: tx.messageBase64 },
       expiresAt: iso(op.expiresAt),
     };
@@ -289,12 +342,12 @@ export async function prepareOwnerOp(c: Ctx, agentId: string, action: "withdraw"
   if (kind === "swap_in") {
     if (carry.swapInDeadline !== null && c.now > carry.swapInDeadline) return err(409, "swap_in_expired", "The swap was not signed in time.");
     if (!(await carryEntryEligible(a.market))) return err(409, "entry_not_eligible", "Funding does not meet the entry rule now (7-day average above 5 % a year). Nothing was swapped.");
-    const base = Math.min(a.amountUsdc, Math.max(0, c.s.account.collateral));
+    const base = Math.min(a.amountUsdc, Math.max(0, a.account.collateral));
     const usdcIn = Math.floor((base * (10_000 - carry.bufferBps)) / 10_000 * 1e6);
     amountIn = BigInt(usdcIn);
     fairOut = BigInt(Math.floor((usdcIn / 1e6 / quote.mark) * 10 ** asset.decimals));
   } else {
-    const atoms = Math.floor(Math.min(c.s.account.spot[a.market] ?? 0, carry.remaining) * 10 ** asset.decimals);
+    const atoms = Math.floor(Math.min(a.account.spot[a.market] ?? 0, carry.remaining) * 10 ** asset.decimals);
     if (atoms <= 0) return err(400, "validation_failed", "There is no spot to swap back.", { errors: [{ field: "agent", rule: "nothing_to_swap", message: "No spot to swap back." }] });
     amountIn = BigInt(atoms);
     fairOut = BigInt(Math.floor((atoms / 10 ** asset.decimals) * quote.mark * 1e6));
@@ -420,22 +473,21 @@ async function executeOwnerOp(c: Ctx, op: DemoOperation) {
   const a = s.agents.find((x) => x.agentId === op.payload.agentId);
   try {
     if (!a) throw new Error("The agent is gone.");
-    const q: Quotes = await c.quotes([a.market, ...symbolsOf(s.account)], [a.market]);
+    const q: Quotes = await c.quotes([...new Set([a.market, ...symbolsOf(s.account), ...symbolsOf(a.account)])], [a.market]);
     if (op.kind === "deploy") {
       const dep = Number(op.payload.depositMicro) / 1e6;
+      const fromMain = Number(op.payload.fromMainMicro ?? 0) / 1e6;
       if (dep > s.walletUsdc + 1e-9) throw new Error("Your demo wallet does not hold enough USDC.");
-      if (dep > 0) {
-        s.walletUsdc -= dep;
-        deposit(s.account, dep, c.now, "demo");
-      }
-      const equity = valuation(s.account, q).equity;
-      a.baselineUsdc = Math.max(0, equity - a.amountUsdc);
+      // Checked again now: the main account may have traded since the review.
+      if (fromMain > withdrawable(s.account, q) + 1e-6) throw new Error("Your main Phoenix account no longer has " + dec(fromMain, 2) + " free USDC. Review the start again.");
+      if (fromMain > 0) withdraw(s.account, q, fromMain, c.now, "demo");
+      if (dep > 0) s.walletUsdc -= dep;
+      deposit(a.account, fromMain + dep, c.now, "demo");
+      const equity = valuation(a.account, q).equity;
       a.startedAt = c.now;
-      a.equityUsdc = Math.min(equity, a.amountUsdc);
+      a.equityUsdc = equity;
       a.valuationAt = c.now;
-      const deployed = dep > 0
-        ? "Deployed: deposited " + dec(dep, 2) + " USDC and gave the agent key trading permission in your main Phoenix account."
-        : "Deployed: gave the agent key trading permission in your main Phoenix account.";
+      const deployed = "Deployed: funded its own demo account with " + dec(fromMain + dep, 2) + " USDC and gave the agent key trading permission there.";
       if (a.strategyId === "neutral-carry") {
         a.sim.carry = carryStart(a, c.now, false);
         a.state = "held";
@@ -459,8 +511,10 @@ async function executeOwnerOp(c: Ctx, op: DemoOperation) {
       }
     } else if (op.kind === "withdraw") {
       const amount = Number(op.payload.withdrawMicro) / 1e6;
-      withdraw(s.account, q, amount, c.now, "demo");
+      withdraw(a.account, q, amount, c.now, "demo");
       s.walletUsdc += amount;
+      // Dust left by the floor to whole micro-USDC goes to the main account, so the agent account ends empty.
+      sweepToMain(s, a, q, c.now);
       a.withdrawn = true;
       a.revoked = true;
       log(a, "withdrawn", "Withdrew " + dec(amount, 2) + " USDC to your wallet.", c.now);
@@ -468,6 +522,10 @@ async function executeOwnerOp(c: Ctx, op: DemoOperation) {
     } else if (op.kind === "revoke") {
       a.revoked = true;
       if (a.state !== "stopped") {
+        // Live keeps the positions in the main account; here they close at market first, then the account moves over.
+        for (const o of [...a.account.orders]) cancelOrder(a.account, o.id, c.now);
+        a.account.triggers = [];
+        for (const p of [...a.account.positions]) closePosition(a.account, q, p.symbol, c.now, a.agentId);
         a.state = "stopped";
         a.heldReason = null;
         a.stoppedAt = a.stoppedAt ?? c.now;
@@ -477,22 +535,23 @@ async function executeOwnerOp(c: Ctx, op: DemoOperation) {
         const carry = a.sim.carry as CarrySim | undefined;
         if (carry) carry.phase = "done";
       }
-      log(a, "revoked", "Trading permission returned to your wallet.", c.now);
+      const moved = sweepToMain(s, a, q, c.now);
+      log(a, "revoked", "Trading permission returned to your wallet." + (moved ? " " + moved : ""), c.now);
     } else if (op.kind === "swap_in") {
       const usdcIn = Number(op.payload.amountIn) / 1e6;
       const quote = q[a.market];
       if (!quote) throw new Error("No live price.");
       const base = usdcIn / quote.mark;
-      swapSpot(s.account, q, a.market, "buy", base, c.now, a.agentId);
+      swapSpot(a.account, q, a.market, "buy", base, c.now, a.agentId);
       if (a.strategyId === "regime") regimeSwapIn(a, base, c.now);
       else carrySwapIn(a, base, usdcIn, c.now);
     } else if (op.kind === "swap_out") {
       const asset = SWAP_ASSETS[a.market as SwapMarket];
       const base = Number(op.payload.amountIn) / 10 ** asset.decimals;
-      const held = s.account.spot[a.market] ?? 0;
-      swapSpot(s.account, q, a.market, "sell", Math.min(base, held), c.now, a.agentId);
-      if (a.strategyId === "regime") regimeSwapOut(a, Math.min(base, held), c.now, s.account.spot[a.market] ?? 0);
-      else carrySwapOut(a, Math.min(base, held), c.now, s.account.spot[a.market] ?? 0);
+      const held = a.account.spot[a.market] ?? 0;
+      swapSpot(a.account, q, a.market, "sell", Math.min(base, held), c.now, a.agentId);
+      if (a.strategyId === "regime") regimeSwapOut(a, Math.min(base, held), c.now, a.account.spot[a.market] ?? 0);
+      else carrySwapOut(a, Math.min(base, held), c.now, a.account.spot[a.market] ?? 0);
     }
     op.status = "confirmed";
   } catch (e) {
@@ -502,8 +561,32 @@ async function executeOwnerOp(c: Ctx, op: DemoOperation) {
       a.state = "stopped";
       a.stoppedAt = c.now;
       a.revoked = true;
+      log(a, "failed", "Did not start: " + op.error + " Nothing moved.", c.now);
     }
   }
+}
+
+/**
+ * Moves what is left in an agent's account (USDC and spot collateral; positions must be closed) to the main account and
+ * empties it. Returns a sentence for the activity, or "" when nothing moved.
+ */
+function sweepToMain(s: DemoState, a: DemoAgent, q: Quotes, now: number): string {
+  const acct = a.account;
+  const parts: string[] = [];
+  const usdc = withdrawable(acct, q);
+  if (usdc > 1e-6) {
+    withdraw(acct, q, usdc, now, "demo");
+    deposit(s.account, usdc, now, "demo");
+    parts.push(dec(usdc, 2) + " USDC");
+  }
+  for (const [sym, size] of Object.entries(acct.spot) as [keyof typeof acct.spot, number | undefined][]) {
+    if (!size || size <= 1e-12) continue;
+    s.account.spot[sym] = (s.account.spot[sym] ?? 0) + size;
+    s.account.registered = true;
+    parts.push(dec(size, 8) + " " + sym);
+    delete acct.spot[sym];
+  }
+  return parts.length ? "Moved " + parts.join(" and ") + " to your main Phoenix account." : "";
 }
 
 /** Unsigned deploys that expired leave the agent "Did not start", as the plane does. */

@@ -97,7 +97,7 @@ export function carrySwapOut(a: DemoAgent, sold: number, now: number, spotLeft: 
 
 /** One carry tick for a standalone agent or a Smart Switch leg. Returns "done" once the leg is flat in USDC. */
 export async function tickCarry(s: DemoState, a: DemoAgent, sim: CarrySim, q: Quotes, now: number, stopping: boolean): Promise<"running" | "done" | "expired"> {
-  const acct = s.account;
+  const acct = a.account;
   const quote = q[a.market];
   const spot = acct.spot[a.market] ?? 0;
   const p = position(acct, a.market);

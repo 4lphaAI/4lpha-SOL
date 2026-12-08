@@ -6,7 +6,7 @@ import { setDemoDeps } from "../lib/demo/deps";
 import { decideFunding, windowsOf } from "../lib/demo/agents/funding";
 import { adxAtr, classify, regimeStart, stepRegime, type RegimeSim } from "../lib/demo/agents/regime";
 import { createSession } from "../lib/demo/store";
-import { deposit, type Quote, type Quotes, type Symbol } from "../lib/demo/exchange";
+import { deposit, newAccount, type Quote, type Quotes, type Symbol } from "../lib/demo/exchange";
 import type { DemoAgent } from "../lib/demo/agents/types";
 import type { GridSim } from "../lib/demo/agents/grid";
 import { demoChatClose, demoChatExecute, mirrorPaper } from "../lib/demo/copilot";
@@ -78,11 +78,13 @@ describe("demo Smart Switch indicators", () => {
 
   it("starts the Grid leg at the next hour after the first check on a range", async () => {
     const s = createSession("192.0.2.10");
-    deposit(s.account, 50, Date.now(), "demo");
+    deposit(s.account, 30, Date.now(), "demo");
+    const own = newAccount(Date.now());
+    deposit(own, 20, Date.now(), "demo");
     const agent: DemoAgent = {
       agentId: "ag_" + randomUUID(), agentKey: "Agent1111111111111111111111111111111111111", strategyId: "regime", market: "SOL", preset: "standard",
       normalized: { strategyId: "regime", market: "SOL", preset: "standard", params: { bufferBps: 2000 }, amountMicro: "20000000" },
-      state: "running", heldReason: null, createdAt: Date.now(), startedAt: Date.now(), stoppedAt: null, amountUsdc: 20, baselineUsdc: 30,
+      state: "running", heldReason: null, createdAt: Date.now(), startedAt: Date.now(), stoppedAt: null, amountUsdc: 20, account: own,
       equityUsdc: 20, valuationAt: null, finalEquity: false, activity: [], withdrawn: false, revoked: false, sim: {}, request: "none",
     };
     s.agents.push(agent);
@@ -124,17 +126,19 @@ describe("demo chat orders (one balance for the ticket and the chat)", () => {
     expect(s.account.positions).toHaveLength(0);
   });
 
-  it("refuses a chat order while an agent holds the account", async () => {
+  it("places a chat order beside a running agent (the agent trades in its own account)", async () => {
     const s = createSession("192.0.2.12");
     s.account.registered = true;
     deposit(s.account, 300, Date.now(), "demo");
-    s.agents.push({ agentId: "ag_" + randomUUID(), state: "running" } as DemoAgent);
+    const own = newAccount(Date.now());
+    s.agents.push({ agentId: "ag_" + randomUUID(), state: "running", account: own } as DemoAgent);
     const session = chatSession();
     const orderId = "ord_" + randomUUID();
     session.orderState.orders[orderId] = { fields: { symbol: "SOL", side: "long", size: { value: "50", unit: "usd_margin" } }, text: "long $50 SOL", createdAt: Date.now() } as never;
     const r = await demoChatExecute(s, session, orderId);
-    expect(r?.status).toBe("rejected");
-    expect(s.account.positions).toHaveLength(0);
+    expect(r?.status).toBe("filled");
+    expect(s.account.positions).toHaveLength(1);
+    expect(own.positions).toHaveLength(0);
   });
 });
 
@@ -143,14 +147,15 @@ describe("demo Futures DCA after a long fill history (audit regression)", () => 
     const { dcaStart, stepDca } = await import("../lib/demo/agents/dca");
     const s = createSession("192.0.2.13");
     s.account.registered = true;
-    deposit(s.account, 500, Date.now(), "demo");
-    // 450 old fills on another market fill the capped list (ids grow, the list keeps the last 400).
-    for (let i = 0; i < 450; i++) s.account.fills.push({ id: String(s.account.nextId++), orderId: "x", symbol: "BTC", side: "buy", price: 1, size: 1, feeUsdc: 0, role: "taker", realizedUsdc: 0, at: 0, source: "manual", reason: "order" });
-    s.account.fills.splice(0, s.account.fills.length - 400);
+    const own = newAccount(Date.now());
+    deposit(own, 200, Date.now(), "demo");
+    // 450 old fills fill the agent account's capped list (ids grow, the list keeps the last 400).
+    for (let i = 0; i < 450; i++) own.fills.push({ id: String(own.nextId++), orderId: "x", symbol: "BTC", side: "buy", price: 1, size: 1, feeUsdc: 0, role: "taker", realizedUsdc: 0, at: 0, source: "manual", reason: "order" });
+    own.fills.splice(0, own.fills.length - 400);
     const agent: DemoAgent = {
       agentId: "ag_" + randomUUID(), agentKey: "Agent1111111111111111111111111111111111111", strategyId: "futures-dca", market: "SOL", preset: "balanced",
       normalized: { strategyId: "futures-dca", market: "SOL", side: "long", shape: "balanced", params: { leverage: 2, stepBps: 100, stepScalePct: 100, adds: 8, baseWeight: 30, addWeight: 15, takeProfitBps: 120, stopLossBps: 1200 }, amountMicro: "200000000" },
-      state: "running", heldReason: null, createdAt: Date.now(), startedAt: Date.now(), stoppedAt: null, amountUsdc: 200, baselineUsdc: 300,
+      state: "running", heldReason: null, createdAt: Date.now(), startedAt: Date.now(), stoppedAt: null, amountUsdc: 200, account: own,
       equityUsdc: 200, valuationAt: null, finalEquity: false, activity: [], withdrawn: false, revoked: false, sim: {}, request: "none",
     };
     s.agents.push(agent);
@@ -158,9 +163,10 @@ describe("demo Futures DCA after a long fill history (audit regression)", () => 
     const { tick } = await import("../lib/demo/exchange");
     const t0 = Date.now();
     await stepDca(s, agent, quotes(), t0);
-    expect(s.account.positions).toHaveLength(1);
+    expect(own.positions).toHaveLength(1);
+    expect(s.account.positions).toHaveLength(0);
     mark = 101.5;
-    tick(s.account, quotes(), t0 + 3000);
+    tick(own, quotes(), t0 + 3000);
     await stepDca(s, agent, quotes(), t0 + 3000);
     const sim = agent.sim.dca as { roundNo: number; roundsSettled: number };
     expect(sim.roundsSettled).toBe(1);

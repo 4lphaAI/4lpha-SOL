@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { rename, writeFile } from "node:fs/promises";
 import { demoAddress } from "./address";
 import { newAccount, type Account } from "./exchange";
+import { log as agentLog } from "./agents/types";
 import type { DemoAgent } from "./agents/types";
 
 export const DEMO_COOKIE = "__Host-4lpha-demo";
@@ -58,6 +59,8 @@ interface Registry {
   created: Map<string, number[]>;
   savedAt: number;
   loaded: boolean;
+  /** Sessions held in memory across a code reload get the per-agent account migration once. */
+  agentAccounts?: boolean;
 }
 
 const g = globalThis as unknown as { __4lphaDemo?: Registry };
@@ -67,6 +70,10 @@ function registry(): Registry {
   if (!r.loaded) {
     r.loaded = true;
     load(r);
+  }
+  if (!r.agentAccounts) {
+    r.agentAccounts = true;
+    for (const s of r.sessions.values()) migrateAgents(s);
   }
   return r;
 }
@@ -147,8 +154,8 @@ export function createSession(ip: string, now = Date.now()): DemoState {
   let owner = demoAddress((n) => randomBytes(n));
   while (r.byOwner.has(owner)) owner = demoAddress((n) => randomBytes(n));
   const s: DemoState = {
-    sid, owner, createdAt: now, lastSeen: now, walletUsdc: START_WALLET_USDC, walletSol: START_WALLET_SOL, signedIn: false, phoenixSession: false,
-    account: newAccount(now), agents: [], operations: {}, chatOrders: {}, pnlLog: [],
+    sid, owner, createdAt: now, lastSeen: now, walletUsdc: START_WALLET_USDC, walletSol: START_WALLET_SOL, ...ready(now),
+    agents: [], operations: {}, chatOrders: {}, pnlLog: [],
   };
   r.sessions.set(sid, s);
   r.byOwner.set(owner, sid);
@@ -167,13 +174,21 @@ export function endSession(sid: string) {
   sh.phoenixNonces.delete(sid);
 }
 
-/** Starts the account over: same session and address, fresh wallet balance, no account, no agents. */
+/**
+ * A demo starts ready to use, with no wallet step (operator, 2026-12-08): signed in to 4lpha and to Phoenix, and an open,
+ * empty Phoenix account. The demo cookie is the identity; nothing a sign-in would prove is needed here.
+ */
+function ready(now: number): Pick<DemoState, "signedIn" | "phoenixSession" | "account"> {
+  const account = newAccount(now);
+  account.registered = true;
+  return { signedIn: true, phoenixSession: true, account };
+}
+
+/** Starts the account over: same session and address, fresh wallet balance, an empty account, no agents. */
 export function resetSession(s: DemoState, now = Date.now()) {
   s.walletUsdc = START_WALLET_USDC;
   s.walletSol = START_WALLET_SOL;
-  s.signedIn = false;
-  s.phoenixSession = false;
-  s.account = newAccount(now);
+  Object.assign(s, ready(now));
   s.agents = [];
   s.operations = {};
   s.chatOrders = {};
@@ -197,6 +212,27 @@ function file(): string | null {
   return f ? f : null;
 }
 
+/**
+ * Agents from before per-agent accounts (they traded in the main account) have no account of their own: they are
+ * stopped, and what they left stays in the main account, which the owner now trades by hand.
+ */
+export function migrateAgents(s: DemoState, now = Date.now()) {
+  for (const a of s.agents) {
+    if (a.account && typeof a.account === "object" && Array.isArray(a.account.positions)) continue;
+    a.account = newAccount(now);
+    a.account.registered = true;
+    if (a.state !== "stopped") {
+      a.state = "stopped";
+      a.heldReason = null;
+      a.stoppedAt = now;
+      a.finalEquity = true;
+      agentLog(a, "stopped", "Stopped by a Demo Mode update. What it held stays in your main account.", now);
+    }
+    a.revoked = true;
+    a.withdrawn = true;
+  }
+}
+
 function load(r: Registry) {
   const f = file();
   if (!f) return;
@@ -208,6 +244,7 @@ function load(r: Registry) {
       s.pnlLog = Array.isArray(s.pnlLog) ? s.pnlLog : [];
       s.chatOrders = s.chatOrders && typeof s.chatOrders === "object" ? s.chatOrders : {};
       s.operations = s.operations && typeof s.operations === "object" ? s.operations : {};
+      migrateAgents(s);
       r.sessions.set(s.sid, s);
       r.byOwner.set(s.owner, s.sid);
     }

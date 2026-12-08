@@ -129,6 +129,15 @@ export default function WalletButton() {
     return () => window.removeEventListener("pointerdown", onDown);
   }, [open]);
 
+  // An ended demo session has no demo wallet to connect: offer a new demo instead.
+  if (!address && demo.status === "expired") {
+    return (
+      <button type="button" className="fl-btn fl-btn--primary" disabled={demo.busy} onClick={() => void demo.start("/")}>
+        {"Start a new demo"}
+      </button>
+    );
+  }
+
   if (!address) {
     return (
       <>

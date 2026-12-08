@@ -102,11 +102,11 @@ export function gridInputOf(n: Record<string, unknown>): GridInput | null {
   return { lower, upper, G, stopLower, stopUpper, leverage: Math.max(1, Number(params?.leverage ?? 1)), amount };
 }
 
-function cancelAll(s: DemoState, g: GridSim, now: number) {
+function cancelAll(a: DemoAgent, g: GridSim, now: number) {
   for (const slot of g.slots) {
     if (slot.state === "resting" && slot.orderId) {
       try {
-        cancelOrder(s.account, slot.orderId, now);
+        cancelOrder(a.account, slot.orderId, now);
       } catch {
         // Already gone (filled this tick): the fill pass re-arms it next time.
       }
@@ -128,7 +128,7 @@ function rearm(g: GridSim, k: number, side: "buy" | "sell") {
 /** One tick of a Grid (standalone agent or Smart Switch leg). Returns true once the grid is flat and finished. */
 export async function tickGrid(s: DemoState, a: DemoAgent, g: GridSim, q: Quotes, now: number, request: DemoAgent["request"]): Promise<boolean> {
   const quote = q[a.market];
-  const acct = s.account;
+  const acct = a.account;
   if (request === "stop" && g.phase !== "stopped" && g.phase !== "stopped_out") {
     g.phase = "stopping";
     g.stopReason = g.stopReason ?? "user_stop";
@@ -166,7 +166,7 @@ export async function tickGrid(s: DemoState, a: DemoAgent, g: GridSim, q: Quotes
     }
   }
   if (g.phase === "stopping") {
-    cancelAll(s, g, now);
+    cancelAll(a, g, now);
     for (const o of [...acct.orders].filter((o) => o.symbol === a.market)) cancelOrder(acct, o.id, now);
     if (position(acct, a.market)) closePosition(acct, q, a.market, now, a.agentId, "close", 100);
     acct.triggers = acct.triggers.filter((t) => t.symbol !== a.market);
@@ -180,7 +180,7 @@ export async function tickGrid(s: DemoState, a: DemoAgent, g: GridSim, q: Quotes
     if (!have || Math.abs(have.price - want) > 1e-9) addTrigger(acct, a.market, "stop_loss", want, now, a.agentId);
   }
   if (g.phase === "paused" || g.phase === "held") {
-    cancelAll(s, g, now);
+    cancelAll(a, g, now);
     return false;
   }
   // Placement: pending lines nearest the mark first, inside the exposure limits and the touch margin.

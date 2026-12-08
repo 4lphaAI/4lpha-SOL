@@ -105,9 +105,9 @@ export function addPlan(sim: DcaSim, anchor: number, capital: number, lotDecimal
   return { baseSize, adds, worstLoss };
 }
 
-function cancelAdds(s: DemoState, sim: DcaSim, now: number) {
+function cancelAdds(a: DemoAgent, sim: DcaSim, now: number) {
   for (const x of sim.addList) {
-    if (x.orderId && s.account.orders.some((o) => o.id === x.orderId)) cancelOrder(s.account, x.orderId, now);
+    if (x.orderId && a.account.orders.some((o) => o.id === x.orderId)) cancelOrder(a.account, x.orderId, now);
     if (!x.filled) x.orderId = null;
   }
 }
@@ -126,7 +126,7 @@ export async function stepDca(s: DemoState, a: DemoAgent, q: Quotes, now: number
   if (!sim) return;
   const request = a.request;
   a.request = "none";
-  const acct = s.account;
+  const acct = a.account;
   const quote = q[a.market];
   if (request === "stop" || a.state === "stopping") {
     if (sim.phase !== "stopped" && sim.phase !== "stopped_out") {
@@ -143,7 +143,7 @@ export async function stepDca(s: DemoState, a: DemoAgent, q: Quotes, now: number
   const tpHit = newFills.some((f) => f.reason === "take_profit");
   const slHit = newFills.some((f) => f.reason === "stop_loss" || f.reason === "liquidation");
   if (sim.roundPhase === "active" && (tpHit || slHit) && !position(acct, a.market)) {
-    cancelAdds(s, sim, now);
+    cancelAdds(a, sim, now);
     const net = agentEquity(s, a, q) - sim.roundStartEquity;
     if (tpHit && !slHit) {
       settleRound(a, sim, "take_profit", net, now);
@@ -174,7 +174,7 @@ export async function stepDca(s: DemoState, a: DemoAgent, q: Quotes, now: number
     sim.stopReason = "equity_stop";
   }
   if (sim.phase === "stopping") {
-    cancelAdds(s, sim, now);
+    cancelAdds(a, sim, now);
     for (const o of [...acct.orders].filter((o) => o.symbol === a.market)) cancelOrder(acct, o.id, now);
     if (position(acct, a.market)) closePosition(acct, q, a.market, now, a.agentId, "close", 100);
     acct.triggers = acct.triggers.filter((t) => t.symbol !== a.market);
@@ -196,7 +196,7 @@ export async function stepDca(s: DemoState, a: DemoAgent, q: Quotes, now: number
     addTrigger(acct, a.market, "stop_loss", sim.sl!, now, a.agentId);
   }
   if (sim.phase === "paused" || sim.phase === "held" || sim.heldReason) {
-    cancelAdds(s, sim, now);
+    cancelAdds(a, sim, now);
     return;
   }
   if (sim.roundPhase === "idle" && now >= sim.cooldownUntil && !p) {
