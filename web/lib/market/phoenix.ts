@@ -178,6 +178,8 @@ interface MarketMeta {
   readonly active: boolean;
   readonly maxLeverage: number;
   readonly lotDecimals: number;
+  /** Phoenix tickSize: micro-USDC per base lot (the price step is this x 10^lotDecimals / 1e6 USD). */
+  readonly tickSize?: number | null;
 }
 
 /** Phoenix market metadata (name, logo, asset class, leverage), cached for 10 minutes. */
@@ -200,6 +202,7 @@ export async function phoenixMarketMeta(): Promise<MarketMeta[]> {
       active: r.marketStatus === "active",
       maxLeverage: num(record(tiers[0]).maxLeverage),
       lotDecimals: num(r.baseLotsDecimals),
+      tickSize: Number.isSafeInteger(num(r.tickSize)) && num(r.tickSize) > 0 ? num(r.tickSize) : null,
     };
   });
 }
@@ -233,6 +236,7 @@ export async function phoenixTradeMarkets(limit: number): Promise<TradeMarket[]>
       takerFeeBps: m.takerFeeBps,
       maxOrderFeeBps: m.maxOrderFeeBps,
       lotDecimals: Number.isFinite(m.lotDecimals) ? m.lotDecimals : 2,
+      tickSize: Number.isFinite(m.lotDecimals) ? m.tickSize : null,
       price,
       change24hPct: Number.isFinite(prev) && prev > 0 ? ((price - prev) / prev) * 100 : 0,
       volume24hUsd: num(s.day_volume_usd),

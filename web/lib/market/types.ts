@@ -29,6 +29,8 @@ export interface TradeMarket {
   readonly logo: string | null;
   readonly maxLeverage: number;
   readonly lotDecimals: number;
+  /** Phoenix tickSize: micro-USDC per base lot (the price step is this x 10^lotDecimals / 1e6 USD). */
+  readonly tickSize?: number | null;
   readonly price: number;
   readonly change24hPct: number;
   readonly volume24hUsd: number;

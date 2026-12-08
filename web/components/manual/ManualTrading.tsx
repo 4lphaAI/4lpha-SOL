@@ -29,6 +29,7 @@ import { History } from './History';
 import { OrdersTable, PositionsTable } from './AccountTables';
 import { OrderReviewModal } from './OrderReview';
 import { DEFAULT_SLIPPAGE_BPS } from '../../lib/manual/rates';
+import { priceStep, snapTriggers } from '../../lib/manual/tick';
 import { ManualAccountNotice } from './ManualAccountNotice';
 import { FundingPanel } from './FundingPanel';
 import { WithdrawPanel, type WithdrawalStatus } from './WithdrawPanel';
@@ -551,6 +552,8 @@ export function ManualTicket({
   maxLeverage,
   takerFeeBps = null,
   maxOrderFeeBps,
+  tickSize = null,
+  lotDecimals = null,
 }: {
   ref?: Ref<{ applySetup: (setup: TicketSetup) => void; applyOrder: (order: TicketOrder, opts?: { autoSign?: boolean }) => void }>;
   active: boolean;
@@ -559,6 +562,9 @@ export function ManualTicket({
   maxLeverage: number | null;
   takerFeeBps?: number | null;
   maxOrderFeeBps: number | null;
+  /** Phoenix's tickSize and base lot decimals: stop and take-profit prices go onto this price step. */
+  tickSize?: number | null;
+  lotDecimals?: number | null;
 }) {
   const m = useManual(),
     [form, setForm] = useState(() => blank(symbol));
@@ -566,14 +572,16 @@ export function ManualTicket({
     setForm((f) => ({ ...f, ...patch }));
     m.reset();
   };
+  const step = priceStep(tickSize, lotDecimals);
   useImperativeHandle(ref, () => ({
     applySetup(setup) {
-      edit({ type: 'limit', side: setup.side === 'long' ? 'buy' : 'sell', limitPrice: setup.entry,
-        takeProfit: setup.tp, stopLoss: setup.sl });
+      edit(snapTriggers({ type: 'limit' as const, side: setup.side === 'long' ? 'buy' : 'sell', limitPrice: setup.entry,
+        takeProfit: setup.tp, stopLoss: setup.sl }, step));
     },
     applyOrder(o, opts) {
-      const patch: Partial<Draft> = { action: 'order', side: o.side === 'long' ? 'buy' : 'sell', type: o.type, margin: o.margin,
-        leverage: Math.max(1, Math.round(o.leverage)), limitPrice: o.type === 'limit' ? o.limitPrice : null, stopLoss: o.stopLoss, takeProfit: o.takeProfit };
+      // Chat stops come from a percent (42827.40 on BTC): onto the market's price step, or the plane refuses them.
+      const patch: Partial<Draft> = snapTriggers({ action: 'order', side: o.side === 'long' ? 'buy' : 'sell', type: o.type, margin: o.margin,
+        leverage: Math.max(1, Math.round(o.leverage)), limitPrice: o.type === 'limit' ? o.limitPrice : null, stopLoss: o.stopLoss, takeProfit: o.takeProfit } as const, step);
       edit(patch);
       if (!opts?.autoSign) return;
       // Full access (operator, 2026-12-07): get the plane's quote now and, when it allows signing, open Solflare
@@ -621,7 +629,12 @@ export function ManualTicket({
           allowed={allowed && active}
           disabled={disabled}
           canReview={!!m.account?.depositEnabled && allowed}
-          onReview={(side) => void m.review({ ...form, side })}
+          onReview={(side) => {
+            const d = snapTriggers({ ...form, side }, step);
+            if (d.stopLoss !== form.stopLoss || d.takeProfit !== form.takeProfit)
+              setForm((f) => ({ ...f, stopLoss: d.stopLoss, takeProfit: d.takeProfit }));
+            void m.review(d);
+          }}
           entryAction={
             (!m.wallet.address || needsSetup) && (
               <button

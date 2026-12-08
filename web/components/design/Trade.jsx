@@ -617,7 +617,7 @@ export default class TradeScreen extends DCLogic {
 {" "}
 </div>
 <div className="ticket-panel-content" data-copilot-side={this.state.suggestedSide} hidden={!v.onManual}>
-<ManualTicket ref={this.ticketRef} key={v.mk} active={v.onManual} symbol={v.mk} mark={v.ticketMark} maxLeverage={v.ticketMarket?.maxLeverage ?? null} takerFeeBps={v.ticketMarket?.takerFeeBps} maxOrderFeeBps={v.ticketMarket?.maxOrderFeeBps ?? null} />
+<ManualTicket ref={this.ticketRef} key={v.mk} active={v.onManual} symbol={v.mk} mark={v.ticketMark} maxLeverage={v.ticketMarket?.maxLeverage ?? null} takerFeeBps={v.ticketMarket?.takerFeeBps} maxOrderFeeBps={v.ticketMarket?.maxOrderFeeBps ?? null} tickSize={v.ticketMarket?.tickSize ?? null} lotDecimals={v.ticketMarket?.lotDecimals ?? null} />
 </div>
 <PhoenixAccountCard />
 </aside>
