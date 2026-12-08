@@ -110,10 +110,9 @@ export async function renderPnlCard(data: PnlCard, scene: Scene): Promise<Blob> 
     text(data.percent, 84, 445, 139, tone);
   }
   const entryY = data.kind === 'agent' ? 550 : 535;
-  const entryLabel = data.kind === 'agent' && data.strategy === 'futures-dca' ? 'First entry price' : 'Entry price';
-  const valueX = entryLabel === 'First entry price' ? 356 : 317;
-  text(entryLabel, 96, entryY, 34, white, '400'); text(data.entry, valueX, entryY, 44, white, '700', 410);
-  text('Mark price', 96, entryY + 75, 34, white, '400'); text(data.mark, valueX, entryY + 75, 44, white, '700', 410);
+  const entryLabel = data.kind === 'agent' && data.strategy === 'futures-dca' ? 'Entry Price' : 'Entry price';
+  text(entryLabel, 96, entryY, 34, white, '400'); text(data.entry, 317, entryY, 44, white, '700', 410);
+  text('Mark price', 96, entryY + 75, 34, white, '400'); text(data.mark, 317, entryY + 75, 44, white, '700', 410);
   if (data.demo) demoStamp(ctx, canvas.width, canvas.height);
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(Error('PNG unavailable')), 'image/png'));
 }
