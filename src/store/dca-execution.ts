@@ -51,6 +51,8 @@ export interface DcaFrame {
    */
   readonly valuation?: RunValuation | null;
   readonly valuationContaminated?: boolean;
+  /** When the last foreign evidence was seen (worker clock): a round opened after it starts clean again. */
+  readonly contaminatedAtMs?: number | null;
 }
 
 /** The fixed identity of one deployment plus its frame. */

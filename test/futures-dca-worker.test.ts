@@ -209,7 +209,35 @@ test('the dry preview prints the round-1 plan at the mark', () => {
   assert.ok(lines.some((l) => l.startsWith('admission worst loss')));
 });
 
-test('each tick records the account equity at its slot for the dashboard; foreign activity contaminates it for good', async () => {
+test('a round opened after foreign evidence starts the valuation clean again; one still running from before stays out (mainnet 2026-12-08)', async () => {
+  const at = (openedMs: number | null) => ({ version: 1, n: 1, round: openedMs === null ? null : { openFirstConfirmedMs: openedMs } } as unknown as DcaLedger);
+  const equity = { chain: async () => chainView({ accountEquityMicro: 20_554_607n, observedSlot: 2100n }) };
+  // the hold: contaminated, dated now
+  const s = dcaWorkerState(frame());
+  await tickDca(harness(() => decision({ phase: 'held', heldReason: 'foreign_fill', ledger: at(null) }), equity).deps, s, 60_000);
+  assert.deepEqual([s.frame.valuationContaminated, s.frame.contaminatedAtMs, s.frame.valuation], [true, NOW, null]);
+  // lifted, but the round in progress opened before the evidence: still out
+  await tickDca(harness(() => decision({ ledger: at(NOW - 60_000), roundPhase: 'active' }), equity).deps, s, 60_000);
+  assert.deepEqual([s.frame.valuationContaminated, s.frame.valuation], [true, null]);
+  // a round the engine opened after it: clean, the equity counts again
+  await tickDca(harness(() => decision({ ledger: at(NOW + 1), roundPhase: 'active' }), equity).deps, s, 60_000);
+  assert.equal(s.frame.valuationContaminated, false);
+  assert.equal(s.frame.contaminatedAtMs, null);
+  assert.equal(s.frame.valuation?.accountMicro, '20554607');
+  // a frame contaminated before the date existed: a round open now and running came after it (no Resume back then)
+  const legacy = dcaWorkerState(frame({ valuationContaminated: true }));
+  await tickDca(harness(() => decision({ ledger: at(NOW - 5_000), roundPhase: 'opening' }), equity).deps, legacy, 60_000);
+  assert.equal(legacy.frame.valuationContaminated, false);
+  // ... but not while held, nor between rounds
+  const held = dcaWorkerState(frame({ valuationContaminated: true }));
+  await tickDca(harness(() => decision({ phase: 'held', heldReason: 'allocation_changed', ledger: at(NOW - 5_000) }), equity).deps, held, 60_000);
+  assert.equal(held.frame.valuationContaminated, true);
+  const idle = dcaWorkerState(frame({ valuationContaminated: true }));
+  await tickDca(harness(() => decision({ ledger: at(null) }), equity).deps, idle, 60_000);
+  assert.equal(idle.frame.valuationContaminated, true);
+});
+
+test('each tick records the account equity at its slot for the dashboard; foreign activity contaminates it', async () => {
   const h = harness(() => decision(), { chain: async () => chainView({ accountEquityMicro: 19_995_130n, observedSlot: 2100n, position: { lots: -5n, sequence: 10 } }) });
   const state = dcaWorkerState(frame());
   await tickDca(h.deps, state, 60_000);
