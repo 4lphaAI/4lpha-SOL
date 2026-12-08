@@ -30,12 +30,16 @@ describe("setup requests in chat", () => {
 });
 
 describe("positive setups for all four agents", () => {
-  it("Arbitrage and Smart Switch offer only rows with a positive 2026 APR", () => {
-    for (const s of ["neutral-carry", "regime"] as const) {
-      for (const m of PICK_MARKETS) for (const r of positiveSetups(s, m)) expect(r.apr).toBeGreaterThan(0);
+  it("Arbitrage and Smart Switch offer rows with a positive 2026 APR, Arbitrage its yearly history when none", () => {
+    for (const m of PICK_MARKETS) for (const r of positiveSetups("regime", m)) expect(r.apr).toBeGreaterThan(0);
+    for (const m of ["SOL", "ETH", "HYPE"]) for (const r of positiveSetups("neutral-carry", m)) expect(r.apr).toBeGreaterThan(0);
+    // BTC's Arbitrage rows were all negative in the 2026 replay: the levels whose 2023 to 2026 average is positive.
+    const btc = positiveSetups("neutral-carry", "BTC");
+    expect(btc.length).toBeGreaterThan(0);
+    for (const r of btc) {
+      const v = Object.values(r.annualHistory);
+      expect(v.reduce((a, b) => a + b, 0) / v.length).toBeGreaterThan(0);
     }
-    // BTC's Arbitrage rows were all negative in the 2026 replay.
-    expect(positiveSetups("neutral-carry", "BTC")).toHaveLength(0);
     expect(positiveSetups("neutral-carry", "SOL").length).toBeGreaterThan(0);
   });
 
@@ -113,9 +117,9 @@ describe("the setup card", () => {
 
   it("says so when the market had no positive setup", async () => {
     const events: CopilotEvent[] = [];
-    await trySetupPick(getSessionForTest(undefined), "Set up Arbitrage on BTC", undefined, { chat: vi.fn() } as unknown as LlmClient, fakePlane(), (e) => events.push(e));
+    await trySetupPick(getSessionForTest(undefined), "Set up Smart Switch on ETH", undefined, { chat: vi.fn() } as unknown as LlmClient, fakePlane(), (e) => events.push(e));
     const text = events.filter((e) => e.type === "text_delta").map((e) => (e as { text: string }).text).join("");
-    expect(text).toContain("No Arbitrage setup on BTC had a positive 2026 backtest.");
+    expect(text).toContain("No Smart Switch setup on ETH had a positive 2026 backtest.");
   });
 
   it("is not a setup request: the normal turn runs", async () => {

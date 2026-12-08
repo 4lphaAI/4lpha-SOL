@@ -34,11 +34,10 @@ describe("Arbitrage Ask AI", () => {
     expect(screen.renderVals().ai.title).toBe(v.more[0].title);
   });
 
-  it("says BTC had no positive level and cannot be analyzed", () => {
+  it("BTC (no positive 2026 level) still offers levels from their yearly history, so Analyze stays open", () => {
     const v = screenAt({ market: "BTC" }).renderVals();
-    expect(v.ai).toBeNull();
-    expect(v.more).toEqual([]);
-    expect(v.aiEmpty).toBe("No Arbitrage setup on BTC had a positive 2026 backtest.");
+    expect(v.ai).not.toBeNull();
+    expect(v.aiEmpty).toBe("");
   });
 
   it("takes the model's pick from Analyze and fills the Manual form with it", async () => {

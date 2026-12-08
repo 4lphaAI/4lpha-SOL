@@ -346,7 +346,11 @@ export default class GridConfigureScreen extends DCLogic {
     const capUsdc = FUNDS !== null && FUNDS >= GRID_RULES.minUsdc ? Math.min(maxUsdc, FUNDS) : maxUsdc;
     const presetMin = (k) => gridMinUsdc(PRESETS[k].n, d.price, lotDec);
     const fitsMax = (k) => presetMin(k) <= capUsdc;
-    const aiPool = positiveSetups('grid', id, 100).filter((r) => PRESETS[r.preset] && fitsMax(r.preset)).slice(0, 8);
+    const gridPos = positiveSetups('grid', id, 100).filter((r) => PRESETS[r.preset]);
+    // When no range fits the owner's USDC, Analyze still recommends among those inside the server's limits
+    // (operator, 2026-12-08); the Manual form then shows the minimum to deposit.
+    const fitsHolding = gridPos.filter((r) => fitsMax(r.preset));
+    const aiPool = (fitsHolding.length ? fitsHolding : gridPos.filter((r) => presetMin(r.preset) <= maxUsdc)).slice(0, 8);
     this.aiPoolIds = aiPool.map((r) => r.preset);
     const more = aiPool.filter((r) => r.preset !== st.preset).slice(0, 2).map((r) => ({ title: PRESETS[r.preset].title, apr: median(id,r.preset,1), runtime: PRESETS[r.preset].runtime, runtimeLabel: 'Window', pick: () => pickPreset(r.preset) }));
     const maxPick = FUNDS === null ? null : Math.min(maxUsdc, Math.floor(FUNDS * 100) / 100);

@@ -230,3 +230,22 @@ describe("Grid form follows the plane's Grid rules", () => {
     } finally { screen.componentWillUnmount(); }
   });
 });
+
+describe("Grid Ask AI when no range fits the owner's USDC", () => {
+  it("BTC with 15.72 USDC: Analyze stays open on ranges inside the server's limits", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("window", { location:{search:"market=BTC"}, addEventListener:()=>{}, removeEventListener:()=>{} });
+    const screen=new GridConfigureScreen({availableUsdc:15.72});
+    screen.setState=patch=>{ Object.assign(screen.state, typeof patch==="function"?patch(screen.state):patch); };
+    screen.componentDidMount();
+    try {
+      const prev={...screen.state};
+      screen.setState({tickers:[{symbol:"BTC",markPrice:47700,indexPrice:47700,timestampMs:Date.now(),fundingHourlyPct:0.001,volume24hUsd:1_000_000,change24hPct:0}]});
+      screen.componentDidUpdate(screen.props,prev);
+      const v=screen.renderVals();
+      expect(v.m.id).toBe("BTC");
+      expect(v.aiEmpty).toBe("");
+      expect(screen.aiPoolIds.length).toBeGreaterThan(0);
+    } finally { screen.componentWillUnmount(); }
+  });
+});

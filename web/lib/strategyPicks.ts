@@ -36,11 +36,21 @@ export const PICK_POOL = 8;
 /** How long an Analyze result stays on screen before it expires. */
 export const ANALYZE_TTL_MS = 30 * 60_000;
 
+/** Mean of a row's yearly APRs (annualHistory); 0 when it has none. */
+function historyMean(r: MarketplaceReplay): number {
+  const v = Object.values(r.annualHistory ?? {}).filter((x) => Number.isFinite(x));
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0;
+}
+
 /** The 2026 replay rows with a positive result for this strategy and market, best first. */
 export function positiveSetups(strategy: PickStrategy, market: string, limit = PICK_POOL): MarketplaceReplay[] {
   const all = replayCatalog.filter((r) => r.strategy === strategy && r.market === market && r.rankable);
   if (strategy === "neutral-carry" || strategy === "regime") {
-    return all.filter((r) => r.leverage === 1 && r.apr > 0).sort((a, b) => b.apr - a.apr).slice(0, limit);
+    const pos = all.filter((r) => r.leverage === 1 && r.apr > 0).sort((a, b) => b.apr - a.apr);
+    // Arbitrage with no positive 2026 replay on this market (operator, 2026-12-08): Analyze still recommends,
+    // from the levels whose longer yearly history (2023 to 2026) averages positive.
+    if (pos.length || strategy !== "neutral-carry") return pos.slice(0, limit);
+    return all.filter((r) => r.leverage === 1 && historyMean(r) > 0).sort((a, b) => historyMean(b) - historyMean(a)).slice(0, limit);
   }
   const rows = all.filter((r) => r.windows);
   const kept =

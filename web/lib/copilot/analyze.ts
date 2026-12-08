@@ -397,6 +397,8 @@ export function candidatesFor(strategy: PickStrategy, market: string, allowed?: 
         "Backtest APR": pct(r.apr, true),
         "Net over 330 days": pct(r.netReturn, true),
         "Max drawdown": pct(r.maxDrawdown),
+        // Arbitrage: its yearly history too, so a pick made from that history (no positive 2026 level) is grounded.
+        ...(strategy === "neutral-carry" ? Object.fromEntries(Object.entries(r.annualHistory ?? {}).map(([y, v]) => [`APR ${y}`, pct(v, true)])) : {}),
         ...(w
           ? {
               "Mean 30-day PnL": pct(w.mean, true),
@@ -414,7 +416,7 @@ export function candidatesFor(strategy: PickStrategy, market: string, allowed?: 
 
 const STRATEGY_RULES: Record<PickStrategy, string> = {
   "neutral-carry":
-    "Arbitrage holds spot collateral and an equal short perp and earns funding while it is positive; the setups differ by the USDC buffer kept against Phoenix's automatic collateral conversion (more buffer is safer, less earns on more of the deposit). Every setup listed had a positive 2026 backtest. Weigh funding now and its averages, who pays, and volatility; name the main risk (funding turning negative, a fast rise eating the buffer).",
+    "Arbitrage holds spot collateral and an equal short perp and earns funding while it is positive; the setups differ by the USDC buffer kept against Phoenix's automatic collateral conversion (more buffer is safer, less earns on more of the deposit). Every setup listed had a positive 2026 backtest or, when none did on this market, a positive average over its yearly history (APR by year given); then say 2026 has been negative so far. Weigh funding now and its averages, who pays, and volatility; name the main risk (funding turning negative, a fast rise eating the buffer).",
   regime:
     "Smart Switch runs Grid when the market ranges and Arbitrage when it trends with positive funding, else waits in USDC; the setups differ by the USDC buffer of its Arbitrage leg. Every setup listed had a positive 2026 backtest. Weigh the trend on 4h and 1d (ranging or trending), funding now and volatility; name the main risk.",
   "futures-dca":
@@ -438,7 +440,8 @@ export async function strategyPick(plane: PlaneReads, client: LlmClient, strateg
   return shared(
     // v4: candidates are the positive setups the page can deploy; the model sees option letters, never preset ids.
     // v5: four agents, alternatives and links in the result. v6: keyed by the offered setups.
-    `strategy:v6:${strategy}:${market}:${scope}`,
+    // v7: Arbitrage rows carry their yearly history (history pick when no 2026 level is positive).
+    `strategy:v7:${strategy}:${market}:${scope}`,
     async () => {
       const m = await readMarket(plane, market);
       // Opaque option keys, so the read names a setup by the title the card shows.
