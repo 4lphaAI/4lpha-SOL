@@ -572,6 +572,22 @@ test('a refused near-expiry refresh is not sent again: the adds expire on their 
   assert.ok(slots.every((s) => s.refreshRefused !== true), 'a new placement clears the flag');
 });
 
+test('the near-expiry refresh is marked routine for the fee; a protective cancel of the adds is not (operator, 2026-12-08)', () => {
+  const w = new World();
+  openRound(w);
+  const refresh = w.until((d) => d.action?.kind === 'cancel_adds', 120);
+  assert.ok(refresh.action?.kind === 'cancel_adds' && refresh.action.mode === 'by_id' && refresh.action.refresh === true);
+  const p = new World();
+  openRound(p);
+  p.controls = { ...p.controls, request: 'pause' };
+  const pause = p.run(4).find((d) => d.action?.kind === 'cancel_adds');
+  assert.ok(pause?.action?.kind === 'cancel_adds' && pause.action.refresh === undefined);
+  const src = readFileSync(new URL('../src/strategies/futures-dca/engine.ts', import.meta.url), 'utf8');
+  const refreshBlock = src.slice(src.indexOf('// 9.7 refresh adds near expiry'), src.indexOf('// 9.8 open a round'));
+  assert.equal(src.split('refresh: true').length - 1, 1, 'one marked action in the engine');
+  assert.match(refreshBlock, /refresh: true/);
+});
+
 test('a refresh never names an add without a known order sequence', () => {
   const src = readFileSync(new URL('../src/strategies/futures-dca/engine.ts', import.meta.url), 'utf8');
   const refresh = src.slice(src.indexOf('// 9.7 refresh adds near expiry'), src.indexOf('// 9.8 open a round'));

@@ -508,7 +508,7 @@ export function decideDca(input: DcaEngineInput, ledger: DcaLedger, obs: DcaObse
     if (expiring.length > 0) {
       const actionId = id('cancel_adds');
       r.slots = r.slots.map((s) => (expiring.includes(s) ? { ...s, state: 'cancelling', actionId, cancelConfirmed: false } : s));
-      return done({ kind: 'cancel_adds', actionId, mode: 'by_id', orders: expiring.map((s) => ({ orderSeq: s.orderSeq!, side: sideOf(input), priceTicks: s.priceTicks })) });
+      return done({ kind: 'cancel_adds', actionId, mode: 'by_id', orders: expiring.map((s) => ({ orderSeq: s.orderSeq!, side: sideOf(input), priceTicks: s.priceTicks })), refresh: true });
     }
   }
 

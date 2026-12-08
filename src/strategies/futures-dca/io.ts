@@ -250,6 +250,8 @@ export type DcaAction =
       readonly actionId: string;
       readonly mode: 'all' | 'by_id';
       readonly orders: readonly { readonly orderSeq: bigint; readonly side: TradeSide; readonly priceTicks: bigint }[];
+      /** The near-expiry refresh (engine 9.7): routine, priced low (spec 6, priority fee). Absent on every protective cancel. */
+      readonly refresh?: true;
     }
   | { readonly kind: 'cancel_legs'; readonly actionId: string; readonly indices: readonly { readonly index: number; readonly sequenceNumber: bigint }[] };
 

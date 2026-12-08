@@ -2,6 +2,7 @@
 // FULL-CHAIN ITEM (docs/specs/futures-dca.md). Values marked PROPOSED are not operator rulings yet (spec section 12);
 // RULED values cite the operator's rulings of 2026-12-06.
 import type { Market } from '../../domain/markets.ts';
+import { GRID_ROUTINE_UNIT_PRICE, PROTECTIVE_UNIT_PRICE } from '../grid/config.ts';
 
 export type DcaSide = 'long' | 'short';
 export const DCA_SIDES: readonly DcaSide[] = ['long', 'short'];
@@ -116,6 +117,17 @@ export const CLEANUP_FAIL_LIMIT = 3;
 export const DCA_READ_RETRY_MS = 600;
 /** PROPOSED: unknown evidence (an unexplained trade, position or outcome) latches after this long (spec 4.1). */
 export const RECONCILE_MAX_MS = 600_000;
+/**
+ * Priority fee per compute unit (micro-lamports) for a DCA transaction (operator, 2026-12-08, spec 6 "Priority fee"):
+ * an add placement and the near-expiry refresh cancel are routine and go at Grid's routine price; every other DCA
+ * transaction (open, bracket, stop, exit, leg cancels, and the protective cancels of the adds) keeps the protective
+ * price. Priced from the action because `dca_cancel` carries both kinds of cancel.
+ */
+export function dcaUnitPrice(purpose: string, action: { readonly kind: string; readonly refresh?: true }): bigint {
+  const routine = (purpose === 'dca_place' && action.kind === 'dca_place') ||
+    (purpose === 'dca_cancel' && action.kind === 'cancel_adds' && action.refresh === true);
+  return routine ? GRID_ROUTINE_UNIT_PRICE : PROTECTIVE_UNIT_PRICE;
+}
 /** PROPOSED: chain equity matches the accounted capital within max(10,000 micro, 1 bp of the amount) (spec 3.7). */
 export const EQUITY_TOLERANCE_FLOOR_MICRO = 10_000n;
 export const EQUITY_TOLERANCE_BPS = 1n;

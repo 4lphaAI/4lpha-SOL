@@ -12,7 +12,7 @@ import type { DcaDeployment } from '../src/signer/privy/dca.ts';
 import { createMemoryDcaSignerStore, type DcaSignerStore } from '../src/store/dca-signer.ts';
 import { memoryDcaLedger, type DcaLedgerStore, type DcaSession, type MemoryDcaBacking } from '../src/store/dca-execution.ts';
 import { createMemoryExecutionStore, type ExecutionStore } from '../src/store/execution.ts';
-import type { AgentState } from '../src/store/types.ts';
+import type { AgentRecord, AgentState } from '../src/store/types.ts';
 import { dcaMaintenance } from '../src/strategies/futures-dca/caps.ts';
 import { COOLDOWN_MS, type DcaShape } from '../src/strategies/futures-dca/config.ts';
 import { dcaLedgerFromJson, decideDca, initialDcaLedger } from '../src/strategies/futures-dca/engine.ts';
@@ -53,6 +53,8 @@ interface Rig {
   capsOk: boolean;
   /** The strategy flag as the executor reads it (the worker's own reading stays on). */
   execFlagOn: boolean;
+  /** The executor's trader read throws this many more times (an RPC blip before anything is journaled). */
+  traderThrows: number;
   /** One worker tick after the edge advances. */
   step(): Promise<void>;
   /** Rebuild the worker from the stores, as a restart does (same chain, sim and stores). */
@@ -83,7 +85,7 @@ describe('Futures DCA end to end (real worker, engine, executor and signer)', ()
   });
   after(() => replay.restore());
 
-  async function rig(opts: SimOptions = {}): Promise<Rig> {
+  async function rig(opts: SimOptions = {}, edges: Partial<Parameters<typeof assembleDcaRuntime>[0]> = {}): Promise<Rig> {
     const chain = fakeChain();
     chain.statusContextSlot = 10n ** 12n;
     const sim = new PhoenixSim(owner.address, agentKey.address, AMOUNT, chain.statuses as PhoenixSim['statuses'], opts);
@@ -106,8 +108,11 @@ describe('Futures DCA end to end (real worker, engine, executor and signer)', ()
     let workerState: DcaWorkerState | null = null;
     const runtime = assembleDcaRuntime({
       venue: sim.venue(VM), deployment, agentKey: agentKey.address, walletId: 'wallet-1', executorChain: chain, builders,
-      traders: { read: async () => ({ exists: true, traderAddress: 'unused', conditionalOrdersAddress: 'unused', conditionalOrdersExists: sim.condAccount,
-        authority: owner.address, positionAuthority: agentKey.address, positions: new Map(), spotCollateral: new Map(), occupiedConditionalOrderIndices: [], stops: new Map() }) },
+      traders: { read: async () => {
+        if (r.traderThrows > 0) { r.traderThrows--; throw new Error('rpc blip'); }
+        return { exists: true, traderAddress: 'unused', conditionalOrdersAddress: 'unused', conditionalOrdersExists: sim.condAccount,
+        authority: owner.address, positionAuthority: agentKey.address, positions: new Map(), spotCollateral: new Map(), occupiedConditionalOrderIndices: [], stops: new Map() };
+      } },
       marks: { read: async () => ({ markPrice: (Number(sim.mark) / 100).toFixed(2), oraclePrice: (Number(sim.mark) / 100).toFixed(2), asOf: new Date(sim.now).toISOString() }) },
       confirmation: {
         placed: async (attempt) => sim.confirmed.get(attempt.signature ?? '')?.placed ?? [],
@@ -117,7 +122,7 @@ describe('Futures DCA end to end (real worker, engine, executor and signer)', ()
       agentState: (): AgentState => agentStateOf(workerState?.frame.phase),
       ownerStop: () => workerState?.request === 'stop' || workerState?.frame.phase === 'stopping',
       otherAllocationsMicro: async () => 0n, killSwitch: () => false, flagOn: () => r.execFlagOn, allowMemoryStore: true,
-      wait: { pollMs: 1, timeoutMs: 5, sleep: async () => {} }, now: () => sim.now,
+      wait: { pollMs: 1, timeoutMs: 5, sleep: async () => {} }, now: () => sim.now, ...edges,
     });
     const src = runtime.sources;
     const session = (frame = workerState!.frame): DcaSession => ({
@@ -146,12 +151,13 @@ describe('Futures DCA end to end (real worker, engine, executor and signer)', ()
           } catch (e) { r.logs.push('EXECUTE THREW ' + action.kind + ': ' + (e instanceof Error ? e.stack : String(e))); throw e; }
         },
         clearHold: async (held) => { if (held === 'round_net_loss') await src.clearHold!(); },
+        unjournaled: (id, e) => src.unjournaled!(id, e),
       };
       return deps;
     };
     const state0 = dcaWorkerState(startDcaFrame(initialDcaLedger(input, 500n, sim.now), sim.slot));
     Object.assign(r, {
-      sim, chain, journal, signerStore, backing, ledger, runtime, logs: [], actions: [], results: [], capsOk: true, execFlagOn: true, state: state0, deps: build(state0),
+      sim, chain, journal, signerStore, backing, ledger, runtime, logs: [], actions: [], results: [], capsOk: true, execFlagOn: true, traderThrows: 0, state: state0, deps: build(state0),
       async step() {
         sim.advance();
         await tickDca(r.deps, r.state, COOLDOWN_MS);
@@ -242,6 +248,29 @@ describe('Futures DCA end to end (real worker, engine, executor and signer)', ()
     await until(r, () => r.sim.orders.length === 0 && r.sim.position === null, 20, 'adds cancelled and position closed');
     assert.ok(r.actions.some((a) => a.kind === 'cancel_adds'));
     assert.ok(r.actions.some((a) => a.kind === 'dca_exit' && a.reason === 'dca_close'));
+  });
+
+  it('a read that fails before the executor journals anything is retried, not halted; a restart reads the same outcome (operator, 2026-12-08)', async () => {
+    const r = await rig();
+    r.traderThrows = 1;
+    await until(r, () => r.logs.some((l) => l.includes('not sent: a read failed before anything was journaled')), 30, 'the failed open reported');
+    assert.equal(r.state.halted, false);
+    const failed = r.actions.find((a) => a.kind === 'dca_open')!;
+    const rows = await r.journal.listAttempts({ statuses: ['prepared', 'refused', 'sending', 'confirmed', 'failed_on_chain', 'expired', 'unknown', 'abandoned'] });
+    assert.equal(rows.filter((a) => a.intentId === failed.actionId).length, 0, 'nothing journaled, so nothing signed or sent');
+    assert.deepEqual(r.state.frame.immediate?.outcome, { kind: 'failed', actionId: failed.actionId, reason: 'abandoned' });
+    await r.restart();
+    await until(r, () => openedRounds(r).has(1), 30, 'round 1 open after the restart');
+    assert.equal((await signedOpens(r)).length, 1, 'one signed open: the failed one was never sent');
+  });
+
+  it('an identity guard before the journal still halts the worker (WorkerRefusal, operator 2026-12-08)', async () => {
+    const r = await rig({}, { row: () => ({ agentId: 'someone-else', owner: owner.address, agentKey: agentKey.address, strategyId: 'futures-dca' } as AgentRecord) });
+    for (let i = 0; i < 30 && !r.state.halted; i++) await r.step();
+    assert.equal(r.state.halted, true);
+    assert.equal(r.state.haltReason, 'Futures DCA tick failed at executor or outcome journal');
+    assert.ok(!r.logs.some((l) => l.includes('not sent: a read failed')));
+    assert.equal((await r.journal.listAttempts({ statuses: ['prepared', 'refused', 'sending', 'confirmed', 'failed_on_chain', 'expired', 'unknown', 'abandoned'] })).length, 0, 'no row: the halt comes from the guard');
   });
 
   it('F11: an executor refusal before any journal row reaches the engine with its reason, and the open follows', async () => {
