@@ -54,6 +54,11 @@ export interface DcaDeps {
   /** Commits the settlement and the frame in one atomic write (store.commitSettlement). */
   commitSettlement(settlement: DcaSettlement, frame: DcaFrame): Promise<'committed' | 'replayed'>;
   execute(action: DcaAction, frame: DcaFrame): Promise<DcaJournalOutcome>;
+  /**
+   * Live only (spec 7, operator 2026-12-08): the outcome of a step that threw before the executor journaled anything
+   * (nothing was signed or sent), or null when the worker must halt as before.
+   */
+  unjournaled?(actionId: string, error: unknown): Promise<DcaJournalOutcome | null>;
   now(): number;
   log(message: string): void;
   readonly watchdogMs: number;
@@ -120,6 +125,22 @@ export function nextRoundCapital(k: bigint, accountEquityMicro: bigint | null, b
   let c = k < equity ? k : equity;
   if (c > MAX_ROUND_CAPITAL_MICRO) c = MAX_ROUND_CAPITAL_MICRO;
   return c > 0n ? c : null;
+}
+
+/**
+ * The executor call for one action (spec 7, operator 2026-12-08, as Grid): a step that threw before anything was
+ * journaled is reported failed ('abandoned') and retried by the engine, instead of halting the worker. Anything else
+ * rethrows: the tick halts as before.
+ */
+async function executeOrRetry(d: DcaDeps, state: DcaWorkerState, action: DcaAction, frame: DcaFrame): Promise<DcaJournalOutcome> {
+  try {
+    return await d.execute(action, frame);
+  } catch (error) {
+    const retry = state.halted || !d.unjournaled ? null : await d.unjournaled(action.actionId, error).catch(() => null);
+    if (!retry) throw error;
+    d.log(action.actionId + ' not sent: a read failed before anything was journaled. The engine retries it.');
+    return retry;
+  }
 }
 
 /** One foreground tick. A slow send is allowed to settle under its original identity. */
@@ -263,7 +284,7 @@ export async function tickDca(d: DcaDeps, state: DcaWorkerState, cooldownMs: num
       const blocked = state.halted || late() || (risky && (state.request === 'pause' || state.request === 'stop' || !d.flagOn() || d.killSwitch()));
       const immediate: DcaJournalOutcome = blocked
         ? { outcome: { kind: 'failed', actionId: decision.action.actionId, reason: 'abandoned' }, confirmedSlot: null }
-        : await d.execute(decision.action, frame);
+        : await executeOrRetry(d, state, decision.action, frame);
       // the refusal code (a signer reason, never transaction bytes) goes in the log line: a refused step was invisible
       if (immediate.outcome.kind === 'failed') sendNote = ' | not sent: ' + (immediate.outcome.refusal ?? immediate.outcome.reason);
       const settled = { ...frame, immediate };

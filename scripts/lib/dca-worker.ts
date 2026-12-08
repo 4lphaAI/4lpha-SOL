@@ -147,6 +147,8 @@ export interface DcaRuntimeSources {
   /** Live only: the executor's DCA step, and the journal outcome of an in-flight action. */
   execute?(action: DcaAction, frame: DcaFrame): Promise<DcaJournalOutcome>;
   attempt?(actionId: string, frame: DcaFrame): Promise<DcaJournalOutcome>;
+  /** Live only: the outcome of a step that threw before the executor journaled anything, or null to halt (spec 7). */
+  unjournaled?(actionId: string, error: unknown): Promise<DcaJournalOutcome | null>;
   /** The signer's own hold cleared with the engine's (its `round_net_loss` hold, ruling 6). */
   clearHold?(): Promise<void>;
   /** Releases connections the factory opened (database pool). */
@@ -507,6 +509,7 @@ export async function runDcaDeployment(o: DcaRunOptions, sources?: DcaSourceFact
       flagOn: () => loadConfig({ STRATEGY_FUTURES_DCA_ENABLED: process.env.STRATEGY_FUTURES_DCA_ENABLED }).flags.futuresDca === true,
       save, commitSettlement: (s, frame) => store.commitSettlement(s, { ...session, frame }),
       execute: o.live && src.execute ? src.execute : async (action) => dryDcaOutcome(action, log),
+      ...(o.live && src.execute && src.unjournaled ? { unjournaled: src.unjournaled } : {}),
       ...(o.live && src.clearHold ? { clearHold: async (held: string | null) => { if (held === 'round_net_loss') await src.clearHold!(); } } : {}),
     };
     await save(session.frame);

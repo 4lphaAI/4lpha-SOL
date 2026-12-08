@@ -8,6 +8,9 @@ import { DCA_SHAPES } from '../src/strategies/futures-dca/config.ts';
 import { EMPTY_WANTS, type DcaFrame, type DcaJournalOutcome } from '../src/store/dca-execution.ts';
 import { dcaWorkerState, nextRoundCapital, settlementLine, startDcaFrame, tickDca, type DcaDeps } from '../src/workers/futures-dca.ts';
 import { dcaArgs, dcaStartGuard, newDeploymentRefusal, previewDcaRound } from '../scripts/lib/dca-worker.ts';
+import { unjournaledDcaOutcome } from '../scripts/lib/dca-runtime.ts';
+import { WorkerRefusal } from '../scripts/lib/grid-plan.ts';
+import type { TxAttempt } from '../src/store/execution.ts';
 import type { VenueMarket } from '../src/venue/phoenix/types.ts';
 import type { DcaNormalizedDraft } from '../src/strategies/futures-dca/validate.ts';
 
@@ -273,4 +276,55 @@ test('a step the signer refuses names its refusal code in the log line; a sent s
   const h2 = harness(() => decision({ action: cancel, roundPhase: 'active' }));
   await tickDca(h2.deps, dcaWorkerState(frame()), 60_000);
   assert.ok(h2.logs.some((l) => l.startsWith('round 1 | active | cancel_adds-4 | running')), h2.logs.join('\n'));
+});
+
+test('a step that threw before the journal: no row for this action and agent means failed, anything else means halt (operator, 2026-12-08)', async () => {
+  const row = (agentId: string, intentId: string, status: TxAttempt['status']) => ({ agentId, intentId, status } as TxAttempt);
+  const journal = (rows: TxAttempt[]) => ({ listAttempts: async (f: { agentId?: string }) => rows.filter((r) => r.agentId === f.agentId) });
+  const failed = { outcome: { kind: 'failed', actionId: 'dca_place-5', reason: 'abandoned' }, confirmedSlot: null };
+  assert.deepEqual(await unjournaledDcaOutcome(journal([]), 'ag1', 'dca_place-5', new Error('rpc')), failed);
+  assert.deepEqual(await unjournaledDcaOutcome(journal([row('ag1', 'dca_place-4', 'confirmed'), row('ag2', 'dca_place-5', 'sending')]), 'ag1', 'dca_place-5', new Error('rpc')), failed,
+    "another action's row or another agent's row does not count");
+  for (const status of ['prepared', 'refused', 'sending', 'confirmed', 'failed_on_chain', 'expired', 'unknown', 'abandoned'] as const) {
+    assert.equal(await unjournaledDcaOutcome(journal([row('ag1', 'dca_place-5', status)]), 'ag1', 'dca_place-5', new Error('rpc')), null, status);
+  }
+  assert.equal(await unjournaledDcaOutcome(journal([]), 'ag1', 'dca_place-5', new WorkerRefusal('agent row mismatch')), null);
+  assert.equal(await unjournaledDcaOutcome({ listAttempts: async () => { throw new Error('db down'); } }, 'ag1', 'dca_place-5', new Error('rpc')), null);
+});
+
+test('the worker retries a step that threw before the journal, and halts as before when the hook says so, is absent, or the worker already halted (operator, 2026-12-08)', async () => {
+  const place: DcaAction = { kind: 'dca_place', actionId: 'dca_place-5', roundNo: 1, orders: [{ slot: 0, side: 'buy', priceTicks: 6600n, lots: 10n, clientOrderId: 1n, lastValidSlot: 5000n }] };
+  const run = async (over: Partial<DcaDeps>) => {
+    const frames: DcaFrame[] = [];
+    const h = harness(() => decision({ action: place, roundPhase: 'active' }), { save: async (f) => { frames.push(f); }, ...over });
+    const state = dcaWorkerState(frame());
+    await tickDca(h.deps, state, 60_000);
+    return { state, frames, logs: h.logs };
+  };
+  const failed: DcaJournalOutcome = { outcome: { kind: 'failed', actionId: 'dca_place-5', reason: 'abandoned' }, confirmedSlot: null };
+  const thrown = async () => { throw new Error('rpc blip'); };
+  const ok = await run({ execute: thrown, unjournaled: async () => failed });
+  assert.equal(ok.state.halted, false);
+  assert.deepEqual(ok.frames.at(-1)?.immediate, failed, 'the outcome is saved for a restart');
+  assert.ok(ok.logs.some((l) => l === 'dca_place-5 not sent: a read failed before anything was journaled. The engine retries it.'), ok.logs.join('\n'));
+  assert.ok(ok.logs.some((l) => l.includes('dca_place-5 | not sent: abandoned')), ok.logs.join('\n'));
+  for (const over of [{ execute: thrown, unjournaled: async () => null }, { execute: thrown }] as Partial<DcaDeps>[]) {
+    const r = await run(over);
+    assert.equal(r.state.halted, true);
+    assert.equal(r.state.haltReason, 'Futures DCA tick failed at executor or outcome journal');
+    assert.equal(r.frames.at(-1)?.immediate ?? null, null);
+  }
+  let asked = 0;
+  const watchdog = await run({ unjournaled: async () => { asked++; return failed; } });
+  assert.equal(watchdog.state.halted, false, 'a clean step never consults the hook');
+  assert.equal(asked, 0);
+  let st: { halted: boolean } | null = null;
+  const already = harness(() => decision({ action: place, roundPhase: 'active' }), {
+    execute: async () => { st!.halted = true; throw new Error('rpc blip'); }, unjournaled: async () => { asked++; return failed; },
+  });
+  const s2 = dcaWorkerState(frame());
+  st = s2;
+  await tickDca(already.deps, s2, 60_000);
+  assert.equal(s2.halted, true);
+  assert.equal(asked, 0, 'a worker halted during the step (the watchdog) is not retried');
 });

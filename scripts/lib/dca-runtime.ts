@@ -17,7 +17,8 @@ import type { DcaFrame, DcaJournalOutcome } from '../../src/store/dca-execution.
 import type { ExecutionStore, TxAttempt } from '../../src/store/execution.ts';
 import type { AgentRecord, AgentState } from '../../src/store/types.ts';
 import { checkDcaCaps } from '../../src/strategies/futures-dca/caps.ts';
-import { DCA_PLATFORM_CAP_MICRO } from '../../src/strategies/futures-dca/config.ts';
+import { DCA_PLATFORM_CAP_MICRO, dcaUnitPrice } from '../../src/strategies/futures-dca/config.ts';
+import { PROTECTIVE_UNIT_PRICE } from '../../src/strategies/grid/config.ts';
 import type {
   DcaAction, DcaChainView, DcaMark, DcaOrderRecord, DcaPositionRecord, DcaTrade, DcaWants,
 } from '../../src/strategies/futures-dca/io.ts';
@@ -26,6 +27,7 @@ import type { AgentBuilders } from '../../src/venue/phoenix/agent-builders.ts';
 import type { TraderReader } from '../../src/venue/phoenix/chain-trader.ts';
 import type { VenueMarket } from '../../src/venue/phoenix/types.ts';
 import type { DcaRuntimeSources } from './dca-worker.ts';
+import { WorkerRefusal } from './grid-plan.ts';
 
 /** The Phoenix reads of one deployment (owner and market fixed). Each call returns complete evidence or throws. */
 export interface DcaVenue {
@@ -155,6 +157,28 @@ export function signerReads(e: DcaRuntimeEdges): DcaSignerReads {
   };
 }
 
+const ALL_STATUSES = ['prepared', 'refused', 'sending', 'confirmed', 'failed_on_chain', 'expired', 'unknown', 'abandoned'] as const;
+
+/**
+ * A DCA step that threw inside the executor before it journaled anything (spec 7, operator 2026-12-08, as Grid): the
+ * executor journals every attempt before it signs, so with no row for the action nothing was signed or sent, and the
+ * action is reported failed ('abandoned') for the engine's normal retry instead of halting the worker. Returns null
+ * (the worker halts, as before) when the error is a deliberate refusal (an identity guard), the journal cannot be read,
+ * or any row for the action exists, because its outcome is not known there.
+ */
+export async function unjournaledDcaOutcome(journal: Pick<ExecutionStore, 'listAttempts'>, agentId: string, actionId: string,
+  error: unknown): Promise<DcaJournalOutcome | null> {
+  if (error instanceof WorkerRefusal) return null;
+  let rows: readonly TxAttempt[];
+  try {
+    rows = await journal.listAttempts({ agentId, statuses: ALL_STATUSES });
+  } catch {
+    return null;
+  }
+  if (rows.some((a) => a.intentId === actionId)) return null;
+  return { outcome: { kind: 'failed', actionId, reason: 'abandoned' }, confirmedSlot: null };
+}
+
 export function assembleDcaRuntime(e: DcaRuntimeEdges): DcaRuntime {
   const d = e.deployment;
   if (e.feePayer.address === d.owner || e.feePayer.address === e.agentKey) throw new Error('Fee payer must be separate');
@@ -167,7 +191,7 @@ export function assembleDcaRuntime(e: DcaRuntimeEdges): DcaRuntime {
     // Hosted: the plane row's identity, generation and control revision, with the merged state (as the Grid agent worker).
     const row = e.row?.();
     if (row && (row.agentId !== d.agentId || row.owner !== d.owner || row.agentKey !== e.agentKey || row.strategyId !== 'futures-dca')) {
-      throw new Error('agent row mismatch');
+      throw new WorkerRefusal('agent row mismatch');
     }
     return row ? { ...row, state: e.agentState() } : base;
   };
@@ -182,12 +206,13 @@ export function assembleDcaRuntime(e: DcaRuntimeEdges): DcaRuntime {
   });
   const executor = createAgentExecutor({
     store: agents, executionStore: e.executionStore, signer, builders: e.builders, traders: e.traders, chain: e.executorChain, marks: e.marks,
-    swaps: unavailableSwapSource, feePayer: e.feePayer.address, computeUnitPrice: e.computeUnitPrice ?? 100_000n, killSwitch: e.killSwitch,
+    swaps: unavailableSwapSource, feePayer: e.feePayer.address, computeUnitPrice: e.computeUnitPrice ?? PROTECTIVE_UNIT_PRICE,
+    computeUnitPriceFor: (purpose, step) => dcaUnitPrice(purpose, step), killSwitch: e.killSwitch,
     allowMemoryStore: e.allowMemoryStore, ...(e.wait ? { wait: e.wait } : {}), ...(e.timeouts ? { timeouts: e.timeouts } : {}), ...(e.now ? { now: e.now } : {}),
     ...(e.beginSend ? { beginSend: e.beginSend } : {}),
     dca: {
       async chain(owner, market, minContextSlot) {
-        if (owner !== d.owner || market !== d.market) throw new Error('foreign executor read');
+        if (owner !== d.owner || market !== d.market) throw new WorkerRefusal('foreign executor read');
         return e.venue.chain(minContextSlot);
       },
       placed: async (attempt, owner, market) => [...(await e.confirmation.placed(attempt, owner, market))],
@@ -255,6 +280,7 @@ export function assembleDcaRuntime(e: DcaRuntimeEdges): DcaRuntime {
       return { outcome: dcaStepOutcome(action, r), confirmedSlot: r.status === 'confirmed' ? r.slot : r.status === 'skipped' ? frame.observedSlot : null };
     },
     attempt: (actionId, frame) => attempt(actionId, frame),
+    unjournaled: (actionId, error) => unjournaledDcaOutcome(e.executionStore, d.agentId, actionId, error),
     clearHold: async () => { await checks.clearNetLossHold(d.deploymentId); },
   };
   return { sources, checks, executor, agent };

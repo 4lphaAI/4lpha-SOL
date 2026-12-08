@@ -16,6 +16,7 @@ import { createMemoryExecutionStore, type ExecutionStore, type TxAttempt } from 
 import { createPostgresExecutionStore } from '../src/store/execution-postgres.ts';
 import { createMemoryStore, type MemoryStore } from '../src/store/memory.ts';
 import type { DcaAction, DcaChainView, DcaConditionalView } from '../src/strategies/futures-dca/io.ts';
+import { dcaUnitPrice } from '../src/strategies/futures-dca/config.ts';
 import { type AgentBuilders, type AgentMarket, createAgentBuilders } from '../src/venue/phoenix/agent-builders.ts';
 import { type FakeChain, fakeChain, installPhoenixReplay, newKey, phoenixClient } from './helpers/agent.ts';
 import type { ReplayHandle } from './helpers/replay.ts';
@@ -311,6 +312,41 @@ describe('Futures DCA executor steps', () => {
     assert.deepEqual(await executor.runDcaStep('d1', { kind: 'cancel_legs', actionId: 'cl2', indices: [{ index: 1, sequenceNumber: 99n }] }, ctx()), { status: 'refused', reason: 'position_changed' });
     const five = [0, 1, 2, 3, 4].map((index) => ({ index, sequenceNumber: 1n }));
     assert.deepEqual(await executor.runDcaStep('d1', { kind: 'cancel_legs', actionId: 'cl3', indices: five }, ctx()), { status: 'refused', reason: 'invalid_step' });
+  });
+
+  it('priority fee per action (operator, 2026-12-08): adds and the near-expiry refresh cancel go at 2,000; every other DCA transaction at 100,000', () => {
+    const ids = [{ orderSeq: 5n, side: 'buy' as const, priceTicks: 9_700n }];
+    const place: DcaAction = { kind: 'dca_place', actionId: 'p', roundNo: 1, orders: [] };
+    assert.equal(dcaUnitPrice('dca_place', place), 2_000n);
+    const act = (a: DcaAction): DcaAction => a;
+    assert.equal(dcaUnitPrice('dca_cancel', act({ kind: 'cancel_adds', actionId: 'r', mode: 'by_id', orders: ids, refresh: true })), 2_000n);
+    assert.equal(dcaUnitPrice('dca_cancel', act({ kind: 'cancel_adds', actionId: 'c', mode: 'by_id', orders: ids })), 100_000n, 'a protective cancel');
+    assert.equal(dcaUnitPrice('dca_cancel', act({ kind: 'cancel_adds', actionId: 'c', mode: 'all', orders: [] })), 100_000n);
+    assert.equal(dcaUnitPrice('dca_cancel', act({ kind: 'cancel_legs', actionId: 'l', indices: [] })), 100_000n);
+    for (const a of [open(), { kind: 'rebracket', actionId: 'b', cancelIndex: null, bracket: BRACKET }, { kind: 'dca_stop', actionId: 's', positionSequence: 3, triggerTicks: 1n, executionTicks: 1n },
+      { kind: 'dca_exit', actionId: 'e', reason: 'dca_close', positionSequence: 3, lots: 1n, worstPriceTicks: null }] as DcaAction[]) {
+      assert.equal(dcaUnitPrice(a.kind === 'rebracket' ? 'dca_bracket' : a.kind, a), 100_000n, a.kind);
+    }
+    assert.equal(dcaUnitPrice('dca_cancel', place), 100_000n, 'a purpose and action that do not match keep the protective price');
+  });
+
+  it('the signed message carries the per-action price: refresh cancel and adds cheap, a protective cancel not (operator, 2026-12-08)', async () => {
+    executor = createAgentExecutor({ ...deps, computeUnitPriceFor: (purpose, step) => dcaUnitPrice(purpose, step) });
+    const unitPrice = () => {
+      const ix = resolveMessage(requests.at(-1)!.message, {}).instructions.find((i) => i.programAddress === COMPUTE_BUDGET && i.data?.[0] === 3)!;
+      return Buffer.from(ix.data!).readBigUInt64LE(1);
+    };
+    const ids = [{ orderSeq: (1n << 63n) | 5n, side: 'buy' as const, priceTicks: 9_700n }];
+    assert.equal((await executor.runDcaStep('d1', { kind: 'cancel_adds', actionId: 'r1', mode: 'by_id', orders: ids, refresh: true }, ctx())).status, 'confirmed');
+    assert.equal(unitPrice(), 2_000n);
+    const cheap = BigInt((await attempts()).find((a) => a.intentId === 'r1')!.feeBoundLamports);
+    assert.equal((await executor.runDcaStep('d1', { kind: 'cancel_adds', actionId: 'c1', mode: 'by_id', orders: ids }, ctx())).status, 'confirmed');
+    assert.equal(unitPrice(), 100_000n);
+    assert.ok(cheap < BigInt((await attempts()).find((a) => a.intentId === 'c1')!.feeBoundLamports), 'the journaled fee bound follows the price');
+    view.position = { lots: 42n, sequence: 3 };
+    const orders = [{ slot: 1, side: 'buy' as const, priceTicks: 9_700n, lots: 32n, clientOrderId: (1n << 64n) + 11n, lastValidSlot: 4_000n }];
+    assert.equal((await executor.runDcaStep('d1', { kind: 'dca_place', actionId: 'p1', roundNo: 1, orders }, ctx())).status, 'confirmed');
+    assert.equal(unitPrice(), 2_000n);
   });
 
   it('a risk-adding step with the flag off is refused up front; risk-reducing steps still run', async () => {

@@ -152,9 +152,11 @@ export interface ExecutorDeps {
   readonly computeUnitPrice: bigint;
   /**
    * Optional price per transaction purpose (Grid, operator 2026-12-08: routine placements and cancels go cheap, stops keep
-   * the protective price). Absent: computeUnitPrice for every purpose. Each value is capped like computeUnitPrice.
+   * the protective price), with the step itself (Futures DCA prices its routine refresh cancel apart from its protective
+   * cancels, which share the `dca_cancel` purpose). Absent: computeUnitPrice for every purpose. Each value is capped like
+   * computeUnitPrice.
    */
-  readonly computeUnitPriceFor?: (purpose: AgentTxPurpose) => bigint;
+  readonly computeUnitPriceFor?: (purpose: AgentTxPurpose, step: Step | DcaAction) => bigint;
   readonly killSwitch: () => boolean;
   readonly now?: () => number;
   readonly wait?: WaitOptions;
@@ -553,7 +555,7 @@ export function createAgentExecutor(deps: ExecutorDeps): AgentExecutor {
 
   async function execute(agent: AgentRecord, wallet: AgentWallet, step: Step | DcaAction, purpose: AgentTxPurpose, p: Plan,
     dcaCtx?: DcaStepContext): Promise<StepOutcome> {
-    const price = deps.computeUnitPriceFor ? deps.computeUnitPriceFor(purpose) : deps.computeUnitPrice;
+    const price = deps.computeUnitPriceFor ? deps.computeUnitPriceFor(purpose, step) : deps.computeUnitPrice;
     if (price < 0n || price > MAX_COMPUTE_UNIT_PRICE) return { status: 'refused', reason: 'invalid_step' };
     // Simulate with a placeholder blockhash to size the compute limit; a failure sends and journals nothing.
     const probe = compileV0Message(deps.feePayer, [...computeBudgetInstructions(MAX_COMPUTE_UNIT_LIMIT, price), ...p.instructions], PLACEHOLDER_LIFETIME);
