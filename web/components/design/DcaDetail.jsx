@@ -15,6 +15,7 @@ import { noBacktest, pct as reportPct, readSetup } from "../../lib/backtests";
 import { replayCatalog, replayFor, replayPeriod, dcaSettingsMatch } from "../../lib/marketplaceReplay";
 import { WallpaperButton } from "../wallpaper/Wallpaper";
 import { XLinkButton } from "../XLinkButton";
+import { QuickGuideButton } from "../guide/QuickGuide";
 import WalletButton from "../wallet/WalletButton";
 import { PriceTicker } from "../PriceTicker";
 import { availableUsdcLabel } from "../../lib/wallet/useAvailableUsdc";
@@ -477,7 +478,7 @@ export default class DcaDetailScreen extends DCLogic {
   <button type="button" className="cd-split" role="separator" aria-orientation="vertical" aria-label="Resize settings panel" onPointerDown={v.startV} onKeyDown={v.keyV} style={{ width: "6px", height: "100%", cursor: "col-resize", borderLeft: "1px solid var(--line-1)" }} />
   <aside className="cd-side" aria-label="Futures DCA settings" style={css(v.sideStyle)}>
     <div style={{ display: "flex", alignItems: "center", gap: "22px", padding: "0 18px", marginTop: "10px", borderBottom: "1px solid var(--line-1)" }}>
-      {v.modeTabs.map((t) => <button key={t.label} type="button" className={t.cls} onClick={t.pick} style={{ display: "flex", alignItems: "center", gap: "6px" }}>{t.label}</button>)}
+      {v.modeTabs.map((t) => <button key={t.label} type="button" className={t.cls} onClick={t.pick} style={{ display: "flex", alignItems: "center", gap: "6px" }}>{t.label}</button>)}<QuickGuideButton strategy="dca" />
     </div>
     <div style={css(v.bodyStyle)}>
       {v.linkNote ? <p className="ticket-caption" role="status" style={{ margin: v.isAi ? "0" : "12px 18px 0" }}>{v.linkNote}</p> : null}

@@ -11,6 +11,7 @@ import { pct as reportPct, readSetup } from "../../lib/backtests";
 import { replayFor } from "../../lib/marketplaceReplay";
 import { WallpaperButton } from "../wallpaper/Wallpaper";
 import { XLinkButton } from "../XLinkButton";
+import { QuickGuideButton } from "../guide/QuickGuide";
 import WalletButton from "../wallet/WalletButton";
 import { availableUsdcLabel } from "../../lib/wallet/useAvailableUsdc";
 import { DEFAULT_CHART_TIMEFRAME, freshTicker, currentFunding } from "../../lib/market/live";
@@ -431,7 +432,7 @@ export default class CarryDetailScreen extends DCLogic {
 </div>
 </section>
 <div style={{ display: "flex", alignItems: "center", gap: "22px", padding: "0 18px", marginTop: "10px", borderBottom: "1px solid var(--line-1)" }}>
-{(v.modeTabs || []).map((t) => <button key={t.label} type="button" className={t.cls} onClick={t.pick} style={{ display: "flex", alignItems: "center", gap: "6px" }}>{t.label}</button>)}
+{(v.modeTabs || []).map((t) => <button key={t.label} type="button" className={t.cls} onClick={t.pick} style={{ display: "flex", alignItems: "center", gap: "6px" }}>{t.label}</button>)}<QuickGuideButton strategy="arbitrage" />
 </div>
 <div style={css(v.bodyStyle)}>
 {v.isAi ? (<>
