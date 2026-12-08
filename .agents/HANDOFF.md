@@ -2,6 +2,16 @@
 
 Every agent appends an entry before it stops, at the top, under this header. Both roles read the top entries before starting. Keep entries short and factual.
 
+## 2026-12-09 (ICT) - web - Fable (logo fix for the 50-market scan; branch web/copilot-merge, local only)
+
+- ScanCard was showing logos only for BTC, ETH, SOL, HYPE (a local hardcode from before the full market list). Fixed:
+  - MarketRow (markets.ts) now carries `logo?` populated from Phoenix's logoUri when loading the universe.
+  - scanFromBriefs (survey.ts) accepts an optional `logoMap` and puts it on each ScanRow.
+  - engine.ts builds the logoMap from the universe before calling scanFromBriefs.
+  - ScanCard renders LOCAL_COIN first (the four hand-crafted design-system icons), then the Phoenix CDN URL, then nothing.
+- "unknown" / blank 7d data: for small markets with thin candle history (< 42 4h bars = 7 days) the 7d change is null by design. Displayed as a dash ("—") instead of "unknown" to be less alarming. "Not enough data" on Trend 4h stays; it is accurate. Fixing the data gap requires Phoenix to have candle history, which is a data availability issue, not a code issue.
+- tsc clean; 843 tests all pass.
+
 ## 2026-12-07 18:20 (ICT) - web - Fable (review of feedback round 2: pass; audit patch; final scores; branch web/copilot-merge, local only)
 
 - Reviewed Opus's four commits (77f8f41 green suite, 1a3f5d3 money notation, b652bb4 surface-adaptive answers, 105dcc0 knowledge library) as the named reviewer for the last two: pass. Spot checks: knowledge entries are Solana-only (no BNB, Binance, Altana, stocks, lending, LP anywhere; links only to sol.4lpha.tech, docs.4lpha.tech, phoenix.trade), custody and fees entries factually match CLAUDE.md; surface instruction is code-written per turn; suite 843 / 843 / 0 skipped, tsc clean, reproduced by the reviewer.

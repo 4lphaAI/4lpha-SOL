@@ -15,6 +15,8 @@ export const SCAN_TOP = 8;
 export type MarketRow = {
   symbol: string;
   name: string;
+  /** Phoenix CDN logo URL, when available. */
+  logo?: string | null;
   price: number;
   change24hPct: number;
   volume24hUsd: number;
@@ -98,6 +100,7 @@ export async function loadPhoenixUniverse(): Promise<MarketUniverse> {
     markets: list.map((m) => ({
       symbol: m.symbol,
       name: m.name,
+      ...(m.logo ? { logo: m.logo } : {}),
       price: m.price,
       change24hPct: m.change24hPct,
       volume24hUsd: m.volume24hUsd,

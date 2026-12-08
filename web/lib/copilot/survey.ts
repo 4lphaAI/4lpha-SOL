@@ -69,6 +69,8 @@ export function surveyAnswerText(questions: PanelQuestion[], answers: Array<{ qu
 
 export type ScanRow = {
   symbol: string;
+  /** Phoenix CDN logo URL, when available. */
+  logo?: string | null;
   price: string | null;
   change7d: BriefBlockData["change7d"];
   trend: BriefBlockData["trend"];
@@ -80,13 +82,14 @@ export type ScanRow = {
 export type ScanBlockData = { asOf: string | null; live: boolean; rows: ScanRow[]; rule: string };
 
 /** One row per market from the same code-built brief, so the scan and the brief never disagree. */
-export function scanFromBriefs(briefs: BriefBlockData[], live: boolean): ScanBlockData {
+export function scanFromBriefs(briefs: BriefBlockData[], live: boolean, logoMap?: Map<string, string | null>): ScanBlockData {
   const val = (b: BriefBlockData, label: string) => b.rows.find((r) => r.label === label)?.value ?? "unknown";
   return {
     asOf: briefs.map((b) => b.asOf).filter(Boolean).sort().at(-1) ?? null,
     live,
     rows: briefs.map((b) => ({
       symbol: b.symbol,
+      ...(logoMap?.get(b.symbol) ? { logo: logoMap.get(b.symbol) } : {}),
       price: b.price,
       change7d: b.change7d,
       trend: b.trend,

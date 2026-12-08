@@ -585,7 +585,8 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
           return buildBrief({ symbol, markets, candles, funding, carry, live });
         }),
       );
-      const scan = scanFromBriefs(briefs, live);
+      const logoMap = new Map(u.markets.filter((m) => m.logo).map((m) => [m.symbol, m.logo ?? null]));
+      const scan = scanFromBriefs(briefs, live, logoMap);
       if (!session.shownCards.has("scan")) {
         session.shownCards.add("scan");
         emitBlock(emit, "scan", 1, scan);

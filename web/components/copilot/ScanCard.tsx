@@ -3,12 +3,17 @@
 import { Icon } from "@/components/ds/Icon";
 import type { ScanBlockData } from "@/lib/copilot/survey";
 
-const COIN: Record<string, string> = {
+/** Local overrides for the four coins that have a hand-crafted design-system icon. */
+const LOCAL_COIN: Record<string, string> = {
   BTC: "/assets/design/coin-btc.svg",
   ETH: "/assets/design/coin-eth.svg",
   SOL: "/assets/design/coin-sol.svg",
   HYPE: "/assets/design/coin-hype.svg",
 };
+
+function coinLogo(symbol: string, phoenixUrl?: string | null): string | null {
+  return LOCAL_COIN[symbol] ?? phoenixUrl ?? null;
+}
 const TREND_CLS: Record<string, string> = { up: "mb-pill--up", down: "mb-pill--down" };
 
 function shortTime(iso: string | null): string {
@@ -44,12 +49,12 @@ export function ScanCard({ data }: { data: ScanBlockData }) {
               <tr key={r.symbol}>
                 <td>
                   <span className="scan__sym">
-                    {COIN[r.symbol] ? <img src={COIN[r.symbol]} alt="" width={16} height={16} /> : null}
+                    {coinLogo(r.symbol, r.logo) ? <img src={coinLogo(r.symbol, r.logo)!} alt="" width={16} height={16} /> : null}
                     {r.symbol}
                   </span>
                 </td>
-                <td className="fl-num">{r.price ? `$${r.price}` : "unknown"}</td>
-                <td className={`fl-num${r.change7d ? ` fl-num--${r.change7d.tone}` : ""}`}>{r.change7d?.value ?? "unknown"}</td>
+                <td className="fl-num">{r.price ? `$${r.price}` : "—"}</td>
+                <td className={`fl-num${r.change7d ? ` fl-num--${r.change7d.tone}` : " fl-num--muted"}`}>{r.change7d?.value ?? "—"}</td>
                 <td>
                   <span className={`mb-pill ${TREND_CLS[r.trend.state] ?? ""}`}>{r.trend.label}</span>
                 </td>
