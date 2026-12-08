@@ -6,10 +6,10 @@ import { existsSync } from 'node:fs';
 import { it } from 'node:test';
 import pg from 'pg';
 import { EventEmitter } from 'node:events';
-import { approvedDraft, rebuildPlan } from '../scripts/lib/grid-plan.ts';
+import { approvedDraft, rebuildPlan, WorkerRefusal } from '../scripts/lib/grid-plan.ts';
 import { checkWorkerJournal, checkWorkerWallet, dryGridOutcome, gridArgs, gridDelay, gridLock, gridStatus, prepareGridSession, previewText,
-  readGridAttempt, retryGridFileWrites, runGridLoop, watchGridConnection, withGridLocks, workerRpc } from '../scripts/lib/grid-worker.ts';
-import { openFileJournal } from '../scripts/lib/executor-smoke.ts';
+  liveGridExecute, readGridAttempt, retryGridFileWrites, runGridLoop, unjournaledStepOutcome, watchGridConnection, withGridLocks, workerRpc } from '../scripts/lib/grid-worker.ts';
+import { openFileJournal, SmokeRefusal } from '../scripts/lib/executor-smoke.ts';
 import { prepareGridDecision } from '../src/store/grid-execution.ts';
 import { createMemoryExecutionStore, type TxAttempt } from '../src/store/execution.ts';
 import { fileGridLedger, postgresGridLedger, renameJournal, type GridSession } from '../src/workers/grid-ledger.ts';
@@ -659,4 +659,61 @@ it('a bounded dry preview also releases the terminal when its journal stays halt
   assert.ok(detached);
   assert.equal(h.actions.length, 0);
   assert.ok(h.logs.filter(s => s.startsWith('WATCHDOG:')).length >= 2);
+});
+
+it('a step that threw before the executor journaled it is reported failed; a row, a halt or a deliberate refusal still halts', async () => {
+  const blip = new Error('fetch failed');
+  const failed = (actionId: string): JournalOutcome => ({ outcome: { kind: 'failed', actionId, reason: 'abandoned' }, confirmedSlot: null });
+  const journal = createMemoryExecutionStore();
+  assert.deepEqual(await unjournaledStepOutcome(journal, 'g', 'place-1', blip, false), failed('place-1'));
+  // Another action's row, or another agent's row for the same action id, does not count.
+  await journal.insertAttempt({ ...sampleRow, intentId: 'place-0', status: 'confirmed' });
+  await journal.insertAttempt({ ...sampleRow, agentId: 'other', attemptKey: 'other', intentId: 'place-1', status: 'confirmed' });
+  assert.deepEqual(await unjournaledStepOutcome(journal, 'g', 'place-1', blip, false), failed('place-1'));
+  // Any row for the action: its outcome is not known here.
+  for (const status of ['prepared', 'refused', 'sending', 'confirmed', 'failed_on_chain', 'expired', 'unknown', 'abandoned'] as const) {
+    const j = createMemoryExecutionStore();
+    await j.insertAttempt({ ...sampleRow, intentId: 'place-1', status });
+    assert.equal(await unjournaledStepOutcome(j, 'g', 'place-1', blip, false), null, status);
+  }
+  const empty = createMemoryExecutionStore();
+  assert.equal(await unjournaledStepOutcome(empty, 'g', 'place-1', blip, true), null);
+  assert.equal(await unjournaledStepOutcome(empty, 'g', 'place-1', new WorkerRefusal('Executor action differs from the durable decision'), false), null);
+  assert.equal(await unjournaledStepOutcome(empty, 'g', 'place-1', new SmokeRefusal('journal'), false), null);
+  assert.equal(await unjournaledStepOutcome({ async listAttempts() { throw new Error('database down'); } }, 'g', 'place-1', blip, false), null);
+});
+
+it('a live step that throws before the journal is retried after the backoff and the worker keeps running; after a row it halts', async () => {
+  const run = async (throwOn: 'none' | 'first' | 'first_after_row') => {
+    const h = harness();
+    const journal = createMemoryExecutionStore();
+    const real = h.deps.execute;
+    let calls = 0;
+    h.deps.attempt = (id, frame) => readGridAttempt(journal, 'g', id, frame, async () => true);
+    h.deps.execute = liveGridExecute(async (_agent, step) => {
+      const action = step as GridAction;
+      if (++calls === 1 && throwOn !== 'none') {
+        if (throwOn === 'first_after_row') await journal.insertAttempt({ ...sampleRow, intentId: action.actionId, status: 'sending' });
+        throw new Error('fetch failed');
+      }
+      const r = await real(action, h.state.frame);
+      if (r.outcome.kind !== 'confirmed' || r.confirmedSlot === null) throw new Error('fake executor');
+      return { status: 'confirmed', signature: 'sig-' + calls, slot: r.confirmedSlot, ...(r.outcome.placed ? { placed: r.outcome.placed } : {}) };
+    }, journal, 'g', () => h.state.halted, line => h.logs.push(line));
+    for (let i = 0; i < 12; i++) {
+      await h.tick();
+      h.reads.now += 31_000;
+    }
+    return h;
+  };
+  const clean = await run('none');
+  assert.ok(clean.reads.orders.length > 0);
+  const blip = await run('first');
+  assert.equal(blip.state.halted, false);
+  assert.ok(blip.logs.some(s => /^place-\S+ not sent: a read failed before anything was journaled/.test(s)), blip.logs.join('\n'));
+  assert.equal(blip.reads.orders.length, clean.reads.orders.length);
+  const journaled = await run('first_after_row');
+  assert.equal(journaled.state.halted, true);
+  assert.match(journaled.logs.join('\n'), /Grid tick failed at executor or outcome journal/);
+  assert.equal(journaled.reads.orders.length, 0);
 });
