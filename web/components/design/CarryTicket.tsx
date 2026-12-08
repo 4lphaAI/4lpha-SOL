@@ -8,7 +8,7 @@ import "./grid-ticket.css";
 import { TicketChoice, TicketInput, TicketRange } from "../manual/TicketControls";
 import { CarryDeployPanel } from "../../lib/agent/CarryAgent";
 import type { CarryDraftInput } from "../../lib/agent/types";
-import { GridFunding, gridFundingAction, openDeposit } from "./GridTicket";
+import { GridFunding, gridFundingAction, gridSetupAction, openDeposit } from "./GridTicket";
 
 export interface CarryLevelView {
   readonly id: string;
@@ -71,7 +71,7 @@ export default function CarryTicket({ t }: { t: CarryTicketView }) {
   return (
     <GridFunding>
       <CarryDeployPanel draft={t.draft} formHint={t.deployHint} formHintShown={!!t.deployHint && t.deployHint === t.amtHint}
-        rows={t.rows} fields={fields} onStatus={t.onStatus} depositHref={t.depositHref} accountAction={gridFundingAction} fundingNow={t.fundingNow} />
+        rows={t.rows} fields={fields} onStatus={t.onStatus} depositHref={t.depositHref} accountAction={gridFundingAction} setupAction={gridSetupAction} fundingNow={t.fundingNow} />
     </GridFunding>
   );
 }

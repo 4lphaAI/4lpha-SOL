@@ -10,7 +10,7 @@ import "./grid-ticket.css";
 import "./dca-ticket.css";
 import { useState } from "react";
 import { TicketChoice, TicketInput, TicketRange } from "../manual/TicketControls";
-import { GridFunding, gridFundingAction, openDeposit } from "./GridTicket";
+import { GridFunding, gridFundingAction, gridSetupAction, openDeposit } from "./GridTicket";
 import { DcaDeployPanel } from "../../lib/agent/DcaAgent";
 import type { DeployAdapter } from "../../lib/agent/GridAgent";
 import type { DcaDraftInput, DcaValidation } from "../../lib/agent/types";
@@ -148,7 +148,7 @@ export default function DcaTicket({ t }: { t: DcaTicketView }) {
   return (
     <GridFunding>
       <DcaDeployPanel adapter={t.adapter} draft={t.draft} formHint={t.deployHint} formHintShown={shown}
-        rows={t.rows} fields={fields} onStatus={t.onStatus} depositHref={t.depositHref} accountAction={gridFundingAction} />
+        rows={t.rows} fields={fields} onStatus={t.onStatus} depositHref={t.depositHref} accountAction={gridFundingAction} setupAction={gridSetupAction} />
     </GridFunding>
   );
 }

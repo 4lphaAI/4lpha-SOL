@@ -262,9 +262,15 @@ function useTrading(fundingOnly: boolean) {
   const setup = (openDeposit = false) =>
     run(async () => {
       if (!wallet.account) return;
-      if (needLogin) await walletLogin(wallet.account, () => mounted.current);
+      // The 4lpha session may have started elsewhere on the page (an agent ticket's sign-in): read again before
+      // asking the wallet for a second sign-in.
+      let verified = needLogin ? await refresh() : undefined;
       if (!mounted.current) return;
-      const verified = await refresh();
+      if (!verified) {
+        if (needLogin) await walletLogin(wallet.account, () => mounted.current);
+        if (!mounted.current) return;
+        verified = await refresh();
+      }
       if (verified && (openDeposit || (!verified.manualLocked && !verified.depositEnabled))) setFundingOpen(true);
       else if (openDeposit && !verified) throw new Error('Could not verify your Phoenix account. Try again.');
     });
@@ -430,12 +436,25 @@ export function ManualProvider({ children, fundingOnly = false }: { children: Re
   return <BoundProvider key={address ?? 'disconnected'} fundingOnly={fundingOnly}>{children}</BoundProvider>;
 }
 const useManual = () => useContext(Trading)!;
-export function FundingControl({ accountEntry = false }: { accountEntry?: boolean } = {}) {
+/**
+ * The deposit popup's entry points. Default: the account card's "Deposit USDC" once deposits are on. setupEntry: the
+ * agent tickets' main button while the wallet has no Phoenix account, the same "Setup Phoenix Account" step as the
+ * Trade ticket (FundingPanel registers the account and takes the first deposit). accountEntry: Deposit and Withdraw.
+ */
+export function FundingControl({ accountEntry = false, setupEntry = false }: { accountEntry?: boolean; setupEntry?: boolean } = {}) {
   const m = useManual();
   const activated = m.account?.depositEnabled === true;
   return (
     <>
-      {accountEntry ? <>
+      {setupEntry ? <>
+        <button type="button" className="grid-start" aria-haspopup="dialog" data-grid-setup=""
+          disabled={m.busy || !!m.pending || !!m.account?.manualLocked || (!m.needLogin && !m.account)}
+          onClick={() => {
+            if (!m.wallet.account) m.wallet.openModal();
+            else void m.setup();
+          }}>{m.busy ? 'Working…' : 'Setup Phoenix Account'}</button>
+        {m.error && <small className="grid-error" role="alert">{m.error}</small>}
+      </> : accountEntry ? <>
         <button type="button" className="fl-btn fl-btn--primary fl-btn--sm" aria-haspopup="dialog"
           disabled={m.busy || (!!m.wallet.address && !m.needLogin && !m.account && !m.accountIssue)}
           onClick={() => {
