@@ -61,9 +61,9 @@ function statusLabel(ctx: CopilotPanelContext): string {
 }
 
 function suggestionsFor(ctx: CopilotPanelContext): string[] {
-  if (ctx.page === "strategy") return ["How it works", "Risks", "Set it up"];
-  if (ctx.page === "agent") return ["How is it doing?", "Why holding?", "Stop and withdraw"];
-  return ["Which agent fits me?", "SOL funding now", "Grid vs Arbitrage"];
+  if (ctx.page === "strategy") return ["How it works", "Risks"];
+  if (ctx.page === "agent") return ["How is it doing?", "Stop and withdraw"];
+  return ["Which agent fits me?", "SOL funding now"];
 }
 
 /** Where the user dragged the panel, in window px (top-left corner). */

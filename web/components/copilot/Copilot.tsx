@@ -1258,15 +1258,11 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
           )}
         </div>
       </form>
-      {inline ? null : !empty ? (
+      {inline || empty ? null : (
         <p className="cp__fine">
           {liveOn
-            ? "Live full access: orders you type are placed on Phoenix with real funds, within the caps. Sigma cannot deposit or withdraw. Never paste a seed phrase or private key."
+            ? "Live full access: orders you type are placed on Phoenix with real funds, within the caps. Sigma cannot deposit or withdraw."
             : "Sigma explains and prepares. You sign every transaction in your wallet."}
-        </p>
-      ) : (
-        <p className="cp__fine">
-          Never paste a seed phrase or private key.
         </p>
       )}
     </section>
