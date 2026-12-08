@@ -3,8 +3,12 @@ import { accountPart, publicHistory } from '../../../lib/account/phoenix';
 import { publicAgents } from '../../../lib/account/publicAgents';
 import { webEnv } from '../../../lib/serverEnv';
 import { phoenixRetryAfterSeconds } from '../../../lib/market/phoenix-cooldown';
+import { demoAccount } from '../../../lib/demo/web-routes';
 
 export async function GET(request: Request) {
+  // Demo Mode: a demo address (public, as live) or a demo browser is answered from the demo account.
+  const demo = await demoAccount(request);
+  if (demo) return demo;
   const params = new URL(request.url).searchParams;
   const owner = params.get('owner'), part = params.get('part');
   const headers = { 'cache-control': 'private, no-store' };

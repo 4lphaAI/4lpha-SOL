@@ -1,10 +1,14 @@
 import { address, createSolanaRpc, isAddress } from "@solana/kit";
 import { webEnv } from "../../../../lib/serverEnv";
+import { demoWalletUsdc } from "../../../../lib/demo/web-routes";
 
 const mint = address("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
 const headers = { "Cache-Control": "private, no-store" };
 
 export async function GET(request: Request) {
+  // Demo Mode: a demo address holds virtual USDC in its demo wallet.
+  const demo = demoWalletUsdc(request);
+  if (demo) return demo;
   const owner = new URL(request.url).searchParams.get("owner");
   if (!owner || !isAddress(owner)) return Response.json({ data: null }, { status: 400, headers });
   try {

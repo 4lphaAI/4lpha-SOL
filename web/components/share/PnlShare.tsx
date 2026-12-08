@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { cardTitle, pickScene, renderPnlCard, type PnlCard, type Scene } from './pnlCard';
 import './pnlShare.css';
+import { useDemo } from '../../lib/demo/client';
 
 function ShareIcon() {
   return <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
@@ -62,6 +63,9 @@ function CardDialog({ data, scene, onClose }: { data: PnlCard; scene: Scene; onC
 export function PnlShare({ data }: { data: PnlCard }) {
   // Capture the clicked row. Polls may update a market while its card is open.
   const [snapshot, setSnapshot] = useState<{ data: PnlCard; scene: Scene } | null>(null);
+  // Demo Mode: a demo result never leaves the page as a picture without its label (Honest numbers).
+  const demo = useDemo();
+  if (demo.status !== 'off' || demo.publicDemo) return null;
   return <><button type="button" className="pnl-share-trigger" aria-label={'Share ' + cardTitle(data) + ' PnL'}
     title="Share PnL card" aria-haspopup="dialog" onClick={() => setSnapshot({ data, scene: pickScene(data.tone) })}>
     <ShareIcon/></button>{snapshot && <CardDialog {...snapshot} onClose={() => setSnapshot(null)}/>}</>;

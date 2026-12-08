@@ -4,6 +4,8 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { shortAddress, useWallet } from "../../lib/wallet/WalletProvider";
+import { useDemo } from "../../lib/demo/client";
+import { TryDemoButton } from "../demo/DemoModeBar";
 
 const WALLET_ICON = (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -23,9 +25,10 @@ export function WalletModal() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [modalOpen, closeModal]);
+  const demo = useDemo().status !== "off";
   if (!modalOpen || typeof document === "undefined") return null;
-  const hasSolflare = wallets.some((w) => /solflare/i.test(w.name));
-  const hasPhantom = wallets.some((w) => /phantom/i.test(w.name));
+  const hasSolflare = demo || wallets.some((w) => /solflare/i.test(w.name));
+  const hasPhantom = demo || wallets.some((w) => /phantom/i.test(w.name));
   // Portal to <body>: the sticky header uses backdrop-filter, which would trap a fixed overlay.
   return createPortal(
     <div
@@ -97,7 +100,10 @@ export function WalletModal() {
               <span style={{ font: "500 12px/1 var(--font-sans)", color: "var(--ink-3)" }}>{"Not detected"}</span>
             </a>
           ) : null}
-          <span style={{ fontSize: "12px", lineHeight: 1.45, color: "var(--ink-3)" }}>{"4lpha supports Solflare and Phantom."}</span>
+          <span style={{ fontSize: "12px", lineHeight: 1.45, color: "var(--ink-3)" }}>
+            {demo ? "Demo mode: the demo wallet holds virtual USDC only and signs nothing on Solana." : "4lpha supports Solflare and Phantom."}
+          </span>
+          <TryDemoButton variant="modal" />
           {error ? <span role="alert" style={{ fontSize: "12px", color: "var(--loss)" }}>{error}</span> : null}
         </div>
       </div>
@@ -108,6 +114,8 @@ export function WalletModal() {
 
 export default function WalletButton() {
   const { address, wallet, openModal, disconnect } = useWallet();
+  const demo = useDemo();
+  const inDemo = demo.status !== "off";
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -124,9 +132,10 @@ export default function WalletButton() {
   if (!address) {
     return (
       <>
+        <TryDemoButton />
         <button type="button" className="fl-btn fl-btn--primary" onClick={openModal}>
           {WALLET_ICON}
-          {"Connect wallet"}
+          {inDemo ? "Connect demo wallet" : "Connect wallet"}
         </button>
         <WalletModal />
       </>
@@ -169,9 +178,11 @@ export default function WalletButton() {
           >
             {copied ? "Copied" : "Copy address"}
           </button>
-          <a role="menuitem" className="sol-mkrow" style={item} href={"https://solscan.io/account/" + address} target="_blank" rel="noreferrer">
-            {"View on Solscan"}
-          </a>
+          {inDemo ? null : (
+            <a role="menuitem" className="sol-mkrow" style={item} href={"https://solscan.io/account/" + address} target="_blank" rel="noreferrer">
+              {"View on Solscan"}
+            </a>
+          )}
           <button
             type="button"
             role="menuitem"
@@ -179,10 +190,10 @@ export default function WalletButton() {
             style={{ ...item, color: "var(--loss)" }}
             onClick={() => {
               setOpen(false);
-              void disconnect();
+              void (inDemo ? demo.exit() : disconnect());
             }}
           >
-            {"Disconnect"}
+            {inDemo ? "Exit demo" : "Disconnect"}
           </button>
         </div>
       ) : null}

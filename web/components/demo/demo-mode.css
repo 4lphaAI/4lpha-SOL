@@ -1,0 +1,95 @@
+/* Demo Mode bar and entry points: design-system tokens only (warning tint, hairline, sans 12px). */
+.demo-mode-bar {
+  position: sticky;
+  top: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+  padding: 6px var(--space-4, 16px);
+  background: var(--warn-tint, rgb(245 185 65 / 0.14));
+  border-bottom: 1px solid var(--line-1, rgb(255 255 255 / 0.07));
+  backdrop-filter: blur(10px);
+  color: var(--ink-1, #e8eaed);
+  font: 500 12px/1.4 var(--font-sans);
+  text-align: center;
+}
+.demo-mode-bar__dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warn, #f5b941);
+}
+.demo-mode-bar__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 4px;
+}
+.demo-mode-bar__btn {
+  height: 22px;
+  padding: 0 9px;
+  border: 1px solid var(--warn, #f5b941);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-1, #e8eaed);
+  font: 600 11px/1 var(--font-sans);
+  cursor: pointer;
+}
+.demo-mode-bar__btn--quiet {
+  border-color: var(--line-2, rgb(255 255 255 / 0.14));
+}
+.demo-mode-bar__btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.demo-try-header {
+  height: 34px;
+}
+.demo-try-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.demo-try-modal__btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 14px;
+  border: 1px dashed var(--warn, #f5b941);
+  border-radius: 10px;
+  background: var(--raised-2, rgb(255 255 255 / 0.04));
+  color: var(--ink-1, #e8eaed);
+  font: 600 14px/1.2 var(--font-sans);
+  cursor: pointer;
+  text-align: left;
+}
+.demo-try-modal__icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--warn-tint, rgb(245 185 65 / 0.14));
+  color: var(--warn, #f5b941);
+  font: 700 14px/1 var(--font-sans);
+}
+.demo-try-modal__text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+}
+.demo-try-modal__sub {
+  font: 400 12px/1.3 var(--font-sans);
+  color: var(--ink-3, #8a9099);
+}
+.demo-try-modal__error {
+  font-size: 12px;
+  color: var(--loss, #f6465d);
+}

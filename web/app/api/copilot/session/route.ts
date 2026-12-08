@@ -1,6 +1,7 @@
 import { loadSession, restoreSession } from "@/lib/copilot/engine";
 import { jsonError } from "@/lib/copilot/http";
 import { plane } from "@/lib/plane";
+import { hasDemoCookie } from "@/lib/demo/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,7 +17,8 @@ export async function GET(req: Request) {
     usdcBalance: null,
     agentStatus: null,
   };
-  if (wallet && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wallet)) {
+  // Demo Mode: no owner read on the live plane from a demo browser.
+  if (wallet && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wallet) && !hasDemoCookie(req)) {
     const [balance, agentStatus] = await Promise.all([
       plane.balances(wallet).catch(() => null),
       plane.agent(wallet).catch(() => null),
