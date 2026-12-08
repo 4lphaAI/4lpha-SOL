@@ -162,7 +162,7 @@ export const AGENT_LOCK_TEXT = 'An agent already holds the trading permission fo
 export function deployBlock(account: OwnerAccount | null, balances: WalletBalances | null, pending: SavedOperation | null): string | null {
   if (pending) return 'An earlier action is still being checked on Solana. Wait for it before signing again.';
   if (!account) return null;
-  if (!account.registered) return 'Your wallet has no Phoenix account yet. Open the Manual tab and use Setup Phoenix Account first.';
+  if (!account.registered) return 'Your wallet has no Phoenix account yet. Use Setup Phoenix Account below, then deposit USDC.';
   // An active agent must be stopped; a stopped one still holds the permission until Withdraw or Revoke (README section 12).
   if (account.lockedByAgentId) return AGENT_LOCK_TEXT;
   if (account.manualLocked) return 'The last agent still holds the trading permission. Withdraw or Revoke it in History first.';
@@ -259,6 +259,8 @@ export interface DeployPanelProps<D> {
   depositHref?: string;
   /** The account card's deposit control (the Trade popup's FundingControl); a link to the Manual tab otherwise. */
   accountAction?: ReactNode;
+  /** The main button while the wallet has no Phoenix account (the Trade popup's setup step); Hire Now otherwise. */
+  setupAction?: ReactNode;
 }
 
 /** Validation, pre-checks, review and signing for a new Grid agent. Replaces the old front-end simulation. */
@@ -266,7 +268,7 @@ export function GridDeployPanel(props: DeployPanelProps<GridDraftInput>) {
   return <DeployPanel adapter={GRID_ADAPTER} {...props} />;
 }
 
-export function DeployPanel<V extends { readonly ok: boolean }>({ adapter, draft, formHint, formHintShown = false, rows = [], fields, onStatus, depositHref = '/trade/sol/manual', accountAction }:
+export function DeployPanel<V extends { readonly ok: boolean }>({ adapter, draft, formHint, formHintShown = false, rows = [], fields, onStatus, depositHref = '/trade/sol/manual', accountAction, setupAction }:
   DeployPanelProps<unknown> & { adapter: DeployAdapter<V> }) {
   const wallet = useWallet();
   const owner = wallet.address;
@@ -488,6 +490,8 @@ export function DeployPanel<V extends { readonly ok: boolean }>({ adapter, draft
         {'Sign in with your wallet'}
       </button>
     );
+  } else if (setupAction && account && !account.registered) {
+    action = setupAction;
   } else if (needsPhoenix) {
     actionNote = session === 'unavailable' ? 'Phoenix sign-in is unavailable on this server right now. Try again later.' : PHOENIX_SIGN_IN_COPY;
     action = (

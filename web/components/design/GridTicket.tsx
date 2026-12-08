@@ -46,8 +46,8 @@ export interface GridTicketView {
 /**
  * The Trade ticket's deposit popup on the Grid screen: the same ManualProvider and FundingControl (setup, deposit,
  * Solflare signing, confirmation toast). The account card shows its "Deposit USDC" button; openDeposit lets other
- * controls (the Available line's plus) open it, and falls back to the Manual tab when the button is not there
- * (wallet not signed in, or no Phoenix account yet).
+ * controls (the Available line's plus) open it. With no Phoenix account yet it presses the ticket's own "Setup
+ * Phoenix Account" button instead; it falls back to the Manual tab only when neither is there (wallet not signed in).
  */
 export function GridFunding({ children }: { children: ReactNode }) {
   // Funding only, as the dashboard: the deposit popup works the same, without the Trade ticket's 10 s account and
@@ -56,8 +56,11 @@ export function GridFunding({ children }: { children: ReactNode }) {
   return <ManualProvider fundingOnly>{children}</ManualProvider>;
 }
 export const gridFundingAction = <FundingControl />;
+/** The agent tickets' main button before the wallet has a Phoenix account: the Trade ticket's setup step, in place. */
+export const gridSetupAction = <FundingControl setupEntry />;
 export function openDeposit(fallbackHref: string) {
-  const button = typeof document === "undefined" ? null : document.querySelector<HTMLButtonElement>("[data-grid-funding] .ticket-account-heading button");
+  const button = typeof document === "undefined" ? null
+    : document.querySelector<HTMLButtonElement>("[data-grid-funding] .ticket-account-heading button") ?? document.querySelector<HTMLButtonElement>("button[data-grid-setup]");
   if (button && !button.disabled) button.click();
   else if (typeof window !== "undefined") window.location.assign(fallbackHref);
 }
@@ -118,7 +121,7 @@ export default function GridTicket({ t }: { t: GridTicketView }) {
     <GridFunding>
       <GridDeployPanel draft={t.draft} formHint={t.deployHint} formHintShown={!!t.deployHint && [t.rangeHint, t.amtHint, t.stopHint].includes(t.deployHint)}
         rows={t.rows} fields={fields} onStatus={t.onStatus} depositHref={t.depositHref}
-        accountAction={gridFundingAction} />
+        accountAction={gridFundingAction} setupAction={gridSetupAction} />
     </GridFunding>
   );
 }

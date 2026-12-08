@@ -13,6 +13,7 @@ import { DCLogic, css } from "./runtime";
 import { backtestFor, gridPresets, pct as reportPct, readSetup } from "../../lib/backtests";
 import { replayCatalog, replayFor } from "../../lib/marketplaceReplay";
 import { WallpaperButton } from "../wallpaper/Wallpaper";
+import { XLinkButton } from "../XLinkButton";
 import WalletButton from "../wallet/WalletButton";
 import { availableUsdcLabel } from "../../lib/wallet/useAvailableUsdc";
 import { DEFAULT_CHART_TIMEFRAME, freshTicker } from "../../lib/market/live";
@@ -533,6 +534,7 @@ export default class GridConfigureScreen extends DCLogic {
 </svg>
 </button>
 {" "}
+<XLinkButton />
 <WallpaperButton />
 <WalletButton />
 {" "}

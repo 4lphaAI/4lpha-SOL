@@ -14,6 +14,7 @@ import { DCLogic, css } from "./runtime";
 import { noBacktest, pct as reportPct, readSetup } from "../../lib/backtests";
 import { replayCatalog, replayFor, replayPeriod, dcaSettingsMatch } from "../../lib/marketplaceReplay";
 import { WallpaperButton } from "../wallpaper/Wallpaper";
+import { XLinkButton } from "../XLinkButton";
 import WalletButton from "../wallet/WalletButton";
 import { PriceTicker } from "../PriceTicker";
 import { availableUsdcLabel } from "../../lib/wallet/useAvailableUsdc";
@@ -387,6 +388,7 @@ export default class DcaDetailScreen extends DCLogic {
       <img src="/assets/design/coin-sol.svg" alt="" width="16" height="16" /><span>{"SOLANA"}</span>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg>
     </button>
+    <XLinkButton />
     <WallpaperButton />
 <WalletButton />
   </div>

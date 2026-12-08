@@ -1,5 +1,6 @@
 import { ReadOnlyBadge } from './account/ReadOnlyBadge';
 import { WallpaperButton } from './wallpaper/Wallpaper';
+import { XLinkButton } from './XLinkButton';
 
 export function MarketplaceHeader({ owner, section = 'Marketplace' }: { owner: string | null; section?: 'Trade' | 'Marketplace' }) {
   return <header className="fl-header run-view-header">
@@ -12,6 +13,7 @@ export function MarketplaceHeader({ owner, section = 'Marketplace' }: { owner: s
       <a className="fl-navlink" href="https://docs.4lpha.tech/sol" target="_blank" rel="noopener noreferrer">Docs</a>
     </nav>
     <ReadOnlyBadge owner={owner} />
+    <XLinkButton />
     <WallpaperButton />
   </header>;
 }

@@ -12,6 +12,7 @@ import { DCLogic, css } from "./runtime";
 import { backtestFor, pct as reportPct, readSetup, researchPreset } from "../../lib/backtests";
 import { replayFor, replayPeriod } from "../../lib/marketplaceReplay";
 import { WallpaperButton } from "../wallpaper/Wallpaper";
+import { XLinkButton } from "../XLinkButton";
 import WalletButton from "../wallet/WalletButton";
 import { DEFAULT_CHART_TIMEFRAME, freshTicker, currentFunding, subscribeTickers, subscribeCandles, subscribeFunding, adx, designTf, fmtUsdCompact, fmtPct, untilNextHour } from "../../lib/market/live";
 import AgentModeTabs, { linkedMarket } from "../market/AgentModeTabs";
@@ -378,6 +379,7 @@ export default class RegimeDetailScreen extends DCLogic {
       <img src="/assets/design/coin-sol.svg" alt="" width="16" height="16" /><span>{"SOLANA"}</span>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg>
     </button>
+    <XLinkButton />
     <WallpaperButton />
 <WalletButton />
   </div>

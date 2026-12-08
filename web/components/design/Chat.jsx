@@ -5,6 +5,7 @@
 import React from "react";
 import { DCLogic, css } from "./runtime";
 import { WallpaperButton } from "../wallpaper/Wallpaper";
+import { XLinkButton } from "../XLinkButton";
 import WalletButton from "../wallet/WalletButton";
 import TickerScreen from "./Ticker";
 
@@ -68,6 +69,7 @@ export default class ChatScreen extends DCLogic {
 </svg>
 </button>
 {" "}
+<XLinkButton />
 <WallpaperButton />
 <WalletButton />
 {" "}

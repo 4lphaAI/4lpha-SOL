@@ -9,7 +9,7 @@ import "./grid-ticket.css";
 import "./dca-ticket.css";
 import "./switch-ticket.css";
 import { TicketChoice, TicketInput, TicketRange } from "../manual/TicketControls";
-import { GridFunding, gridFundingAction, openDeposit } from "./GridTicket";
+import { GridFunding, gridFundingAction, gridSetupAction, openDeposit } from "./GridTicket";
 import { SwitchDeployPanel } from "../../lib/agent/RegimeAgent";
 import type { DeployAdapter } from "../../lib/agent/GridAgent";
 import type { RegimeDraftInput, RegimeValidation } from "../../lib/agent/types";
@@ -92,7 +92,7 @@ export default function SwitchTicket({ t }: { t: SwitchTicketView }) {
   return (
     <GridFunding>
       <SwitchDeployPanel adapter={t.adapter} draft={t.draft} formHint={t.deployHint} formHintShown={!!t.deployHint && t.deployHint === t.amtHint}
-        rows={t.rows} fields={fields} onStatus={t.onStatus} depositHref={t.depositHref} accountAction={gridFundingAction} />
+        rows={t.rows} fields={fields} onStatus={t.onStatus} depositHref={t.depositHref} accountAction={gridFundingAction} setupAction={gridSetupAction} />
     </GridFunding>
   );
 }

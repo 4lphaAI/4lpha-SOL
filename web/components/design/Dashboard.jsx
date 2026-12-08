@@ -1,6 +1,7 @@
 "use client";
 import React from "react";
 import { WallpaperButton } from "../wallpaper/Wallpaper";
+import { XLinkButton } from "../XLinkButton";
 import WalletButton from "../wallet/WalletButton";
 import TickerScreen from "./Ticker";
 import { AccountContent } from "../account/AccountContent";
@@ -69,6 +70,7 @@ export default function DashboardScreen() {
 </svg>
 </button>}
 {" "}
+<XLinkButton />
 <WallpaperButton />
 {!publicView && <WalletButton />}
 {" "}

@@ -7,6 +7,7 @@ import React from "react";
 import SigmaInline from "../copilot/SigmaInline";
 import { DCLogic, css } from "./runtime";
 import { WallpaperButton } from "../wallpaper/Wallpaper";
+import { XLinkButton } from "../XLinkButton";
 import WalletButton from "../wallet/WalletButton";
 import TickerScreen from "./Ticker";
 import { historyTabs } from "../manual/History";
@@ -346,6 +347,7 @@ export default class TradeScreen extends DCLogic {
 </svg>
 </button>
 {" "}
+<XLinkButton />
 <WallpaperButton />
 <WalletButton />
 {" "}

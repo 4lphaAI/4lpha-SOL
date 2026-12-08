@@ -12,6 +12,7 @@ import { readRunningCounts, runningDirectory } from "../../lib/marketplaceRunnin
 import { marketplacePageSize } from "../../lib/marketplacePages";
 import { PublicRunCard } from "../PublicRunCard";
 import { WallpaperButton } from "../wallpaper/Wallpaper";
+import { XLinkButton } from "../XLinkButton";
 import WalletButton from "../wallet/WalletButton";
 import TickerScreen from "./Ticker";
 
@@ -135,6 +136,7 @@ export default class MainScreen extends DCLogic {
 </svg>
 </button>
 {" "}
+<XLinkButton />
 <WallpaperButton />
 <WalletButton />
 {" "}
