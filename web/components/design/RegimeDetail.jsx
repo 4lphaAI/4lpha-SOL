@@ -13,6 +13,7 @@ import { backtestFor, pct as reportPct, readSetup, researchPreset } from "../../
 import { replayFor, replayPeriod } from "../../lib/marketplaceReplay";
 import { WallpaperButton } from "../wallpaper/Wallpaper";
 import { XLinkButton } from "../XLinkButton";
+import { QuickGuideButton } from "../guide/QuickGuide";
 import WalletButton from "../wallet/WalletButton";
 import { DEFAULT_CHART_TIMEFRAME, freshTicker, currentFunding, subscribeTickers, subscribeCandles, subscribeFunding, adx, designTf, fmtUsdCompact, fmtPct, untilNextHour } from "../../lib/market/live";
 import AgentModeTabs, { linkedMarket } from "../market/AgentModeTabs";
@@ -541,7 +542,7 @@ export default class RegimeDetailScreen extends DCLogic {
       </div>
     </section>
     <div style={{ display: "flex", alignItems: "center", gap: "22px", padding: "0 18px", marginTop: "10px", borderBottom: "1px solid var(--line-1)" }}>
-      {v.modeTabs.map((t) => <button key={t.label} type="button" className={t.cls} onClick={t.pick} style={{ display: "flex", alignItems: "center", gap: "6px" }}>{t.label}</button>)}
+      {v.modeTabs.map((t) => <button key={t.label} type="button" className={t.cls} onClick={t.pick} style={{ display: "flex", alignItems: "center", gap: "6px" }}>{t.label}</button>)}<QuickGuideButton strategy="switch" />
     </div>
     <div style={css(v.bodyStyle)}>
       <SwitchTicket t={v.ticket} />
