@@ -210,10 +210,19 @@ export async function tickDca(d: DcaDeps, state: DcaWorkerState, cooldownMs: num
     const terminal = decision.phase === 'stopped' || decision.phase === 'stopped_out';
     const foreignPositionLeft = old.foreignPositionLeft || decision.waiting.includes('foreign_position_left') ||
       decision.alerts.some((a) => a.includes('foreign_position_left'));
-    // Display-only valuation for the dashboard (as the Grid worker): the account equity at this slot. Foreign activity
-    // contaminates the run's valuation for good; a flat account after the final watch is the run's final value.
-    const contaminated = old.valuationContaminated === true || foreignPositionLeft ||
+    // Display-only valuation for the dashboard (as the Grid worker): the account equity at this slot; a flat account
+    // after the final watch is the run's final value. Foreign activity contaminates it, until a round the engine opens
+    // later: its open gates verified the account equity equals the agent's own capital K, a flat account and no
+    // external flow, so nothing foreign from before is left in the equity (mainnet 2026-12-08: a false foreign_fill
+    // hold hid the PnL for good). A frame contaminated before contaminatedAtMs existed dates it at 0: no Resume lifted a
+    // hold back then, so a round open now and running came after it.
+    const suspect = foreignPositionLeft ||
       ['foreign_fill', 'foreign_orders', 'foreign_positions', 'position_mismatch'].includes(decision.heldReason ?? '');
+    const roundOpenedMs = decision.ledger.round?.openFirstConfirmedMs ?? null;
+    const cleanAgain = old.valuationContaminated === true && !suspect && decision.phase === 'running' && decision.heldReason === null &&
+      roundOpenedMs !== null && roundOpenedMs > (old.contaminatedAtMs ?? 0);
+    const contaminated = suspect || (old.valuationContaminated === true && !cleanAgain);
+    const contaminatedAtMs = suspect ? d.now() : contaminated ? old.contaminatedAtMs ?? 0 : null;
     const flat = chain.position.lots === 0n && chain.otherPositions.length === 0;
     const valuation = chain.accountEquityMicro === null || contaminated ? null : {
       accountMicro: String(chain.accountEquityMicro), slot: String(chain.observedSlot), at: new Date(d.now()).toISOString(),
@@ -227,7 +236,7 @@ export async function tickDca(d: DcaDeps, state: DcaWorkerState, cooldownMs: num
       immediate: decision.action ? null : report.outcome.kind === 'open' ? old.immediate : null,
       phase: decision.phase, roundPhase: decision.roundPhase, roundNo: decision.roundNo, heldReason: decision.heldReason,
       wants: decision.wants, tradeCursor: trades.available && trades.value.complete ? trades.value.cursor ?? old.tradeCursor : old.tradeCursor,
-      foreignPositionLeft, valuation, valuationContaminated: contaminated,
+      foreignPositionLeft, valuation, valuationContaminated: contaminated, contaminatedAtMs,
     };
     if (terminal) {
       const liveOrders = chain.orders.some((o) => o.lastValidSlot === null || o.lastValidSlot >= chain.observedSlot);
