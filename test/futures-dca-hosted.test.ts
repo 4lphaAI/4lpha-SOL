@@ -83,6 +83,7 @@ it('hosted arguments: --agent, --hosted, no env file under the supervisor, ticks
 it('the control bridge maps the agent row to pause, resume, stop or exit (Grid rule)', () => {
   for (const row of ['stopped', 'error', 'preparing', null] as const) assert.equal(dcaBridgeRequest(row, 'running', 'none'), 'exit');
   assert.equal(dcaBridgeRequest('paused', 'running', 'none'), 'pause');
+  assert.equal(dcaBridgeRequest('paused', 'held', 'none'), 'pause', 'a held engine pauses: Pause then Resume lifts the hold');
   assert.equal(dcaBridgeRequest('paused', 'paused', 'none'), null);
   assert.equal(dcaBridgeRequest('running', 'paused', 'none'), 'resume');
   assert.equal(dcaBridgeRequest('running', 'running', 'none'), null);

@@ -326,8 +326,18 @@ export function decideDca(input: DcaEngineInput, ledger: DcaLedger, obs: DcaObse
 
   // ---- 2. controls before evaluations (a condition still present re-latches this tick)
   if (controls.request === 'stop') startStopping('user_stop');
-  else if (controls.request === 'pause' && l.phase === 'running') l.phase = 'paused';
-  else if (controls.request === 'resume' && l.phase === 'paused') l.phase = 'running';
+  // A held agent can be paused, and Resume then lifts the hold as the console's clear_hold does: the owner's way to
+  // go on from the app when no console exists (hosted, operator 2026-12-08). Every open gate still runs after it.
+  else if (controls.request === 'pause' && (l.phase === 'running' || l.phase === 'held')) l.phase = 'paused';
+  else if (controls.request === 'resume' && l.phase === 'paused') {
+    l.phase = 'running';
+    if (l.heldReason !== null) {
+      l.heldReason = null;
+      l.stopFailCount = 0;
+      if (l.round) l.round.cleanupFails = 0;
+      l.unresolved = [];
+    }
+  }
   else if (controls.request === 'clear_hold' && l.phase === 'held') {
     l.phase = 'running';
     l.heldReason = null;
@@ -819,6 +829,13 @@ function resolveUnresolved(l: L, obs: DcaObservation, chain: DcaChainView, latch
         const t = p.trades.find((x) => x.key === pk);
         if (!t) continue;
         if (t.tpsl !== null || owned.includes(pk)) return false;
+        // A Phoenix leg execution (our take profit or stop) is labelled by the positions API after its trade row
+        // (mainnet 2026-12-08: the record was complete, the label came later, and the agent held foreign_fill). The
+        // closing trade of a record closed by a leg is explained; an unlabelled one waits for its label, and the
+        // reconciliation timeout still holds it if the label never comes.
+        if (u.candidate === 'leg') {
+          return !((p.closeReason === 'takeProfit' || p.closeReason === 'stopLoss') && latestTrade(p.trades)?.key === pk);
+        }
         // positive foreign evidence needs a complete record and no attempt of ours still settling (it may be ours, F4)
         if (p.complete && !ourAttemptPending) {
           latch('foreign_fill');
@@ -917,7 +934,12 @@ function roundMachine(l: L, input: DcaEngineInput, obs: DcaObservation, chain: D
     }
     if (r.closingReason === 'pending' && r.boundPositionId) {
       const bound = records?.find((p) => p.positionId === r.boundPositionId) ?? null;
-      const outcome = outcomeOf(bound, r, obs, l.inFlight?.kind === 'dca_exit' || obs.attempt.kind === 'open');
+      // Phoenix leg executions not yet labelled by the positions API (unresolved, or new rows this tick)
+      const legKeys = new Set([
+        ...l.unresolved.flatMap((u) => (u.candidate === 'leg' && u.row ? [positionKeyOf(u.row)] : [])),
+        ...(obs.trades.available ? obs.trades.value.rows.filter((t) => t.kind === 'conditional').map(positionKeyOf) : []),
+      ]);
+      const outcome = outcomeOf(bound, r, obs, l.inFlight?.kind === 'dca_exit' || obs.attempt.kind === 'open', legKeys);
       if (outcome === 'take_profit') {
         r.closingReason = 'take_profit';
         r.closedAtMs = obs.nowMs;
@@ -1012,7 +1034,8 @@ function latestTrade(trades: DcaPositionRecord['trades']): DcaPositionRecord['tr
 }
 
 /** The round's outcome from evidence only (spec 4.1). */
-function outcomeOf(bound: DcaPositionRecord | null, r: DcaRound, obs: DcaObservation, exitSettling: boolean): 'take_profit' | 'stop_loss' | 'venue_event' | 'foreign' | 'unknown' {
+function outcomeOf(bound: DcaPositionRecord | null, r: DcaRound, obs: DcaObservation, exitSettling: boolean,
+  legKeys: ReadonlySet<string> = new Set()): 'take_profit' | 'stop_loss' | 'venue_event' | 'foreign' | 'unknown' {
   // our backup by signature: its trades carry our signature (the positions API may lag)
   const backup = r.ourTxs.find((t) => t.kind === 'dca_exit' && t.reason === 'take_profit');
   if (!bound) return 'unknown';
@@ -1028,6 +1051,9 @@ function outcomeOf(bound: DcaPositionRecord | null, r: DcaRound, obs: DcaObserva
       if (!last) return 'unknown';
       if (last.tpsl === 'stopLoss') return 'stop_loss';
       if (last.tpsl === 'takeProfit') return 'take_profit';
+      // closed by a Phoenix leg execution whose label (closeReason, tpsl) has not reached the positions API yet: wait;
+      // the exit's reconciliation timeout holds the agent if it never comes (mainnet 2026-12-08)
+      if (legKeys.has(last.key)) return 'unknown';
       if (!backup) return exitSettling ? 'unknown' : 'foreign'; // our exit may still be confirming (F4)
       const [slot, slotIndex] = last.key.split(':');
       const byCoords = backup.transactionIndex !== null && slot !== undefined && slotIndex !== undefined && BigInt(slot) === backup.slot && Number(slotIndex) === backup.transactionIndex;

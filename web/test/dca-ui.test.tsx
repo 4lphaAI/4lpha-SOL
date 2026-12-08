@@ -125,6 +125,8 @@ describe('Futures DCA status and chart lines', () => {
     expect(dcaStatusLine({ ...status, roundPhase: 'idle', roundNo: 4 })).toBe('Round 4 · next round after the cooldown');
     expect(dcaStatusLine({ ...status, roundPhase: 'idle', roundNo: 1, roundsSettled: 0 })).toBe('Round 1 · opening soon');
     expect(dcaStatusLine({ ...status, phase: 'stopped_out', stopReason: 'stop_loss' })).toBe('Ended at its stop loss after 2 rounds');
+    // a hold names itself instead of reading as the cooldown
+    expect(dcaStatusLine({ ...status, phase: 'held', heldReason: 'foreign_fill', roundPhase: 'idle' })).toBe('Round 3 · held: foreign fill · Pause, then Resume to go on');
     expect(dcaStatusLine(null)).toBeNull();
   });
   it('draws the entry, each add on the losing side, the take profit and the stop', () => {

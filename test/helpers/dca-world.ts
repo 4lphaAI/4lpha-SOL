@@ -20,7 +20,7 @@ export function engineInput(over: Partial<DcaEngineInput> = {}): DcaEngineInput 
 }
 
 interface Cond { index: number; seq: bigint; tp: bigint | null; sl: bigint | null; tpExec: bigint; slExec: bigint; posSeq: number; active: boolean }
-interface Pos { id: string; seq: number; openKey: string; lots: bigint; cost: bigint; closed: boolean; closeReason: DcaPositionRecord['closeReason']; trades: { key: string; tpsl: 'takeProfit' | 'stopLoss' | null; visibleAt: number }[]; netMicro: bigint }
+interface Pos { id: string; seq: number; openKey: string; lots: bigint; cost: bigint; closed: boolean; closeReason: DcaPositionRecord['closeReason']; trades: { key: string; tpsl: 'takeProfit' | 'stopLoss' | null; visibleAt: number; labelAt?: number }[]; netMicro: bigint; labelAt?: number }
 
 export interface WorldOptions {
   /** Ticks before a new trade row appears in trade history. */
@@ -37,6 +37,11 @@ export interface WorldOptions {
   confirmDelay?: number;
   /** The confirmation carries no transaction index. */
   nullTxIndex?: boolean;
+  /**
+   * Ticks a leg's close shows in the positions API as closeReason "closed" with an unlabelled closing trade before
+   * Phoenix labels it takeProfit or stopLoss (mainnet 2026-12-08).
+   */
+  legLabelDelay?: number;
 }
 
 export class World {
@@ -77,7 +82,7 @@ export class World {
 
   constructor(input = engineInput(), opts: WorldOptions = {}) {
     this.input = input;
-    this.opts = { tradeDelay: 0, positionDelay: 0, tpLegFills: true, newestFirst: true, filterByWants: true, confirmDelay: 0, nullTxIndex: false, ...opts };
+    this.opts = { tradeDelay: 0, positionDelay: 0, tpLegFills: true, newestFirst: true, filterByWants: true, confirmDelay: 0, nullTxIndex: false, legLabelDelay: 0, ...opts };
     this.ledger = initialDcaLedger(input, 500n, this.now);
   }
 
@@ -110,11 +115,13 @@ export class World {
       (wants.positionsSinceSlot !== null && r.pos.openKey !== '' && BigInt(r.pos.openKey.split(':')[0]!) >= wants.positionsSinceSlot)));
     const recs = this.records.filter((r) => r.visibleAt <= this.tick && wanted(r)).map((r): DcaPositionRecord => {
       const closedVisible = r.pos.closed && r.closedVisibleAt !== null && r.closedVisibleAt <= this.tick;
+      const unlabelled = (at: number | undefined) => at !== undefined && this.tick < at;
       return {
         positionId: r.pos.id, symbol: 'SOL', status: closedVisible ? 'closed' : 'open', side: this.input.side, openKey: r.pos.openKey,
-        closeReason: closedVisible ? r.pos.closeReason : null, complete: closedVisible || !r.pos.closed, netPnlMicro: closedVisible ? r.pos.netMicro : null,
+        closeReason: closedVisible ? (unlabelled(r.pos.labelAt) ? 'closed' : r.pos.closeReason) : null, complete: closedVisible || !r.pos.closed,
+        netPnlMicro: closedVisible ? r.pos.netMicro : null,
         trades: (() => {
-          const ts = r.pos.trades.filter((t) => t.visibleAt <= this.tick).map((t) => ({ key: t.key, tpsl: t.tpsl }));
+          const ts = r.pos.trades.filter((t) => t.visibleAt <= this.tick).map((t) => ({ key: t.key, tpsl: unlabelled(t.labelAt) ? null : t.tpsl }));
           return this.opts.newestFirst ? ts.reverse() : ts;
         })(),
       };
@@ -269,7 +276,9 @@ export class World {
     p.netMicro = pnlTickLots * SOL.tickSize;
     p.closed = true;
     p.closeReason = reason;
-    p.trades.push({ key, tpsl, visibleAt: this.tick + 1 + this.opts.positionDelay });
+    const labelAt = tpsl !== null && this.opts.legLabelDelay > 0 ? this.tick + 1 + this.opts.positionDelay + this.opts.legLabelDelay : undefined;
+    if (labelAt !== undefined) p.labelAt = labelAt;
+    p.trades.push({ key, tpsl, visibleAt: this.tick + 1 + this.opts.positionDelay, ...(labelAt !== undefined ? { labelAt } : {}) });
     p.lots = 0n;
     this.equity += p.netMicro;
     const rec = this.records.find((r) => r.pos === p);
