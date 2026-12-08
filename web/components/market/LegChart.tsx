@@ -3,11 +3,13 @@
 // price from CoinGecko. Fills its parent's height. Read-only polling of /api/market.
 import CoinGeckoCredit from "./CoinGeckoCredit";
 import PhoenixMarkCredit from "./PhoenixMarkCredit";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CandlestickSeries, ColorType, CrosshairMode, LineStyle, createChart, type IChartApi, type ISeriesApi, type UTCTimestamp } from "lightweight-charts";
 import type { ApiEnvelope, Bar, CandlesResponse, Market, SpotSeries, Timeframe } from "../../lib/market/types";
 import { CHART_BASE, fmtNum, resolveColor } from "./chartUtil";
 import { mergeBar, subscribeLiveCandle } from "../../lib/market/live";
+import { positionBadge } from "./positionLabel";
+import { spotBadge, type SpotLeg } from "../../lib/agent/carrySpot";
 
 // Perp history refreshes slowly (its open candle streams live); spot polls CoinGecko.
 const POLL_MS: Record<Timeframe, number> = { "1m": 30000, "5m": 30000, "15m": 60000, "1h": 60000, "4h": 120000, "1d": 120000, "1w": 120000 };
@@ -27,9 +29,11 @@ export interface LegChartProps {
   readonly border?: boolean;
   /** Reports the latest close, so the screen can show the same price elsewhere. */
   readonly onLast?: (close: number | null) => void;
+  /** Arbitrage: the agent's spot leg, drawn as an entry line with its PnL at this chart's price. */
+  readonly position?: SpotLeg | null;
 }
 
-export default function LegChart({ symbol, kind, timeframe, title, timeframes, border, onLast }: LegChartProps) {
+export default function LegChart({ symbol, kind, timeframe, title, timeframes, border, onLast, position }: LegChartProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
@@ -117,6 +121,24 @@ export default function LegChart({ symbol, kind, timeframe, title, timeframes, b
   const ready = loadedKey === key;
   const shown = ready ? bars : [];
   const last = shown[shown.length - 1];
+  const lastClose = last ? last.close : null;
+  const badge = useMemo(() => (position ? spotBadge(position, lastClose) : null), [position, lastClose]);
+
+  // The spot leg: an entry line in the leg's colour and a badge with its PnL, as the perp chart draws the short.
+  useEffect(() => {
+    const series = seriesRef.current, chart = chartRef.current, el = boxRef.current;
+    if (!series || !chart || !el || !badge || !ready) return;
+    const up = resolveColor(el, "var(--profit)"), down = resolveColor(el, "var(--loss)");
+    const line = series.createPriceLine({ price: badge.entry, color: up, lineWidth: 2, lineStyle: LineStyle.Solid, axisLabelVisible: true, title: "" });
+    const prim = positionBadge(series, badge, { side: up, pnl: badge.pnl == null || badge.pnl === 0 ? resolveColor(el, "var(--ink-2)") : badge.pnl > 0 ? up : down,
+      background: resolveColor(el, "var(--raised)"), border: resolveColor(el, "var(--line-2)") });
+    series.attachPrimitive(prim);
+    return () => {
+      if (chartRef.current !== chart) return;
+      series.detachPrimitive(prim);
+      series.removePriceLine(line);
+    };
+  }, [badge, ready]);
   // Close 24 hours before the latest bar (the bar at or just before that time).
   const prevDay = last ? [...shown].reverse().find((b) => b.time <= last.time - 86400) : undefined;
   const bar = hover ?? last;
@@ -148,7 +170,7 @@ export default function LegChart({ symbol, kind, timeframe, title, timeframes, b
         {" C "}<span style={{ color: tone }}>{bar ? fmtNum(bar.close) : "-"}</span>
       </div>
       <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
-        <div ref={boxRef} style={{ position: "absolute", inset: 0 }} />
+        <div ref={boxRef} role="img" aria-label={title + " chart" + (badge && ready ? ". " + badge.label + ", " + badge.pnlText : "")} style={{ position: "absolute", inset: 0 }} />
         {!ready || noteText ? (
           <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 24px", textAlign: "center", font: "400 12px/1.4 var(--font-sans)", color: "var(--ink-3)", pointerEvents: "none", background: ready ? "transparent" : "var(--void)" }}>
             {noteText ?? (kind === "perp" ? "Loading Phoenix candles…" : "Loading CoinGecko spot…")}

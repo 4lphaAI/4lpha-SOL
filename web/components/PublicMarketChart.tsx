@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react';
 import { MarketTokenMark } from './market/MarketPicker';
 import { MarketPerpChart } from './market/PerpChart';
 import type { ComponentProps } from 'react';
-import { TIMEFRAMES, type Ticker, type Timeframe } from '../lib/market/types';
+import { TIMEFRAMES, type Market, type Ticker, type Timeframe } from '../lib/market/types';
+import LegChart from './market/LegChart';
+import type { SpotLeg } from '../lib/agent/carrySpot';
 import { fmtPrice, fmtUsdCompact, subscribeTickers } from '../lib/market/live';
 
 type Pair = readonly [string, string | number | null | undefined];
@@ -29,12 +31,19 @@ export function MarketBar({market, subtitle, back}: {market: string; subtitle: s
   </div>;
 }
 
-export function PublicMarketChart(props: Omit<ComponentProps<typeof MarketPerpChart>, 'timeframe' | 'fill'>) {
+/** Arbitrage runs: the spot leg's chart beside the perp, with the run's spot entry and PnL. */
+export interface PublicSpotPane { readonly title: string; readonly position: SpotLeg | null }
+
+export function PublicMarketChart({ spot, ...props }: Omit<ComponentProps<typeof MarketPerpChart>, 'timeframe' | 'fill'> & { spot?: PublicSpotPane }) {
   const [tf,setTf] = useState<Timeframe>('5m');
+  const perp = <MarketPerpChart {...props} timeframe={tf} fill />;
   return <section className="run-view-chart" aria-label="Market chart">
           <header><h2>Chart</h2><small>Mark price · Phoenix</small></header>
           <div className="run-view-frames" role="group" aria-label="Chart timeframe">{TIMEFRAMES.map(v =>
             <button key={v} type="button" aria-pressed={tf === v} onClick={() => setTf(v)}>{v}</button>)}</div>
-          <MarketPerpChart {...props} timeframe={tf} fill />
+          {spot ? <div className="run-view-legs">
+            <div className="run-view-leg">{perp}</div>
+            <LegChart key={props.symbol + tf} symbol={props.symbol as Market} kind="spot" timeframe={tf} title={spot.title} timeframes={[]} border position={spot.position} />
+          </div> : perp}
         </section>;
 }

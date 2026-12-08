@@ -16,6 +16,8 @@ import { dcaLevels } from '../lib/agent/dca';
 import { copyRun } from '../lib/agent/copyRun';
 import { QuickGuideButton, guideFor } from './guide/QuickGuide';
 import { usdcText } from '../lib/agent/draft';
+import { carryActive, spotLeg, useSpotEntry } from '../lib/agent/carrySpot';
+import { SWAP_ASSETS, isSwapMarket } from '../lib/agent/swap';
 import type { ActivityItem, AgentView } from '../lib/agent/types';
 import type { Snapshot, publicHistory } from '../lib/account/phoenix';
 import './account/account.css';
@@ -103,6 +105,9 @@ function RunWorkspace({a}: {a: AgentView}) {
     const range = a.range ?? a.regime?.grid;
     return !ended && range ? [range.lowerPrice,range.upperPrice].map((p,i) => ({ price:Number(p),title:i ? 'Upper' : 'Lower',color:'#8394a1' })) : [];
   },[a,ended]);
+  // Arbitrage: the spot leg (the run's swap record and the price its swap paid) for the spot chart.
+  const spotEntry = useSpotEntry(carryActive(a) ? a.agentId : null, client.activity);
+  const spot = spotLeg(a, spotEntry);
   useEffect(() => {
     const ctl = new AbortController();
     client.activity(a.agentId,undefined,ctl.signal).then(next => { if (!ctl.signal.aborted) setPage(next); })
@@ -113,7 +118,8 @@ function RunWorkspace({a}: {a: AgentView}) {
     <MarketBar market={a.market} subtitle={strategyName(a.strategyId)} back={{href:"/?family=running",label:"Back to running agents"}} />
     <main className="run-view-layout">
       <div className="run-view-main">
-        <PublicMarketChart symbol={a.market} positions={selected?.positions} levels={levels} marks={marks} />
+        <PublicMarketChart symbol={a.market} positions={selected?.positions} levels={levels} marks={marks}
+          spot={carryActive(a) && isSwapMarket(a.market) ? { title: SWAP_ASSETS[a.market].symbol + ' spot', position: spot } : undefined} />
         <section className="run-view-tables" aria-label="Public agent and positions">
           <div className="run-view-tabs" role="group" aria-label="Agent views">{['Overview',...(!ended ? ['Positions','Open orders'] : []),'Funding','Activity'].map(v =>
             <button key={v} type="button" className={'sol-tab' + (tab === v ? ' sol-tab--on' : '')}

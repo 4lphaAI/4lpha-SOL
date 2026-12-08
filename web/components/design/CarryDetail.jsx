@@ -19,7 +19,7 @@ import AgentModeTabs, { linkedMarket } from "../market/AgentModeTabs";
 import AgentMarketMenu from "../market/AgentMarketMenu";
 import { subscribeTickers, subscribeCandles, subscribeTradeMarkets, subscribeFunding, designTf, fmtUsdCompact, fmtPct, untilNextHour } from "../../lib/market/live";
 import FundingChart from "../market/FundingChart";
-import LegChart from "../market/LegChart";
+import CarrySpotChart from "../market/CarrySpotChart";
 import TickerScreen from "./Ticker";
 import CarryChart from "./CarryChart";
 import CarryTicket from "./CarryTicket";
@@ -368,7 +368,7 @@ export default class CarryDetailScreen extends DCLogic {
 <div style={{ display: "flex", flexDirection: "column", minHeight: 0, minWidth: 0 }}>
 <CarryChart key={v.m.id + v.chartTf} symbol={v.m.id} timeframe={v.chartTf} fill />
 </div>
-<LegChart key={"spot" + v.m.id + v.chartTf} symbol={v.m.id} kind="spot" timeframe={v.chartTf} title={v.m.coll + " spot"} timeframes={[]} border onLast={v.setSpotLast} />
+<CarrySpotChart key={"spot" + v.m.id + v.chartTf} symbol={v.m.id} timeframe={v.chartTf} title={v.m.coll + " spot"} timeframes={[]} border onLast={v.setSpotLast} />
 </div>
 </>}
 {v.isFunding ? <FundingChart key={v.m.id} symbol={v.m.id} /> : null}

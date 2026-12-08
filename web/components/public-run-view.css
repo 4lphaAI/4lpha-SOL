@@ -40,7 +40,11 @@
 .run-view-tables .acct-wrap{margin:0;max-width:100%}
 .run-view-tables .account-holdings{padding:0}
 .run-view-message{flex:1;padding:28px}
+.run-view-legs{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.run-view-leg{display:flex;flex-direction:column;min-width:0;min-height:0}
 @media(max-width:800px){
+  .run-view-chart:has(.run-view-legs){height:auto}
+  .run-view-legs{grid-template-columns:minmax(0,1fr);grid-template-rows:340px 300px}
   .run-view-layout{grid-template-columns:minmax(0,1fr)}
   .run-view-side{border-left:0;border-top:1px solid var(--line-1)}
   .run-view-market{padding:10px 14px;gap:10px}
