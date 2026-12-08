@@ -397,6 +397,10 @@ export type DcaValidation =
     }
   | { readonly ok: false; readonly errors: readonly FieldError[] };
 export interface DcaStatus {
+  /** Executed price of the run's first fill, when already known. */
+  readonly firstEntryPrice?: string | null;
+  /** Round one's confirmed open, also available on the compact public account view. */
+  readonly firstOpenSignature?: string | null;
   readonly roundNo: number;
   readonly roundPhase: 'idle' | 'opening' | 'active' | 'closing' | string;
   readonly phase: string;

@@ -145,7 +145,7 @@ describe("demo chat orders (one balance for the ticket and the chat)", () => {
 
 describe("demo Futures DCA after a long fill history (audit regression)", () => {
   it("still sees its take profit when the account fill list is at its cap", async () => {
-    const { dcaStart, stepDca } = await import("../lib/demo/agents/dca");
+    const { dcaStart, stepDca, dcaView } = await import("../lib/demo/agents/dca");
     const s = createSession("192.0.2.13");
     s.account.registered = true;
     const own = newAccount(Date.now());
@@ -165,6 +165,8 @@ describe("demo Futures DCA after a long fill history (audit regression)", () => 
     const t0 = Date.now();
     await stepDca(s, agent, quotes(), t0);
     expect(own.positions).toHaveLength(1);
+    const firstFill = own.fills.find(fill => fill.source === agent.agentId)!;
+    expect(Number(dcaView(agent, t0)?.firstEntryPrice)).toBeCloseTo(firstFill.price, 4);
     expect(s.account.positions).toHaveLength(0);
     mark = 101.5;
     tick(own, quotes(), t0 + 3000);
@@ -172,5 +174,8 @@ describe("demo Futures DCA after a long fill history (audit regression)", () => 
     const sim = agent.sim.dca as { roundNo: number; roundsSettled: number };
     expect(sim.roundsSettled).toBe(1);
     expect(sim.roundNo).toBe(2);
+    await stepDca(s, agent, quotes(), t0 + 65000);
+    expect(dcaView(agent, t0 + 65000)?.roundPhase).toBe('active');
+    expect(Number(dcaView(agent, t0 + 65000)?.firstEntryPrice)).toBeCloseTo(firstFill.price, 4);
   });
 });

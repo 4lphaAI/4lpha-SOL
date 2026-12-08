@@ -19,6 +19,8 @@ export function publicAgents(owner: string, raw: unknown): AgentView[] {
         receiptMismatch: a.swap.receiptMismatch, hedgeIncompleteSince: a.swap.hedgeIncompleteSince, swapInDeadline: a.swap.swapInDeadline },
       dca: a.dca && { ...fields(a.dca, ['roundNo', 'roundPhase', 'phase', 'heldReason', 'stopReason', 'lastRefusal', 'side', 'addsTotal',
         'addsFilled', 'basisPrice', 'takeProfitPrice', 'stopLossPrice', 'roundsSettled', 'settledNetMicro', 'capitalMicro', 'observedSlot']),
+        firstEntryPrice: a.dca.firstEntryPrice ?? null,
+        firstOpenSignature: a.dca.rounds?.find(r => r.roundNo === 1)?.openSignature ?? a.dca.firstOpenSignature ?? null,
         adds: a.dca.adds.map(add => fields(add, ['k', 'price', 'filled'])) },
       regime: a.regime && { ...fields(a.regime, ['mode', 'legPhase', 'regime', 'adx', 'fundingApr7d', 'target', 'reason', 'source',
         'testMode', 'decidedAt', 'nextCheckAt', 'carry']),

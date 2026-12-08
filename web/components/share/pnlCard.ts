@@ -1,3 +1,5 @@
+import type { DcaFirstOpen } from '../../lib/agent/firstEntry';
+
 const gainScenes = ['trading-desk', 'phone-check', 'candle-climb'] as const;
 export type Scene = typeof gainScenes[number] | 'on-fire';
 type PnlTone = 'up' | 'down' | 'flat';
@@ -20,7 +22,7 @@ export function shareStrategy(id: string): Strategy | null {
 /** demo: a Demo Mode result; the image itself carries the label, so it never leaves the page as a real one. */
 export type PnlCard = { symbol: string; percent: string; tone: PnlTone; entry: string; mark: string; demo?: boolean } & (
   | { kind: 'position'; side: string; leverage: string | null }
-  | { kind: 'agent'; strategy: Strategy; runTime: string | null; side?: string; valuation?: string }
+  | { kind: 'agent'; strategy: Strategy; runTime: string | null; side?: string; valuation?: string; firstOpen?: DcaFirstOpen }
 );
 export function cardTitle(data: PnlCard) {
   return data.symbol + ' ' + (data.kind === 'agent' ? strategies[data.strategy].name + ' agent' : data.side + ' position');
@@ -108,8 +110,10 @@ export async function renderPnlCard(data: PnlCard, scene: Scene): Promise<Blob> 
     text(data.percent, 84, 445, 139, tone);
   }
   const entryY = data.kind === 'agent' ? 550 : 535;
-  text('Entry price', 96, entryY, 34, white, '400'); text(data.entry, 317, entryY, 44, white, '700', 410);
-  text('Mark price', 96, entryY + 75, 34, white, '400'); text(data.mark, 317, entryY + 75, 44, white, '700', 410);
+  const entryLabel = data.kind === 'agent' && data.strategy === 'futures-dca' ? 'First entry price' : 'Entry price';
+  const valueX = entryLabel === 'First entry price' ? 356 : 317;
+  text(entryLabel, 96, entryY, 34, white, '400'); text(data.entry, valueX, entryY, 44, white, '700', 410);
+  text('Mark price', 96, entryY + 75, 34, white, '400'); text(data.mark, valueX, entryY + 75, 44, white, '700', 410);
   if (data.demo) demoStamp(ctx, canvas.width, canvas.height);
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(Error('PNG unavailable')), 'image/png'));
 }

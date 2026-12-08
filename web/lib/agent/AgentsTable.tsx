@@ -13,6 +13,7 @@ import { strategyName } from './strategyName';
 import { MarketTokenMark } from '../../components/market/MarketPicker';
 import { PnlShare } from '../../components/share/PnlShare';
 import { shareStrategy } from '../../components/share/pnlCard';
+import { dcaFirstOpen } from './firstEntry';
 import { price } from '../../components/manual/AccountTables';
 import { subscribeTradeMarkets } from '../market/live';
 import type { TradeMarket } from '../market/types';
@@ -180,8 +181,7 @@ export function agentCardPrices(a: AgentView, account: AccountBook | null, marke
   const own = attributable ? a.positions?.find(matches) : undefined;
   const current = live && attributable ? account?.positions.find(matches) : undefined;
   const positive = (v: unknown) => Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null;
-  const basis = live && attributable && dca?.roundPhase === 'active' ? positive(dca.basisPrice) : null;
-  const entry = positive(own?.entryPrice) ?? basis ?? positive(current?.entryPrice);
+  const entry = a.strategyId === 'futures-dca' ? positive(dca?.firstEntryPrice) : positive(own?.entryPrice) ?? positive(current?.entryPrice);
   const mark = positive(own?.markPrice) ?? (live ? positive(current?.markPrice) ?? positive(marketMark) : null);
   const positionSide = (side ?? own?.side ?? current?.side)?.toLowerCase();
   return {
@@ -419,6 +419,7 @@ export function AgentsTable({ owner, rows, activity, actionsFor, disabled, onAct
                   {pnl && <small className={'grid-agent-pnl ' + pnl.tone}>
                     <span>{pnl.text} · {pnl.pct}</span>
                     {strategy && pnl.pct.endsWith('%') && <PnlShare data={{ kind: 'agent', strategy, symbol: a.market, percent: pnl.pct, tone: pnl.tone,
+                      firstOpen: dca && !a.demoBook ? dcaFirstOpen(a) : undefined,
                       ...agentCardPrices(a, sharedMarket && !a.demoBook ? null : book, market?.price), runTime,
                       valuation: dated && a.valuationAt ? shortTime(a.valuationAt) : undefined }}/>}
                   </small>}

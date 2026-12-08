@@ -13,10 +13,13 @@ export async function GET(request: Request) {
   const owner = params.get('owner'), part = params.get('part');
   const headers = { 'cache-control': 'private, no-store' };
   const cursor = params.get('cursor');
+  const market = params.get('market');
+  if (market !== null && (part !== 'trades' || !/^[A-Z0-9]{1,16}$/.test(market)))
+    return Response.json({ data: null }, { headers, status: 400 });
   if (!owner || !isAddress(owner) || (cursor && cursor.length > 512) || !(part === 'snapshot' || part === 'flows' || part === 'history' || part === 'all' || part === 'agents' || part === 'trades' || part === 'orders' || part === 'funding'))
     return Response.json({ data: null }, { headers, status: 400 });
   try {
-    if (part === 'trades' || part === 'orders' || part === 'funding') return Response.json({ data: await publicHistory(owner, part, cursor) }, { headers });
+    if (part === 'trades' || part === 'orders' || part === 'funding') return Response.json({ data: await publicHistory(owner, part, cursor, market) }, { headers });
     if (part === 'agents') {
       const plane = webEnv('PLANE_URL');
       if (!plane) return Response.json({ data: null }, { headers, status: 503 });

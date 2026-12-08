@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { cardTitle, pickScene, renderPnlCard, type PnlCard, type Scene } from './pnlCard';
 import './pnlShare.css';
 import { useDemo } from '../../lib/demo/client';
+import { readFirstEntry } from '../../lib/agent/firstEntry';
 
 function ShareIcon() {
   return <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
@@ -20,13 +21,23 @@ function Preview({ data, scene }: { data: PnlCard; scene: Scene }) {
   useEffect(() => {
     let active = true;
     let url = '';
-    renderPnlCard(data, scene).then(blob => {
+    const controller = new AbortController();
+    async function render() {
+      if (data.kind === 'agent' && data.strategy === 'futures-dca' && data.entry === '--' && data.firstOpen && !data.demo) {
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]);
+        const first = await readFirstEntry(data.firstOpen, signal).catch(() => null);
+        controller.signal.throwIfAborted();
+        if (first !== null) return renderPnlCard({ ...data, entry: '$' + first.toLocaleString('en-US', { maximumFractionDigits: 8 }) }, scene);
+      }
+      return renderPnlCard(data, scene);
+    }
+    render().then(blob => {
       if (!active) return;
       url = URL.createObjectURL(blob);
       const filename = title.replace(/[^a-z0-9]+/gi, '-').replace(/-+$/, '').toLowerCase() + '-pnl.png';
       setImage({ url, file: new File([blob], filename, { type: 'image/png' }) });
     }).catch(() => { if (active) setError('Could not load this card.'); });
-    return () => { active = false; if (url) URL.revokeObjectURL(url); };
+    return () => { active = false; controller.abort(); if (url) URL.revokeObjectURL(url); };
   }, [data, scene, title, attempt]);
   async function share() {
     if (!image) return;

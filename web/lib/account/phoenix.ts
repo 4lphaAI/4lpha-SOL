@@ -63,8 +63,9 @@ export function snapshot(raw: unknown, owner: string, trader: string) {
 export type Snapshot = ReturnType<typeof snapshot>;
 export type Point = { time: number; pnl: number; funding: number };
 
-export async function publicHistory(owner: string, kind: 'trades' | 'orders' | 'funding', cursor: string | null) {
-  const params = new URLSearchParams({ limit: '30' });
+export async function publicHistory(owner: string, kind: 'trades' | 'orders' | 'funding', cursor: string | null, market: string | null = null) {
+  const params = new URLSearchParams({ limit: market ? '200' : '30' });
+  if (market) params.set('market_symbol', market);
   if (cursor) params.set('cursor', cursor);
   let path: string;
   if (kind === 'funding') {
@@ -87,6 +88,7 @@ export async function publicHistory(owner: string, kind: 'trades' | 'orders' | '
         const delta = String(e.baseLotsDelta ?? '');
         return { symbol: e.marketSymbol, text: '', time: e.timestamp, signature: e.signature,
           fields: { side: delta.startsWith('-') ? 'sell' : 'buy', size: delta.replace(/^-/, ''), price: e.price,
+            openedFromFlat: /^-?0(?:\.0+)?$/.test(String(e.baseLotsBefore)) && Number.isFinite(Number(delta)) && Number(delta) !== 0,
             fee: e.fees, realizedPnl: e.realizedPnl, liquidity: e.liquidity, type: e.tradeType } };
       }
       const intended = row(e.intended ?? {}), state = row(e.currentOrderState ?? {}), fill = row(e.fillBeforePlacement ?? {});

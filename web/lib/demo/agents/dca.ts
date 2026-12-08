@@ -29,6 +29,7 @@ interface Round {
   openSignature: null;
 }
 export interface DcaSim {
+  firstEntryPrice?: number;
   side: "long" | "short";
   leverage: number;
   stepBps: number;
@@ -208,7 +209,8 @@ export async function stepDca(s: DemoState, a: DemoAgent, q: Quotes, now: number
       return;
     }
     try {
-      placeOrder(acct, q, { symbol: a.market, side: sim.side === "long" ? "buy" : "sell", type: "market", size: plan.baseSize, leverage: sim.leverage, slippageBps: 100, source: a.agentId }, now);
+      const opened = placeOrder(acct, q, { symbol: a.market, side: sim.side === "long" ? "buy" : "sell", type: "market", size: plan.baseSize, leverage: sim.leverage, slippageBps: 100, source: a.agentId }, now);
+      if (sim.roundNo === 1 && opened.fills[0]) sim.firstEntryPrice ??= opened.fills[0].price;
     } catch (e) {
       sim.lastRefusal = e instanceof Error ? e.message.slice(0, 80) : "refused";
       sim.cooldownUntil = now + 30_000;
@@ -258,7 +260,13 @@ export async function stepDca(s: DemoState, a: DemoAgent, q: Quotes, now: number
 export function dcaView(a: DemoAgent, _now: number) {
   const sim = a.sim.dca as DcaSim | undefined;
   if (!sim) return null;
+  // Older demo sessions still have the opening market fill while it is in their account history.
+  const firstRound = sim.rounds.find(r => r.roundNo === 1);
+  const openedAt = Date.parse(firstRound?.openedAt ?? '');
+  const firstEntry = sim.firstEntryPrice ?? a.account.fills.find(f => f.at === openedAt && f.source === a.agentId &&
+    f.symbol === a.market && f.side === (sim.side === 'short' ? 'sell' : 'buy') && f.role === 'taker' && f.reason === 'order')?.price;
   return {
+    firstEntryPrice: firstEntry && firstEntry > 0 ? fmtPrice(firstEntry) : null,
     roundNo: sim.roundNo, roundPhase: sim.roundPhase, phase: sim.phase, heldReason: sim.heldReason, stopReason: sim.stopReason, lastRefusal: sim.lastRefusal, side: sim.side,
     addsTotal: sim.addList.length, addsFilled: sim.addList.filter((x) => x.filled).length, adds: sim.addList.map((x) => ({ k: x.k, price: fmtPrice(x.price), filled: x.filled })),
     basisPrice: sim.basis === null ? null : fmtPrice(sim.basis), takeProfitPrice: sim.tp === null ? null : fmtPrice(sim.tp), stopLossPrice: sim.sl === null ? null : fmtPrice(sim.sl),
