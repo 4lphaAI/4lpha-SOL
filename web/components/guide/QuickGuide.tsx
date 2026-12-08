@@ -23,7 +23,13 @@ const TITLES: Record<GuideStrategy, string> = {
   switch: "Smart Switch",
 };
 
-export function QuickGuideButton({ strategy }: { strategy: GuideStrategy }) {
+/** The guide for a plane strategy id, or null when there is none (an unknown or a future strategy). */
+export function guideFor(strategyId: string): GuideStrategy | null {
+  return strategyId === "grid" ? "grid" : strategyId === "futures-dca" ? "dca" : strategyId === "neutral-carry" ? "arbitrage"
+    : strategyId === "regime" ? "switch" : null;
+}
+
+export function QuickGuideButton({ strategy, className = "qg-trigger" }: { strategy: GuideStrategy; className?: string }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const close = useRef<HTMLButtonElement>(null);
@@ -41,7 +47,7 @@ export function QuickGuideButton({ strategy }: { strategy: GuideStrategy }) {
   const Guide = GUIDES[strategy];
   return (
     <>
-      <button ref={trigger} type="button" className="qg-trigger" aria-haspopup="dialog" aria-expanded={open}
+      <button ref={trigger} type="button" className={className} aria-haspopup="dialog" aria-expanded={open}
         title={"How " + TITLES[strategy] + " works"} onClick={() => setOpen(true)}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="9" />
