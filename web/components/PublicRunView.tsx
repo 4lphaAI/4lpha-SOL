@@ -14,6 +14,7 @@ import { createAgentClient } from '../lib/agent/client';
 import { strategyName } from '../lib/agent/strategyName';
 import { dcaLevels } from '../lib/agent/dca';
 import { copyRun } from '../lib/agent/copyRun';
+import { QuickGuideButton, guideFor } from './guide/QuickGuide';
 import { usdcText } from '../lib/agent/draft';
 import type { ActivityItem, AgentView } from '../lib/agent/types';
 import type { Snapshot, publicHistory } from '../lib/account/phoenix';
@@ -30,6 +31,7 @@ function RunSettings({a}: {a: AgentView}) {
   const side = a.side ?? a.dca?.side;
   const grid = a.range ?? a.regime?.grid;
   const pnl = pnlOf(a);
+  const guide = guideFor(a.strategyId);
   const settings: Pair[] = [
     ['Side', side], ['Leverage', typeof p.leverage === 'number' ? p.leverage + 'x' : undefined],
     ['Investment', usdcText(a.depositedMicro) + ' USDC'],
@@ -53,7 +55,10 @@ function RunSettings({a}: {a: AgentView}) {
       {copyRun(a) ? <a className="fl-btn fl-btn--primary run-view-copy" href={'/marketplace/runs/' + encodeURIComponent(a.agentId) + '/copy'}>Copy strategy</a>
         : <button className="fl-btn fl-btn--secondary run-view-copy" disabled title="Complete settings are unavailable for this run">Copy strategy</button>}
     </section>
-    <a className="fl-btn fl-btn--secondary fl-btn--sm" href={'/agent?ghost=' + encodeURIComponent(a.owner)}>View public account</a>
+    <div className="run-view-links">
+      <a className="fl-btn fl-btn--secondary fl-btn--sm" href={'/agent?ghost=' + encodeURIComponent(a.owner)}>View public account</a>
+      {guide ? <QuickGuideButton strategy={guide} className="fl-btn fl-btn--secondary fl-btn--sm qg-trigger--btn" /> : null}
+    </div>
   </aside>;
 }
 

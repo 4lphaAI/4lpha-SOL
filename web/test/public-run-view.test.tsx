@@ -4,6 +4,7 @@ import { PublicRunView } from '../components/PublicRunView';
 import { PublicPositionView } from '../components/PublicPositionView';
 import { usePublicRun } from '../components/usePublicRun';
 import { usePart } from '../components/account/usePart';
+import { guideFor } from '../components/guide/QuickGuide';
 import type { AgentView } from '../lib/agent/types';
 
 vi.mock('../components/usePublicRun', () => ({ usePublicRun: vi.fn() }));
@@ -34,6 +35,13 @@ describe('public run viewer', () => {
     for (const value of ['HYPE-PERP','Investment','0.5%','0.6%','Chart timeframe','Open orders']) expect(html).toContain(value);
     expect(html).toMatch(/>Open orders<\/button><button[^>]*>Funding<\/button><button[^>]*>Activity</);
     expect(html).not.toMatch(/>Pause<|>Stop<|>Revoke<|>Close<|>Cancel<|>Copy<|Hire Now|Deposit USDC|\/hire\/fund/);
+    // The strategy's Quick guide sits beside View public account.
+    expect(html).toMatch(/<div class="run-view-links"><a[^>]*>View public account<\/a><button[^>]*title="How Futures DCA works"[^>]*>.*Quick guide<\/button><\/div>/);
+  });
+  it('maps every agent to its Quick guide and leaves unknown strategies without one', () => {
+    expect(['grid', 'futures-dca', 'neutral-carry', 'regime', 'later'].map(guideFor)).toEqual(['grid', 'dca', 'arbitrage', 'switch', null]);
+    vi.mocked(usePublicRun).mockReturnValue({ ...run, strategyId: 'later' } as unknown as AgentView);
+    expect(renderToStaticMarkup(<PublicRunView id={run.agentId} />)).not.toContain('Quick guide');
   });
   it('does not attribute current wallet positions to a stopped run', () => {
     vi.mocked(usePublicRun).mockReturnValue({...run,state:'stopped',stoppedAt:run.asOf});

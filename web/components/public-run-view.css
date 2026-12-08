@@ -32,6 +32,7 @@
 .run-view-profit[data-tone=up],.run-view-profit[data-tone=up] small{color:var(--profit)}
 .run-view-profit[data-tone=down],.run-view-profit[data-tone=down] small{color:var(--loss)}
 .run-view-side>a{align-self:start}
+.run-view-links{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .run-view-copy{width:100%;margin-top:12px;text-decoration:none}
 .run-view-tables{min-width:0;border-top:1px solid var(--line-1)}
 .run-view-tabs{gap:18px;overflow-x:auto;white-space:nowrap}
