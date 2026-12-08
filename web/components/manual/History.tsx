@@ -106,6 +106,12 @@ function rows(tab: string, items: Row[]): { head: (string | [string, 'l' | 'r'])
   };
 }
 
+/** The Funding History table for rows already read (the agent page's Funding tab). */
+export function FundingTable({ items, empty }: { items: Row[]; empty: string }) {
+  const { head, body } = rows('funding', items);
+  return <Table head={head} empty={empty}>{body}</Table>;
+}
+
 export function History({ tab, owner, readOnly = false }: { tab: string; owner: string; readOnly?: boolean }) {
   const { account } = useWallet();
   const mounted = useRef(false);

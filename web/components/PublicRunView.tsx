@@ -7,6 +7,7 @@ import { fillMarks } from './design/GridChart';
 import { HistoryActivity, Holdings } from './account/AccountAgents';
 import { PublicActivity, PublicOrders, runActivity } from './PublicRunTables';
 import { usePart } from './account/usePart';
+import { RunFundingTab } from './RunFundingTab';
 import { usePublicRun } from './usePublicRun';
 import { AgentsTable, pnlOf, span } from '../lib/agent/AgentsTable';
 import { createAgentClient } from '../lib/agent/client';
@@ -109,10 +110,10 @@ function RunWorkspace({a}: {a: AgentView}) {
       <div className="run-view-main">
         <PublicMarketChart symbol={a.market} positions={selected?.positions} levels={levels} marks={marks} />
         <section className="run-view-tables" aria-label="Public agent and positions">
-          <div className="run-view-tabs" role="group" aria-label="Agent views">{['Overview',...(!ended ? ['Positions','Open orders'] : []),'Activity'].map(v =>
+          <div className="run-view-tabs" role="group" aria-label="Agent views">{['Overview',...(!ended ? ['Positions','Open orders'] : []),'Funding','Activity'].map(v =>
             <button key={v} type="button" className={'sol-tab' + (tab === v ? ' sol-tab--on' : '')}
               aria-pressed={tab === v} onClick={() => setTab(v)}>{v}</button>)}</div>
-          {(tab === 'Overview' || (ended && tab !== 'Activity')) && <>
+          {(tab === 'Overview' || (ended && tab !== 'Activity' && tab !== 'Funding')) && <>
             <h3>Agent</h3><AgentsTable owner={null} rows={[a]} activity={{[a.agentId]:activity ?? null}} actionsFor={() => []} disabled
               book={account ? { positions:account.positions,orders:account.orders ?? [],equityMicro:account.orders ? String(Math.round(account.equity*1e6)) : null } : null}
               renderDetails={() => <HistoryActivity id={a.agentId} readOnly />} /></>}
@@ -121,6 +122,7 @@ function RunWorkspace({a}: {a: AgentView}) {
           {!ended && tab === 'Open orders' && <><h3>{a.market} open limit orders</h3>
             <PublicOrders a={a} orders={orders ?? []} mark={mark}
               empty={orders ? 'No open limit orders' : snapshot?.failed || (snapshot && !orders) ? 'Orders unavailable' : 'Loading orders...'} /></>}
+          {tab === 'Funding' && <><h3>{a.market} funding</h3><RunFundingTab a={a} /></>}
           {tab === 'Activity' && <><h3>Activity</h3>
             <PublicActivity a={a} rows={activityRows} empty={activity === undefined ? 'Loading activity...' : activity === null ? 'Activity unavailable' : 'No activity yet'} />
             {olderCursor && <p><button type="button" className="fl-btn fl-btn--secondary fl-btn--sm" onClick={loadOlder}>Older activity</button></p>}</>}

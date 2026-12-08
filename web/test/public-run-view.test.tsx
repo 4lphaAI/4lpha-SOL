@@ -32,6 +32,7 @@ describe('public run viewer', () => {
     expect(html).toContain('href="/marketplace/runs/' + run.agentId + '/copy">Copy strategy');
     expect(html).toMatch(/Read-only<svg[^>]*aria-hidden="true"/);
     for (const value of ['HYPE-PERP','Investment','0.5%','0.6%','Chart timeframe','Open orders']) expect(html).toContain(value);
+    expect(html).toMatch(/>Open orders<\/button><button[^>]*>Funding<\/button><button[^>]*>Activity</);
     expect(html).not.toMatch(/>Pause<|>Stop<|>Revoke<|>Close<|>Cancel<|>Copy<|Hire Now|Deposit USDC|\/hire\/fund/);
   });
   it('does not attribute current wallet positions to a stopped run', () => {
@@ -39,6 +40,7 @@ describe('public run viewer', () => {
     const html = renderToStaticMarkup(<PublicRunView id={run.agentId} />);
     expect(usePart).toHaveBeenCalledWith(null,'snapshot',15000);
     expect(html).not.toMatch(/HYPE positions|>Open orders</);
+    expect(html).toMatch(/>Funding<\/button><button[^>]*>Activity</);
   });
   it('opens a manual position from its public owner and market without needing an agent or visitor wallet', () => {
     const html = renderToStaticMarkup(<PublicPositionView owner="public-position-owner" market="ETH" />);
