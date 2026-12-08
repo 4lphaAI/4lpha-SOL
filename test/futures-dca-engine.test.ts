@@ -578,3 +578,49 @@ test('a refresh never names an add without a known order sequence', () => {
   assert.match(refresh, /s\.orderSeq !== null/);
   assert.match(refresh, /s\.refreshRefused !== true/);
 });
+
+test('a take profit Phoenix labels late is waited for, not held as foreign (mainnet 2026-12-08): the round settles and the next opens', () => {
+  for (const delay of [1, 3, 6]) {
+    const w = new World(engineInput(), { legLabelDelay: delay });
+    openRound(w);
+    w.mark = 10_300n;
+    const alerts: string[] = [];
+    w.until((d) => { alerts.push(...d.alerts); return w.settlements.length === 1 || d.phase !== 'running'; }, 40);
+    assert.equal(w.lastDecision?.phase, 'running', 'label delay ' + delay + ': ' + alerts.join(' | '));
+    assert.equal(w.settlements[0]?.kind, 'take_profit');
+    assert.ok(!alerts.some((a) => a.includes('HELD')), alerts.join(' | '));
+    w.until((d) => d.action?.kind === 'dca_open', 12);
+    assert.equal(opened(w), 2);
+  }
+});
+
+test('a Phoenix leg close that is never labelled still holds the agent after the reconciliation timeout (fail closed)', () => {
+  const w = new World(engineInput(), { legLabelDelay: 10_000 });
+  openRound(w);
+  w.mark = 10_300n;
+  const d = w.until((x) => x.phase === 'held', 80); // 15 s ticks: the 10-minute timeout is 40 ticks
+  assert.ok(d.heldReason === 'exit_unresolved' || d.heldReason === 'foreign_fill', String(d.heldReason));
+  assert.equal(w.settlements.length, 0);
+  assert.equal(opened(w), 1, 'no new round while unexplained');
+});
+
+test('a held agent can be paused, and Resume lifts the hold as clear_hold does (hosted, no console)', () => {
+  const w = new World();
+  w.ledger = { ...w.ledger, phase: 'held', heldReason: 'foreign_fill' };
+  w.controls = { ...w.controls, request: 'pause' };
+  let d = w.step();
+  assert.equal(d.phase, 'paused');
+  w.controls = { ...w.controls, request: 'resume' };
+  d = w.step();
+  assert.equal(d.phase, 'running');
+  assert.equal(d.heldReason, null);
+  // the open gates still run: the next round opens through them (here in the Resume tick itself)
+  if (opened(w) === 0) w.until((x) => x.action?.kind === 'dca_open', 10);
+  assert.equal(opened(w), 1);
+  // Resume on an agent that was only paused changes nothing else
+  const v = new World();
+  v.controls = { ...v.controls, request: 'pause' };
+  assert.equal(v.step().phase, 'paused');
+  v.controls = { ...v.controls, request: 'resume' };
+  assert.equal(v.step().phase, 'running');
+});

@@ -210,7 +210,8 @@ export function dcaBridgeRequest(row: AgentState | null, phase: DcaAgentPhase, r
   if (row === null || row === 'stopped' || row === 'error' || row === 'preparing') return 'exit';
   const ending = phase === 'stopping' || phase === 'stopped' || phase === 'stopped_out';
   if (row === 'stopping') return ending || request === 'stop' ? null : 'stop';
-  if (row === 'paused') return phase === 'running' && request === 'none' ? 'pause' : null;
+  // a held engine pauses too: the app's Pause then Resume lifts the hold (no console on a hosted run, 2026-12-08)
+  if (row === 'paused') return (phase === 'running' || phase === 'held') && request === 'none' ? 'pause' : null;
   return phase === 'paused' && request === 'none' ? 'resume' : null; // running or held
 }
 
