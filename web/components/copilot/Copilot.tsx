@@ -75,30 +75,29 @@ const MODES: Array<{ id: ModeId; icon: string; title: string; text: string; prom
     id: "research",
     icon: "activity",
     pet: "review",
-    title: "Learn and Research",
-    text: "How the agents work, what funding paid in past years and what it costs.",
+    title: "Learn",
+    text: "How agents work, past funding, costs.",
     prompts: [
       "How does Arbitrage work?",
-      "What has SOL funding paid in past years?",
-      "Is a 500 USDC Arbitrage on SOL worth it now?",
-      "What can the agent do with my funds?",
+      "SOL funding by year",
+      "Can the agent withdraw my funds?",
     ],
   },
   {
     id: "setup",
     icon: "activate",
     pet: "running",
-    title: "Set Up an Agent",
-    text: "Arbitrage, Grid, Smart Switch or Futures DCA on BTC, ETH, SOL and HYPE. You review and sign every step.",
-    prompts: ["Set up an Arbitrage agent for me", "Explain Grid and its outcome distribution", "How does Smart Switch choose what to run?"],
+    title: "Set up",
+    text: "Pick an agent and market. You sign.",
+    prompts: ["Set up Arbitrage on SOL", "Grid outcomes on BTC", "How does Smart Switch pick?"],
   },
   {
     id: "mine",
     icon: "wallet",
     pet: "waving",
-    title: "My Agent",
-    text: "Status, positions, why it is holding, and how to stop and withdraw.",
-    prompts: ["How is my agent doing?", "Why is my agent holding?", "How do I stop and withdraw?"],
+    title: "My agent",
+    text: "Status, positions, stop and withdraw.",
+    prompts: ["How is my agent doing?", "Why is it holding?", "Stop and withdraw"],
   },
 ];
 
@@ -841,7 +840,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
         {empty && minimalHome ? (
           <div className="sw-mini-home">
             <SigmaPet state="idle" size={44} />
-            <p>Ask Sigma to read the market, explain a strategy or turn your words into an order draft.</p>
+            <p>Ask about agents, funding or a trade.</p>
           </div>
         ) : empty ? (
           <div className="sw-home">
@@ -1186,7 +1185,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
           rows={2}
           value={input}
           maxLength={2000}
-          placeholder={busy ? "Sigma is working. Stop it to send a new message." : !input && followUps[0] && !empty ? (inline ? followUps[0] : `${followUps[0]}  (Tab)`) : placeholder ?? "Ask about an agent, funding or your account"}
+          placeholder={busy ? "Sigma is working. Stop it to send a new message." : !input && followUps[0] && !empty ? (inline || surface === "panel" ? followUps[0] : `${followUps[0]}  (Tab)`) : placeholder ?? "Ask about an agent, funding or your account"}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={onKey}
           aria-label="Message"
@@ -1242,7 +1241,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
             )}
           </div>
           )}
-          {tabHint && !inline && (
+          {tabHint && !inline && surface !== "panel" && (
             <span className="sw-tabhint" aria-hidden="true">
               <kbd>Tab</kbd> <span className="sw-tabhint__text">{tabHint}</span>
             </span>

@@ -222,7 +222,6 @@ export function AskSigmaButton({ context, label = "Ask Sigma" }: Props) {
             id="ask-sigma-tip"
           >
             <span>{label}</span>
-            <kbd className={styles.kbd}>⌘K</kbd>
           </span>
         )}
         <button
@@ -238,7 +237,7 @@ export function AskSigmaButton({ context, label = "Ask Sigma" }: Props) {
           onMouseLeave={() => setHover(false)}
           onFocus={() => setHover(true)}
           onBlur={() => setHover(false)}
-          aria-label={open ? "Close Sigma" : `${label} (Cmd+K)`}
+          aria-label={open ? "Close Sigma" : label}
           aria-expanded={open}
           aria-describedby={open ? undefined : "ask-sigma-tip"}
           data-testid="ask-sigma-btn"

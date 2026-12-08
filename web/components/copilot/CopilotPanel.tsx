@@ -61,10 +61,14 @@ function statusLabel(ctx: CopilotPanelContext): string {
 }
 
 function suggestionsFor(ctx: CopilotPanelContext): string[] {
-  if (ctx.page === "strategy") return ["How does it work?", "What are the risks?", "Set this up for me"];
-  if (ctx.page === "agent") return ["How is my agent doing?", "Why is it holding?", "How do I stop and withdraw?"];
-  return ["Which agent fits me?", "Explain Arbitrage", "What does Grid risk?"];
+  if (ctx.page === "strategy") return ["How it works", "Risks", "Set it up"];
+  if (ctx.page === "agent") return ["How is it doing?", "Why holding?", "Stop and withdraw"];
+  return ["Which agent fits me?", "SOL funding now", "Grid vs Arbitrage"];
 }
+
+/** Where the user dragged the panel, in window px (top-left corner). */
+type PanelPos = { left: number; top: number };
+const PANEL_POS_KEY = "sigma-panel-pos";
 
 type Props = {
   open: boolean;
@@ -87,6 +91,76 @@ export function CopilotPanel({ open, context, onClose, triggerRef, onBusyChange,
   const newChatRef = useRef<(() => void) | null>(null);
   const sendRef = useRef<((text: string) => void) | null>(null);
   const sentAskRef = useRef<number | null>(null);
+
+  // Drag by the header (desktop). The position is kept in this browser; double-click the header to reset it.
+  const [pos, setPos] = useState<PanelPos | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const dragRef = useRef<{ px: number; py: number; ox: number; oy: number; w: number; h: number; moved: boolean } | null>(null);
+
+  useEffect(() => {
+    try {
+      const s = localStorage.getItem(PANEL_POS_KEY);
+      if (!s) return;
+      const p = JSON.parse(s) as Partial<PanelPos> | null;
+      if (p && Number.isFinite(p.left) && Number.isFinite(p.top)) setPos({ left: p.left as number, top: p.top as number });
+      else localStorage.removeItem(PANEL_POS_KEY);
+    } catch {}
+  }, []);
+
+  const clampPos = (left: number, top: number, w: number, h: number): PanelPos => ({
+    left: Math.max(0, Math.min(window.innerWidth - w, left)),
+    top: Math.max(0, Math.min(window.innerHeight - h, top)),
+  });
+
+  const onHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (mobile || e.button !== 0 || !panelRef.current) return;
+    if ((e.target as HTMLElement).closest("button")) return;
+    const r = panelRef.current.getBoundingClientRect();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = { px: e.clientX, py: e.clientY, ox: r.left, oy: r.top, w: r.width, h: r.height, moved: false };
+  };
+
+  const onHeaderPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const s = dragRef.current;
+    if (!s) return;
+    const dx = e.clientX - s.px;
+    const dy = e.clientY - s.py;
+    if (!s.moved && Math.hypot(dx, dy) < 4) return;
+    if (!s.moved) {
+      s.moved = true;
+      setDragging(true);
+    }
+    setPos(clampPos(s.ox + dx, s.oy + dy, s.w, s.h));
+  };
+
+  const onHeaderPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const s = dragRef.current;
+    if (!s) return;
+    try { e.currentTarget.releasePointerCapture(e.pointerId); } catch {}
+    dragRef.current = null;
+    if (!s.moved) return;
+    setDragging(false);
+    const p = clampPos(s.ox + (e.clientX - s.px), s.oy + (e.clientY - s.py), s.w, s.h);
+    setPos(p);
+    try { localStorage.setItem(PANEL_POS_KEY, JSON.stringify(p)); } catch {}
+  };
+
+  const resetPos = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (mobile || (e.target as HTMLElement).closest("button")) return;
+    setPos(null);
+    try { localStorage.removeItem(PANEL_POS_KEY); } catch {}
+  };
+
+  // Stored in window px; divide by --app-zoom for CSS px. The CSS clamp keeps the panel on screen if the window shrinks.
+  const posStyle: React.CSSProperties | undefined =
+    pos && !mobile
+      ? {
+          left: `max(0px, min(calc(${pos.left}px / var(--app-zoom, 1)), calc(100vw / var(--app-zoom, 1) - var(--panel-w))))`,
+          top: `max(0px, min(calc(${pos.top}px / var(--app-zoom, 1)), calc(100dvh / var(--app-zoom, 1) - var(--panel-h))))`,
+          right: "auto",
+          bottom: "auto",
+        }
+      : undefined;
 
   // `panelClosing` drives the close animation; visibility is derived from open || panelClosing.
   const [panelClosing, setPanelClosing] = useState(false);
@@ -155,7 +229,8 @@ export function CopilotPanel({ open, context, onClose, triggerRef, onBusyChange,
       )}
     <div
       ref={panelRef}
-      className={`${styles.panel}${mobile ? ` ${styles.panelMobile}` : ""}${panelClosing ? ` ${styles.panelClosing}` : ""}${panelVisible ? "" : ` ${styles.panelHidden}`}`}
+      className={`${styles.panel}${mobile ? ` ${styles.panelMobile}` : ""}${panelClosing ? ` ${styles.panelClosing}` : ""}${panelVisible ? "" : ` ${styles.panelHidden}`}${dragging ? ` ${styles.panelDragging}` : ""}`}
+      style={posStyle}
       aria-hidden={!panelVisible}
       inert={!panelVisible}
       role="complementary"
@@ -164,7 +239,15 @@ export function CopilotPanel({ open, context, onClose, triggerRef, onBusyChange,
       data-testid="copilot-panel"
     >
       {mobile && <div className={styles.handle} aria-hidden="true" />}
-      <div className={styles.header}>
+      <div
+        className={`${styles.header}${mobile ? "" : ` ${styles.headerDrag}`}`}
+        onPointerDown={onHeaderPointerDown}
+        onPointerMove={onHeaderPointerMove}
+        onPointerUp={onHeaderPointerUp}
+        onPointerCancel={onHeaderPointerUp}
+        onDoubleClick={resetPos}
+        title={mobile ? undefined : "Drag to move. Double-click to reset."}
+      >
         <button
           type="button"
           className={styles.avatar}
@@ -172,7 +255,7 @@ export function CopilotPanel({ open, context, onClose, triggerRef, onBusyChange,
           onClick={onPoke}
         >
           <span className={styles.avatarPet}>
-            <SigmaPet state={petState === "waving" ? "idle" : petState} size={66} />
+            <SigmaPet state={petState === "waving" ? "idle" : petState} size={48} />
           </span>
         </button>
         <span className={styles.titleWrap}>
@@ -209,6 +292,7 @@ export function CopilotPanel({ open, context, onClose, triggerRef, onBusyChange,
           initialQuestion={buildInitialQuestion(context)}
           suggestions={suggestionsFor(context)}
           surface="panel"
+          minimalHome
           onBusyChange={onBusyChange}
           onHasMessages={setHasMessages}
           newChatRef={newChatRef}

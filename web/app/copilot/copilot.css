@@ -505,7 +505,8 @@
 .sw--compact .sw-mode__text { font-size: 11px; }
 .sw--compact .sw-prompts { padding: var(--space-4); }
 /* Chips padding matches compact content */
-.sw--compact .sw-chips { padding-left: var(--space-6); padding-right: var(--space-6); }
+.sw--compact .sw-chips { padding-left: var(--space-6); padding-right: var(--space-6); flex-wrap: wrap; overflow: visible; gap: 6px; }
+.sw--compact .sw-chip { height: 28px; padding: 0 12px; font-size: 12px; }
 /* Composer in compact panel */
 .sw--compact .sw-composer { margin: 0 var(--space-5) 0; }
 .sw--compact .cp__fine { padding: var(--space-2) var(--space-6) calc(var(--space-3) + env(safe-area-inset-bottom)); font-size: 11px; }

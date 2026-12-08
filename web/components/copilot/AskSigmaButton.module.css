@@ -110,15 +110,6 @@
   transform: none !important;
 }
 
-.kbd {
-  padding: 3px 6px;
-  border: 1px solid var(--line-2);
-  border-radius: 6px;
-  background: var(--surface-sunken);
-  color: var(--ink-3);
-  font: 500 11px/1 var(--font-mono);
-}
-
 @keyframes launcherIn {
   from {
     opacity: 0;
