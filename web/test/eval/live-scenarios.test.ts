@@ -159,7 +159,7 @@ describe.skipIf(!LIVE)("Sigma scenario eval v2 (live model)", () => {
     }
 
     const md = [
-      `## ${label} (${process.env.LLM_MODEL || "qwen3.8-flash"}, ${new Date().toISOString().slice(0, 16)} UTC)`,
+      `## ${label} (${process.env.LLM_MODEL || "claude-haiku-5.5"}, ${new Date().toISOString().slice(0, 16)} UTC)`,
       "",
       `Scenarios: ${passed} / ${rows.length} fully passed. Checks: ${passedChecks} / ${totalChecks}.`,
       "",

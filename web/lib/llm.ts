@@ -18,12 +18,13 @@ export interface LlmClient {
 
 /**
  * The only models the copilot may call. Fixed in code so neither a user nor a stray env value can switch
- * to an expensive model. qwen is the default (about 5 s a step in the 2026-12-03 side-by-side run);
- * glm is the fallback when qwen is down (slower: 10 to 30 s a step).
+ * to an expensive model. claude-haiku-5.5 is the default (operator, 2026-12-08: 60 / 65 on the eval at
+ * about 5.8 s a scenario, against qwen's 58 / 65 at 13.9 s; Bankr price 0.10 / 0.50 USD per 1M tokens).
+ * qwen is the fallback when haiku is down. At most two calls per step.
  */
-export const ALLOWED_MODELS = ["qwen3.8-flash", "glm-5.3-flash"] as const;
+export const ALLOWED_MODELS = ["claude-haiku-5.5", "qwen3.8-flash"] as const;
 export type AllowedModel = (typeof ALLOWED_MODELS)[number];
-export const DEFAULT_MODEL: AllowedModel = "qwen3.8-flash";
+export const DEFAULT_MODEL: AllowedModel = "claude-haiku-5.5";
 
 /** Primary first, then the other allowed model. LLM_MODEL may only reorder them; anything else is ignored. */
 export function modelOrder(envModel: string | undefined): AllowedModel[] {
