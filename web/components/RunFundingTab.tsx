@@ -6,6 +6,7 @@ import { FundingTable } from './manual/History';
 import { usd } from './manual/AccountTables';
 import { pastRunStart, runFunding, type FundingPage } from '../lib/agent/runFunding';
 import type { AgentView } from '../lib/agent/types';
+import './run-funding.css';
 
 /** Pages of 30 rows walked back to the run's start; past this the sum is labelled as partial. */
 const MAX_PAGES = 20;

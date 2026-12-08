@@ -22,6 +22,7 @@ import { DEFAULT_CHART_TIMEFRAME, freshTicker, subscribeTickers, subscribeCandle
 import AgentModeTabs, { linkedMarket } from "../market/AgentModeTabs";
 import AgentMarketMenu from "../market/AgentMarketMenu";
 import { GridOpenOrders, OpenOrdersCount } from "./GridOrders";
+import { OwnerFundingTab } from "../OwnerFundingTab";
 import { GridAgentsPanel } from "../../lib/agent/GridAgent";
 import { dcaAdapter } from "../../lib/agent/DcaAgent";
 import {
@@ -317,8 +318,8 @@ export default class DcaDetailScreen extends DCLogic {
       tfs: ['5m', '15m', '1H', '4H', '1D', '1W'].map((t) => ({ label: t, pick: () => this.setState({ tf: t }), style: 'height: 24px; padding: 0 7px; border: none; border-radius: 4px; cursor: pointer; font: 600 11px/1 var(--font-sans); background: transparent; color: ' + (st.tf === t ? 'var(--ink-1)' : 'var(--ink-3)') })),
       isChart: st.chart === 'chart', isBacktest: st.chart === 'backtest',
       runningN: st.agentsRunning || 0, onAgentsRunning: this.onAgentsRunning,
-      posTabs: [['running', 'Running'], ['history', 'History'], ['orders', <>{'Open orders'}<OpenOrdersCount market={st.hideOther ? id : null} /></>]].map(([k, label]) => ({ label, cls: 'sol-pill' + (st.pos === k ? ' sol-pill--on' : ''), pick: () => this.setState({ pos: k }) })),
-      posTab: st.pos === 'history' ? 'history' : st.pos === 'orders' ? 'orders' : 'running',
+      posTabs: [['running', 'Running'], ['history', 'History'], ['orders', <>{'Open orders'}<OpenOrdersCount market={st.hideOther ? id : null} /></>], ['funding', 'Funding']].map(([k, label]) => ({ label, cls: 'sol-pill' + (st.pos === k ? ' sol-pill--on' : ''), pick: () => this.setState({ pos: k }) })),
+      posTab: st.pos === 'history' ? 'history' : st.pos === 'orders' ? 'orders' : st.pos === 'funding' ? 'funding' : 'running',
       hideOther: st.hideOther, toggleHideOther: () => this.setState({ hideOther: !st.hideOther }),
       pickAgentMarket: (k) => { if (k !== id) setMarketTo(k); this.setState({ chart: 'chart' }); },
       setMarket: (e) => setMarketTo(e.target.value),
@@ -466,7 +467,7 @@ export default class DcaDetailScreen extends DCLogic {
           <input type="checkbox" checked={v.hideOther} onChange={v.toggleHideOther} style={{ accentColor: "#86dc57" }} />{"Hide other markets"}
         </label>
       </div>
-      {v.posTab === "orders" ? <GridOpenOrders market={v.hideOther ? v.m.id : null} /> : <GridAgentsPanel strategyId="futures-dca" tab={v.posTab} onRunning={v.onAgentsRunning} market={v.hideOther ? v.m.id : null} onPickMarket={v.pickAgentMarket} empty={(
+      {v.posTab === "orders" ? <GridOpenOrders market={v.hideOther ? v.m.id : null} /> : v.posTab === "funding" ? <OwnerFundingTab strategyId="futures-dca" market={v.hideOther ? v.m.id : null} /> : <GridAgentsPanel strategyId="futures-dca" tab={v.posTab} onRunning={v.onAgentsRunning} market={v.hideOther ? v.m.id : null} onPickMarket={v.pickAgentMarket} empty={(
         <div style={{ flex: "1", minHeight: "0", overflow: "auto", display: "flex", flexDirection: "column", alignItems: "center", padding: "12px 16px 20px" }}>
           <span style={{ fontSize: "12px", color: "var(--ink-3)" }}>{"No agents found"}</span>
           <RelatedStrategyCards strategy="futures-dca" market={v.m.id} onSelect={setup => this.openSetup(setup)} />

@@ -24,6 +24,7 @@ import { GridOpenOrders, OpenOrdersCount } from "./GridOrders";
 import SwitchTicket from "./SwitchTicket";
 import { GridAgentsPanel } from "../../lib/agent/GridAgent";
 import { CarryPositions } from "../../lib/agent/CarryPositions";
+import { OwnerFundingTab } from "../OwnerFundingTab";
 import { regimeAdapter, RegimeAgentWatch } from "../../lib/agent/RegimeAgent";
 import {
   SWITCH_DEFAULT, SWITCH_HONEST, SWITCH_STAGE_NOTE, SWITCH_MIN_USDC, SWITCH_RULES, coverText, fundingFracText, fundingPctText, levelOfPreset, modeNowLabel, regimeDraft,
@@ -316,7 +317,7 @@ export default class RegimeDetailScreen extends DCLogic {
     const clampH = (h) => Math.max(260, Math.min(totalH - 220, h));
     const setMarketTo = (k) => this.setState({ market: k, minMicro: null, validation: null, archive: false, level: switchLevels(k).some((l) => l.level === st.level) ? st.level : SWITCH_DEFAULT.level });
     const acctLabel = acctTab === 'positions' ? 'Positions' : <>{'Open orders'}<OpenOrdersCount market={st.hideOther ? id : null} /></>;
-    const posTab = st.pos === 'history' ? 'history' : (st.pos === 'orders' || st.pos === 'positions') && st.pos === acctTab ? acctTab : 'running';
+    const posTab = st.pos === 'history' ? 'history' : st.pos === 'funding' ? 'funding' : (st.pos === 'orders' || st.pos === 'positions') && st.pos === acctTab ? acctTab : 'running';
     return {
       m, stats, marketNow, levels, chartTf: CHART_TF, is4h, indicator: is4h ? path.points : undefined, bt: btv,
       rootStyle: 'min-height: 100vh; display: flex; flex-direction: column; background: var(--void); color: var(--ink-1); font-family: var(--font-sans);' + (dragging ? ' user-select: none; cursor: ' + (st.drag === 'v' ? 'col-resize' : 'row-resize') + ';' : ''),
@@ -330,7 +331,7 @@ export default class RegimeDetailScreen extends DCLogic {
       isChart: st.chart === 'chart', isBacktest: st.chart === 'backtest',
       runningN: st.agentsRunning || 0, onAgentsRunning: this.onAgentsRunning, onAgent: this.onAgent,
       acctTab, posTab,
-      posTabs: [['running', 'Running'], ['history', 'History'], [acctTab, acctLabel]].map(([k, label]) => ({ key: k, label, cls: 'sol-pill' + (posTab === k ? ' sol-pill--on' : ''), pick: () => this.setState({ pos: k }) })),
+      posTabs: [['running', 'Running'], ['history', 'History'], [acctTab, acctLabel], ['funding', 'Funding']].map(([k, label]) => ({ key: k, label, cls: 'sol-pill' + (posTab === k ? ' sol-pill--on' : ''), pick: () => this.setState({ pos: k }) })),
       hideOther: st.hideOther, toggleHideOther: () => this.setState({ hideOther: !st.hideOther }),
       pickAgentMarket: (k) => { if (k !== id) setMarketTo(k); this.setState({ chart: 'chart' }); },
       setMarket: (e) => setMarketTo(e.target.value),
@@ -491,6 +492,7 @@ export default class RegimeDetailScreen extends DCLogic {
       </div>
       {v.posTab === "orders" ? <GridOpenOrders market={v.hideOther ? v.m.id : null} />
         : v.posTab === "positions" ? <div style={{ flex: "1", minHeight: "0", overflow: "auto" }}><CarryPositions market={v.hideOther ? v.m.id : null} /></div>
+        : v.posTab === "funding" ? <OwnerFundingTab strategyId="regime" market={v.hideOther ? v.m.id : null} />
         : <GridAgentsPanel strategyId="regime" tab={v.posTab} onRunning={v.onAgentsRunning} market={v.hideOther ? v.m.id : null} onPickMarket={v.pickAgentMarket} empty={(
         <div style={{ flex: "1", minHeight: "0", overflow: "auto", display: "flex", flexDirection: "column", alignItems: "center", padding: "12px 16px 20px" }}>
           <span style={{ fontSize: "12px", color: "var(--ink-3)" }}>{"No agents found"}</span>

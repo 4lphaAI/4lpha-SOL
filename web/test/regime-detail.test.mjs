@@ -150,7 +150,7 @@ describe("Smart Switch screen", () => {
       screen.onAgent(regimeAgent("carry"));
       v = screen.renderVals();
       expect([v.acctTab, v.posTab]).toEqual(["positions", "running"]);
-      expect(v.posTabs.map(t => t.key)).toEqual(["running", "history", "positions"]);
+      expect(v.posTabs.map(t => t.key)).toEqual(["running", "history", "positions", "funding"]);
       expect(v.posTabs[2].label).toBe("Positions");
       screen.onAgent(regimeAgent("flat"));
       expect(screen.renderVals().acctTab).toBe("orders");

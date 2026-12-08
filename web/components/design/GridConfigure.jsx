@@ -22,6 +22,7 @@ import AgentMarketMenu from "../market/AgentMarketMenu";
 import { subscribeTickers, subscribeCandles, subscribeTradeMarkets, designTf, fmtUsdCompact, fmtPct, untilNextHour } from "../../lib/market/live";
 import GridChart from "./GridChart";
 import { GridOpenOrders, OpenOrdersCount } from "./GridOrders";
+import { OwnerFundingTab } from "../OwnerFundingTab";
 import TickerScreen from "./Ticker";
 import { GridAgentsPanel } from "../../lib/agent/GridAgent";
 import { gridDraft } from "../../lib/agent/draft";
@@ -392,7 +393,7 @@ export default class GridConfigureScreen extends DCLogic {
     // Real agents come from the plane (GET /v1/owners/:owner/agents) through GridAgentsPanel; it reports the count.
     const runningN = st.agentsRunning || 0;
     const hasRunning = runningN > 0;
-    const posTabs = [['running', 'Running'], ['history', 'History'], ['orders', <>{'Open orders'}<OpenOrdersCount market={st.hideOther ? id : null} /></>]].map(([k, label]) => ({ label, cls: 'sol-pill' + (st.pos === k ? ' sol-pill--on' : ''), pick: () => this.setState({ pos: k }) }));
+    const posTabs = [['running', 'Running'], ['history', 'History'], ['orders', <>{'Open orders'}<OpenOrdersCount market={st.hideOther ? id : null} /></>], ['funding', 'Funding']].map(([k, label]) => ({ label, cls: 'sol-pill' + (st.pos === k ? ' sol-pill--on' : ''), pick: () => this.setState({ pos: k }) }));
 
     // The draft the plane validates (code parses every number from the user's input; leverage is always 1).
     let deployHint = null;
@@ -415,7 +416,7 @@ export default class GridConfigureScreen extends DCLogic {
       chartTabs, tfs, levels, chartTf: CHART_TF, bt, presetPills,
       isChart: st.chart === 'chart', isBacktest: st.chart === 'backtest',
       availableText, sliderDisabled: !(AVAIL > 0), runningN, posTabs,
-      hasRunning, posTab: st.pos === 'history' ? 'history' : st.pos === 'orders' ? 'orders' : 'running', onAgentsRunning: this.onAgentsRunning,
+      hasRunning, posTab: st.pos === 'history' ? 'history' : st.pos === 'orders' ? 'orders' : st.pos === 'funding' ? 'funding' : 'running', onAgentsRunning: this.onAgentsRunning,
       hideOther: st.hideOther, toggleHideOther: () => this.setState({ hideOther: !st.hideOther }),
       // An agent's market in the table shows that market's chart and form here.
       pickAgentMarket: (k) => { if (k !== id) setMarketTo(k); this.setState({ chart: 'chart' }); },
@@ -730,7 +731,7 @@ export default class GridConfigureScreen extends DCLogic {
 {" "}
 </div>
 {" "}
-{v.posTab === "orders" ? <GridOpenOrders market={v.hideOther ? v.m.id : null} /> : <GridAgentsPanel tab={v.posTab} onRunning={v.onAgentsRunning} market={v.hideOther ? v.m.id : null} onPickMarket={v.pickAgentMarket} empty={(
+{v.posTab === "orders" ? <GridOpenOrders market={v.hideOther ? v.m.id : null} /> : v.posTab === "funding" ? <OwnerFundingTab strategyId="grid" market={v.hideOther ? v.m.id : null} /> : <GridAgentsPanel tab={v.posTab} onRunning={v.onAgentsRunning} market={v.hideOther ? v.m.id : null} onPickMarket={v.pickAgentMarket} empty={(
 <div style={{ flex: "1", minHeight: "0", overflow: "auto", display: "flex", flexDirection: "column", alignItems: "center", padding: "12px 16px 20px" }}>
 <span style={{ fontSize: "12px", color: "var(--ink-3)" }}>
 {"No agents found"}

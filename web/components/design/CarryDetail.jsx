@@ -24,6 +24,7 @@ import CarryChart from "./CarryChart";
 import CarryTicket from "./CarryTicket";
 import { GridAgentsPanel } from "../../lib/agent/GridAgent";
 import { CarryPositions } from "../../lib/agent/CarryPositions";
+import { OwnerFundingTab } from "../OwnerFundingTab";
 import { microFromInput } from "../../lib/agent/draft";
 import { positiveSetups, setupId } from "../../lib/strategyPicks";
 import { requestAnalysis } from "../../lib/copilot/analyzeClient";
@@ -181,7 +182,7 @@ export default class CarryDetailScreen extends DCLogic {
 
     // Real agents come from the plane (GET /v1/owners/:owner/agents) through GridAgentsPanel; it reports the count.
     const runningN = st.agentsRunning || 0;
-    const posTabs = [['running', 'Running'], ['history', 'History'], ['positions', 'Positions']].map(([k, label]) => ({ label, cls: 'sol-pill' + (st.pos === k ? ' sol-pill--on' : ''), pick: () => this.setState({ pos: k }) }));
+    const posTabs = [['running', 'Running'], ['history', 'History'], ['positions', 'Positions'], ['funding', 'Funding']].map(([k, label]) => ({ label, cls: 'sol-pill' + (st.pos === k ? ' sol-pill--on' : ''), pick: () => this.setState({ pos: k }) }));
 
     // The safety level: each with the rise its buffer covers, as the plane computes it (ruling 8).
     const lvDefs = carryLevels(id);
@@ -258,7 +259,7 @@ export default class CarryDetailScreen extends DCLogic {
       setSpotLast: (value) => this.setState(p => ({ spotLast: { ...p.spotLast, [id + ':' + st.tf]: value == null ? null : { value, receivedAt: Date.now() } } })),
       isChart: st.chart === 'chart', isFunding: st.chart === 'funding',
       availableText, runningN, posTabs,
-      posTab: st.pos === 'history' ? 'history' : st.pos === 'positions' ? 'positions' : 'running', onAgentsRunning: this.onAgentsRunning,
+      posTab: st.pos === 'history' ? 'history' : st.pos === 'positions' ? 'positions' : st.pos === 'funding' ? 'funding' : 'running', onAgentsRunning: this.onAgentsRunning,
       hideOther: st.hideOther, toggleHideOther: () => this.setState({ hideOther: !st.hideOther }),
       // An agent's market in the table shows that market's chart and form here.
       pickAgentMarket: (k) => { if (k !== id) setMarketTo(k); this.setState({ chart: 'chart' }); },
@@ -382,7 +383,7 @@ export default class CarryDetailScreen extends DCLogic {
 {"Hide other markets"}
 </label>
 </div>
-{v.posTab === "positions" ? <div style={{ flex: "1", minHeight: "0", overflow: "auto" }}><CarryPositions market={v.hideOther ? v.m.id : null} /></div> : <GridAgentsPanel strategyId="neutral-carry" tab={v.posTab} onRunning={v.onAgentsRunning} market={v.hideOther ? v.m.id : null} onPickMarket={v.pickAgentMarket} empty={(
+{v.posTab === "positions" ? <div style={{ flex: "1", minHeight: "0", overflow: "auto" }}><CarryPositions market={v.hideOther ? v.m.id : null} /></div> : v.posTab === "funding" ? <OwnerFundingTab strategyId="neutral-carry" market={v.hideOther ? v.m.id : null} /> : <GridAgentsPanel strategyId="neutral-carry" tab={v.posTab} onRunning={v.onAgentsRunning} market={v.hideOther ? v.m.id : null} onPickMarket={v.pickAgentMarket} empty={(
 <div style={{ flex: "1", minHeight: "0", overflow: "auto", display: "flex", flexDirection: "column", alignItems: "center", padding: "12px 16px 20px" }}>
 <span style={{ fontSize: "12px", color: "var(--ink-3)" }}>{"No agents found"}</span>
 <RelatedStrategyCards strategy="neutral-carry" market={v.m.id} onSelect={setup => this.openSetup(setup)} />
