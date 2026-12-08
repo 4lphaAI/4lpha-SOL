@@ -10,7 +10,7 @@ import { decodeTrader, getPhoenixProgramAddress } from '@ellipsis-labs/rise';
 import pg from 'pg';
 import { loadConfig, type PlaneConfig } from '../../src/config/env.ts';
 import { createChainRpc } from '../../src/chain/sender.ts';
-import { createAgentExecutor, type BeginSend, type MarkSource } from '../../src/executor/executor.ts';
+import { createAgentExecutor, type AgentExecutor, type BeginSend, type MarkSource, type StepOutcome } from '../../src/executor/executor.ts';
 import { gridJournalOutcome, gridStepOutcome } from '../../src/executor/grid-outcome.ts';
 import { unavailableSwapSource } from '../../src/executor/swap.ts';
 import { formatScaled, parseScaled } from '../../src/lib/decimal.ts';
@@ -80,6 +80,45 @@ export async function readGridAttempt(journal: ExecutionStore, agentId: string, 
   // Simulation failures and immediate refusals have only a worker decision row.
   if (frame.immediate && frame.immediate.outcome.kind !== 'open') return frame.immediate;
   return { outcome: { kind: 'failed', actionId: id, reason: 'abandoned' }, confirmedSlot: null };
+}
+
+/**
+ * A Grid step that threw inside the executor before it journaled anything, such as a read that failed during an RPC
+ * blip (operator, 2026-12-08: one blip at the send step halted a live Grid and its orders expired). The executor
+ * journals every attempt before signing and its signature before any send, so no journal row for the action means
+ * nothing was signed or sent. The step is reported failed and the engine retries after its backoff, as
+ * readGridAttempt does after a restart. Returns null (the caller halts, as before) when the worker is already halted
+ * (a storage failure), the error is a deliberate refusal, the journal cannot be read, or a row for the action exists.
+ */
+export async function unjournaledStepOutcome(journal: Pick<ExecutionStore, 'listAttempts'>, agentId: string, actionId: string,
+  error: unknown, halted: boolean): Promise<JournalOutcome | null> {
+  if (halted || error instanceof WorkerRefusal || error instanceof SmokeRefusal) return null;
+  let rows: readonly TxAttempt[];
+  try {
+    rows = await journal.listAttempts({ agentId, statuses });
+  } catch {
+    return null;
+  }
+  if (rows.some(a => a.intentId === actionId)) return null;
+  return { outcome: { kind: 'failed', actionId, reason: 'abandoned' }, confirmedSlot: null };
+}
+
+/** The live executor call for one Grid action, with the pre-journal retry above. */
+export function liveGridExecute(runStep: AgentExecutor['runStep'], journal: Pick<ExecutionStore, 'listAttempts'>, agentId: string,
+  halted: () => boolean, out: (line: string) => void): GridDeps['execute'] {
+  return async (action, next) => {
+    let r: StepOutcome;
+    try {
+      r = await runStep(agentId, action);
+    } catch (error) {
+      const retry = await unjournaledStepOutcome(journal, agentId, action.actionId, error, halted());
+      if (!retry) throw error;
+      out(action.actionId + ' not sent: a read failed before anything was journaled. Retrying after the backoff.');
+      return retry;
+    }
+    out(action.actionId + ' ' + r.status + ('reason' in r ? ' ' + r.reason : ''));
+    return { outcome: gridStepOutcome(action, r), confirmedSlot: r.status === 'confirmed' ? r.slot : r.status === 'skipped' ? next.observedSlot : null };
+  };
 }
 
 type StartView = Pick<GridAccountView, 'delegate' | 'traderAddress' | 'observedSlot' | 'positions' | 'allConditionalCount' | 'orders' | 'accountEquityMicro'>;
@@ -330,11 +369,7 @@ async function runtime(a: Args, draft: GridNormalizedDraft, config: PlaneConfig,
         await prepareGridDecision(journal, row, action, saved.plan, saved.frame.ledger);
       } } });
     reconcile = () => executor.reconcile(agentId);
-    execute = async (action, next) => {
-      const r = await executor.runStep(agentId, action);
-      log(action.actionId + ' ' + r.status + ('reason' in r ? ' ' + r.reason : ''));
-      return { outcome: gridStepOutcome(action, r), confirmedSlot: r.status === 'confirmed' ? r.slot : r.status === 'skipped' ? next.observedSlot : null };
-    };
+    execute = liveGridExecute((id, action) => executor.runStep(id, action), journal, agentId, () => state.halted, log);
   }
   await save(frame); // establish the fixed baseline, sizing and allocation before any work
   const deps: GridDeps = { plan, market, now: Date.now, log, watchdogMs: 120_000, killSwitch, save, execute,
