@@ -12,7 +12,7 @@ import { readRunningCounts, runningDirectory } from "../../lib/marketplaceRunnin
 import { marketplacePageSize } from "../../lib/marketplacePages";
 import { PublicRunCard } from "../PublicRunCard";
 import { WallpaperButton } from "../wallpaper/Wallpaper";
-import { XLinkButton } from "../XLinkButton";
+import { XNavLink } from "../XNavLink";
 import WalletButton from "../wallet/WalletButton";
 import TickerScreen from "./Ticker";
 
@@ -114,6 +114,7 @@ export default class MainScreen extends DCLogic {
 {"Account"}
 </a>
 {" "}
+<XNavLink />
 <a href="https://docs.4lpha.tech/sol" target="_blank" rel="noopener noreferrer" className="fl-navlink" style={{ display: "flex", alignItems: "center", gap: "6px", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--text-muted)", textDecoration: "none" }}>
 {"Docs"}
 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -136,7 +137,6 @@ export default class MainScreen extends DCLogic {
 </svg>
 </button>
 {" "}
-<XLinkButton />
 <WallpaperButton />
 <WalletButton />
 {" "}

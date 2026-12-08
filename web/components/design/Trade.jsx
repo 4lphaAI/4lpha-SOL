@@ -7,7 +7,7 @@ import React from "react";
 import SigmaInline from "../copilot/SigmaInline";
 import { DCLogic, css } from "./runtime";
 import { WallpaperButton } from "../wallpaper/Wallpaper";
-import { XLinkButton } from "../XLinkButton";
+import { XNavLink } from "../XNavLink";
 import WalletButton from "../wallet/WalletButton";
 import TickerScreen from "./Ticker";
 import { historyTabs } from "../manual/History";
@@ -325,6 +325,7 @@ export default class TradeScreen extends DCLogic {
 {"Account"}
 </a>
 {" "}
+<XNavLink />
 <a href="https://docs.4lpha.tech/sol" target="_blank" rel="noopener noreferrer" className="fl-navlink" style={{ display: "flex", alignItems: "center", gap: "6px", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--text-muted)", textDecoration: "none" }}>
 {"Docs"}
 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -347,7 +348,6 @@ export default class TradeScreen extends DCLogic {
 </svg>
 </button>
 {" "}
-<XLinkButton />
 <WallpaperButton />
 <WalletButton />
 {" "}

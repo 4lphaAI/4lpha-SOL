@@ -10,7 +10,7 @@ import { DCLogic, css } from "./runtime";
 import { pct as reportPct, readSetup } from "../../lib/backtests";
 import { replayFor } from "../../lib/marketplaceReplay";
 import { WallpaperButton } from "../wallpaper/Wallpaper";
-import { XLinkButton } from "../XLinkButton";
+import { XNavLink } from "../XNavLink";
 import { QuickGuideButton } from "../guide/QuickGuide";
 import WalletButton from "../wallet/WalletButton";
 import { availableUsdcLabel } from "../../lib/wallet/useAvailableUsdc";
@@ -309,6 +309,7 @@ export default class CarryDetailScreen extends DCLogic {
 <a href="/" className="fl-navlink fl-navlink--active" style={{ ...nav, color: "var(--brand)" }}>{"Marketplace"}</a>
 <a href="/trade/sol" className="fl-navlink" style={nav}>{"Trade"}</a>
 <a href="/agent" className="fl-navlink" style={nav}>{"Account"}</a>
+<XNavLink />
 <a href="https://docs.4lpha.tech/sol" target="_blank" rel="noopener noreferrer" className="fl-navlink" style={{ ...nav, gap: "6px" }}>
 {"Docs"}
 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -323,7 +324,6 @@ export default class CarryDetailScreen extends DCLogic {
 <span>{"SOLANA"}</span>
 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg>
 </button>
-<XLinkButton />
 <WallpaperButton />
 <WalletButton />
 </div>
