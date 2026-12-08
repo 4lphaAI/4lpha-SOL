@@ -96,3 +96,15 @@ describe("access mode", () => {
     expect(pickAutoStep({ kind: "block", blockType: "agent", version: 1, data: { bogus: true } }, "full-access", 0)).toBeNull();
   });
 });
+
+describe('questions never trigger an automatic step', () => {
+  it('reads questions in English and Vietnamese, not orders', async () => {
+    const { readsAsQuestion } = await import('../lib/copilot/access');
+    expect(readsAsQuestion('should I long or short BTC')).toBe(true);
+    expect(readsAsQuestion('Should I long or short SOL?')).toBe(true);
+    expect(readsAsQuestion('có nên long SOL không')).toBe(true);
+    expect(readsAsQuestion('long BTC $5 5x stop loss 5%')).toBe(false);
+    expect(readsAsQuestion('short SOL $3 3x limit at 61 stop loss 5%')).toBe(false);
+    expect(readsAsQuestion('Set up Futures DCA on BTC')).toBe(false);
+  });
+});

@@ -105,17 +105,18 @@ export default class TradeScreen extends DCLogic {
     const p = this.pendingOrder;
     if (p && p.symbol === this.mk && this.ticketRef.current) {
       this.pendingOrder = null;
-      this.ticketRef.current.applyOrder(p.order, { autoSign: p.autoSign });
+      this.ticketRef.current.applyOrder(p.order, { autoSign: p.autoSign, review: true });
     }
   }
-  /** A valid chat order: open its market, fill the Manual ticket and show it. The owner reviews and signs in Solflare. */
+  /** A valid chat order: open its market, fill the Manual ticket and open its review over the chat (the chat tab stays).
+   * The owner reviews and signs in the wallet; a signing error shows the Manual tab, where it is written. */
   reviewOrder = (o, opts) => {
     const order = { side: o.side, type: o.orderType, margin: o.marginUsdc, leverage: Number(o.leverage), limitPrice: o.orderType === 'limit' ? o.entryPrice : null,
       stopLoss: o.stopPrice, takeProfit: o.takeProfitPrice };
     // Full access asks the ticket to sign on its own (Solflare still asks the owner); Manual only fills it.
     this.pendingOrder = { symbol: o.symbol, order, autoSign: !!opts?.autoSign };
     if (o.symbol !== this.mk) this.pickMarket(o.symbol);
-    this.setState({ tab: 'manual', suggestedSide: o.side });
+    this.setState({ suggestedSide: o.side });
   };
   tick() {
     const now = Date.now();
@@ -498,7 +499,7 @@ export default class TradeScreen extends DCLogic {
 </div>
 {" "}
 <div className="ticket-panel-content" hidden={!v.onCopilot}>
-{v.onCopilot ? (<>
+{(<>
 {" "}
 <div className="ticket-copilot-content">
 {" "}
@@ -613,11 +614,11 @@ export default class TradeScreen extends DCLogic {
 {" "}
 </div>
 {" "}
-</>) : null}
+</>)}
 {" "}
 </div>
 <div className="ticket-panel-content" data-copilot-side={this.state.suggestedSide} hidden={!v.onManual}>
-<ManualTicket ref={this.ticketRef} key={v.mk} active={v.onManual} symbol={v.mk} mark={v.ticketMark} maxLeverage={v.ticketMarket?.maxLeverage ?? null} takerFeeBps={v.ticketMarket?.takerFeeBps} maxOrderFeeBps={v.ticketMarket?.maxOrderFeeBps ?? null} tickSize={v.ticketMarket?.tickSize ?? null} lotDecimals={v.ticketMarket?.lotDecimals ?? null} />
+<ManualTicket ref={this.ticketRef} key={v.mk} active={v.onManual} symbol={v.mk} mark={v.ticketMark} maxLeverage={v.ticketMarket?.maxLeverage ?? null} takerFeeBps={v.ticketMarket?.takerFeeBps} maxOrderFeeBps={v.ticketMarket?.maxOrderFeeBps ?? null} tickSize={v.ticketMarket?.tickSize ?? null} lotDecimals={v.ticketMarket?.lotDecimals ?? null} onError={() => this.setState({ tab: 'manual' })} />
 </div>
 <PhoenixAccountCard />
 </aside>

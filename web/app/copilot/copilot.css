@@ -596,7 +596,8 @@ a.fl-btn[href="/copilot"][style*="position: fixed"], a.fl-btn[href="/chat"][styl
 .sw-tabhint kbd { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border: 1px solid var(--line-2); border-radius: 4px; background: var(--raised-2); font: 500 10px/1 var(--font-mono); color: var(--ink-2); }
 
 /* Sigma inside a page panel (trade AI Copilot tab, strategy Ask AI tab) */
-.sigma-inline { display: flex; flex-direction: column; min-height: 0; }
+.sigma-inline { display: flex; flex-direction: column; min-height: 0; position: relative; }
+.sigma-inline__new { position: absolute; top: 0; right: 0; z-index: 2; background: var(--surface-card, var(--raised-2)); }
 .sigma-inline .cp { max-width: none; flex: 1 1 auto; min-height: 0; padding: 0; }
 .sigma-inline .cp__list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 0 10px; gap: 12px; background: none; }
 .sigma-inline .sw-mini-home { margin: 0; padding: 4px 0 8px; flex-direction: row; text-align: left; gap: 10px; }

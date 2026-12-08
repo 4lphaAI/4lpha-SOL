@@ -30,7 +30,7 @@ import { SetupPickCard } from "./SetupPickCard";
 import type { SetupBlockData } from "@/lib/copilot/setupChat";
 import type { ComputedOrder } from "@/lib/copilot/order/compute";
 import type { OrderBlockData } from "@/lib/copilot/order/handler";
-import { ACCESS_KEY, ACCESS_SKIP_CONFIRM_KEY, DEFAULT_ACCESS, MAX_AUTO_STEPS, parseAccessMode, pickAutoStep, type AccessMode, type AutoSource, type AutoStep } from "@/lib/copilot/access";
+import { ACCESS_KEY, ACCESS_SKIP_CONFIRM_KEY, DEFAULT_ACCESS, MAX_AUTO_STEPS, parseAccessMode, pickAutoStep, readsAsQuestion, type AccessMode, type AutoSource, type AutoStep } from "@/lib/copilot/access";
 import { SECRET_WARNING, scrubClient } from "@/lib/copilot/scrub-client";
 import { LIVE_CAPS } from "@/lib/copilot/order/live-caps";
 import { REDACTED, scrubStored } from "@/lib/copilot/scrub-core";
@@ -810,6 +810,9 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
   useEffect(() => {
     if (busy || access !== "full-access") return;
     const lastUser = items.findLastIndex((x) => x.kind === "user");
+    // A question gets its answer only: no agent set up, no page change (it once jumped to Futures DCA).
+    const asked = lastUser >= 0 ? items[lastUser] : null;
+    if (asked?.kind === "user" && readsAsQuestion(asked.text)) return;
     for (const it of items.slice(lastUser + 1)) {
       if (autoHandledRef.current.has(it.id)) continue;
       autoHandledRef.current.add(it.id);

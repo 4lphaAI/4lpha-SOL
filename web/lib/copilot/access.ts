@@ -26,6 +26,14 @@ export const ACCESS_KEY = "sigma.access.v1";
  */
 export const ACCESS_SKIP_CONFIRM_KEY = "sigma.access.skipConfirm.v1";
 
+/**
+ * A message that asks rather than tells ("should I long or short BTC?", "có nên long SOL không"). It gets an
+ * answer, never an automatic step: Full access must not set up an agent or leave the page for a question.
+ */
+export function readsAsQuestion(text: string): boolean {
+  return /\?|\b(should|would|could|is it|is now|why|what|how|when|worth|có nên|nên không|nên\s+\w+\s+không|không nhỉ|thế nào|tại sao)\b/i.test(text);
+}
+
 /** Automatic steps allowed after one message from the user. Each step is one copilot turn. */
 export const MAX_AUTO_STEPS = 3;
 

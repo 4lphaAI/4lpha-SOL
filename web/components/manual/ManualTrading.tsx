@@ -554,8 +554,9 @@ export function ManualTicket({
   maxOrderFeeBps,
   tickSize = null,
   lotDecimals = null,
+  onError,
 }: {
-  ref?: Ref<{ applySetup: (setup: TicketSetup) => void; applyOrder: (order: TicketOrder, opts?: { autoSign?: boolean }) => void }>;
+  ref?: Ref<{ applySetup: (setup: TicketSetup) => void; applyOrder: (order: TicketOrder, opts?: { autoSign?: boolean; review?: boolean }) => void }>;
   active: boolean;
   symbol: string;
   mark: number | null;
@@ -565,6 +566,8 @@ export function ManualTicket({
   /** Phoenix's tickSize and base lot decimals: stop and take-profit prices go onto this price step. */
   tickSize?: number | null;
   lotDecimals?: number | null;
+  /** Called when an error is written on the ticket while it is not shown (a chat order's signing step). */
+  onError?: () => void;
 }) {
   const m = useManual(),
     [form, setForm] = useState(() => blank(symbol));
@@ -583,11 +586,12 @@ export function ManualTicket({
       const patch: Partial<Draft> = snapTriggers({ action: 'order', side: o.side === 'long' ? 'buy' : 'sell', type: o.type, margin: o.margin,
         leverage: Math.max(1, Math.round(o.leverage)), limitPrice: o.type === 'limit' ? o.limitPrice : null, stopLoss: o.stopLoss, takeProfit: o.takeProfit } as const, step);
       edit(patch);
-      if (!opts?.autoSign) return;
+      // From chat: open the review at once (review), and with Full access also sign when it allows (autoSign).
+      if (!opts?.autoSign && !opts?.review) return;
       // Full access (operator, 2026-12-07): get the plane's quote now and, when it allows signing, open Solflare
       // without the Sign click. The owner still approves in the wallet; any refusal leaves the review popup open.
       const draft: Draft = { ...form, ...patch, symbol };
-      autoSignFor.current = draft;
+      autoSignFor.current = opts?.autoSign ? draft : null;
       void m.review(draft);
     },
   }));
@@ -608,6 +612,11 @@ export function ManualTicket({
     autoSignFor.current = null;
     if (allowed && !disabled && quoted.quote.enabled && m.account?.depositEnabled) void m.sign();
   }, [m.quote, m.reviewError, m.busy, allowed, disabled, m.account?.depositEnabled, m]);
+  // A chat order keeps the chat tab in front; an error written on the ticket brings the ticket forward.
+  const ticketError = m.error;
+  useEffect(() => {
+    if (ticketError && !active) onError?.();
+  }, [ticketError, active, onError]);
   return (
     <div className="manual-ticket">
       <section className="ticket-card" aria-label="Manual order">
