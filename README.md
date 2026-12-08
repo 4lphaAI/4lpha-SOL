@@ -249,13 +249,6 @@ cd web && npm test && npm run typecheck && npm run lint    # web: vitest, tsc, o
 
 Plane tests that need Postgres are skipped when no database is available.
 
-## Honest numbers
-
-- Backtest figures are shown as history, labelled with their period. They are never presented as an expected return.
-- Before you hire a Grid agent, the review shows the outcome distribution of that exact setting: how often it made money, the median, the worst 10 % and the worst case.
-- The current funding rate is labelled "now" and is never shown as a return.
-- The copilot follows the same rules. It makes no predictions and no profit claims.
-
 ## Credits
 
 - [Phoenix](https://phoenix.trade): the perpetual futures venue, its public API and the [Rise SDK](https://github.com/Ellipsis-Labs/rise-public).
