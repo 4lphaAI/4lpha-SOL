@@ -149,6 +149,8 @@ export function fracText(v: number | null | undefined, signed = false): string {
 /** The status sub-line of a running agent: "Round 3 · TP 61.20" (no adds count, operator 2026-12-07). */
 export function dcaStatusLine(s: DcaStatus | null | undefined): string | null {
   if (!s) return null;
+  // a hold names itself (it read as "after the cooldown" between rounds, 2026-12-08); Pause then Resume lifts it
+  if (s.phase === 'held') return 'Round ' + s.roundNo + ' · held: ' + (s.heldReason ?? 'check').replace(/_/g, ' ') + ' · Pause, then Resume to go on';
   if (s.phase === 'stopped_out') {
     const why = s.stopReason === 'equity_stop' ? 'equity floor' : s.stopReason === 'venue_event' ? 'Phoenix liquidation or settlement' : 'stop loss';
     return 'Ended at its ' + why + ' after ' + s.roundsSettled + (s.roundsSettled === 1 ? ' round' : ' rounds');
