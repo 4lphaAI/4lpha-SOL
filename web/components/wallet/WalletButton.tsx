@@ -152,14 +152,19 @@ export default function WalletButton() {
   }
 
   const item = { display: "flex", alignItems: "center", gap: "8px", width: "100%", height: "34px", padding: "0 10px", border: "none", borderRadius: "6px", background: "transparent", color: "var(--ink-1)", font: "500 13px/1 var(--font-sans)", textDecoration: "none", cursor: "pointer", textAlign: "left" } as const;
+  // Try demo stays reachable while a real wallet is connected (in the header, and in the wallet menu on a narrow
+  // screen): the wallet reconnects by itself a moment after the page loads, so a button shown only without a wallet
+  // would flash and then vanish.
   return (
-    <div ref={boxRef} style={{ position: "relative" }}>
+    <>
+    <TryDemoButton variant="wallet" />
+    <div ref={boxRef} style={{ position: "relative", flexShrink: 0 }}>
       <button
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        style={{ display: "flex", alignItems: "center", gap: "8px", height: "34px", padding: "0 10px 0 8px", border: "1px solid var(--line-2)", borderRadius: "6px", background: "var(--raised)", color: "var(--ink-1)", font: "600 13px/1 var(--font-sans)", cursor: "pointer" }}
+        style={{ display: "flex", alignItems: "center", gap: "8px", height: "34px", padding: "0 10px 0 8px", border: "1px solid var(--line-2)", borderRadius: "6px", background: "var(--raised)", color: "var(--ink-1)", font: "600 13px/1 var(--font-sans)", whiteSpace: "nowrap", cursor: "pointer" }}
       >
         {wallet ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -192,6 +197,21 @@ export default function WalletButton() {
               {"View on Solscan"}
             </a>
           )}
+          {inDemo ? null : (
+            <button
+              type="button"
+              role="menuitem"
+              className="sol-mkrow"
+              style={item}
+              disabled={demo.busy}
+              onClick={() => {
+                setOpen(false);
+                void demo.start();
+              }}
+            >
+              {"Try demo (virtual USDC)"}
+            </button>
+          )}
           <button
             type="button"
             role="menuitem"
@@ -207,6 +227,7 @@ export default function WalletButton() {
         </div>
       ) : null}
     </div>
+    </>
   );
 }
 

@@ -130,11 +130,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     setError(null);
     try {
       await call("POST", { action: "start" });
-      try {
-        localStorage.setItem("4lpha.wallet", "4lpha Demo Wallet");
-      } catch {
-        // Private mode: the demo wallet connects from the modal instead.
-      }
+      // The demo wallet connects by itself (WalletProvider); the saved real wallet is left alone for after Exit demo.
       location.assign(next && next.startsWith("/") && !next.startsWith("//") ? next : location.pathname + location.search);
     } catch (e) {
       setError(e instanceof Error ? e.message : "The demo is not available right now.");
