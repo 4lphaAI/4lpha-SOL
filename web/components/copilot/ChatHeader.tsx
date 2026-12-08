@@ -3,7 +3,7 @@
 // header (owner and read-only badge) and stays as it is. The wallpaper button is the app's (same as Trade).
 import WalletButton from "../wallet/WalletButton";
 import { WallpaperButton } from "../wallpaper/Wallpaper";
-import { XLinkButton } from "../XLinkButton";
+import { XNavLink } from "../XNavLink";
 
 const link = { display: "flex", alignItems: "center", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", textDecoration: "none" } as const;
 
@@ -26,6 +26,7 @@ export function ChatHeader() {
         <a href="/agent" className="fl-navlink" style={{ ...link, color: "var(--text-muted)" }}>
           Account
         </a>
+        <XNavLink />
         <a href="https://docs.4lpha.tech/sol" target="_blank" rel="noopener noreferrer" className="fl-navlink" style={{ ...link, gap: "6px", color: "var(--text-muted)" }}>
           Docs
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -42,7 +43,6 @@ export function ChatHeader() {
             <path d="M7 10l5 5 5-5" />
           </svg>
         </button>
-        <XLinkButton />
         <WallpaperButton />
         <WalletButton />
       </div>
