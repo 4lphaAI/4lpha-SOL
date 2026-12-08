@@ -88,7 +88,7 @@ export function DemoModeBar() {
 }
 
 /** "Try the demo" entry for the wallet modal and the header when no wallet is connected. */
-export function TryDemoButton({ variant = "header" }: { variant?: "header" | "modal" }) {
+export function TryDemoButton({ variant = "header" }: { variant?: "header" | "wallet" | "modal" }) {
   const { status, start, busy, error } = useDemo();
   if (status !== "off") return null;
   if (variant === "modal") {
@@ -106,7 +106,7 @@ export function TryDemoButton({ variant = "header" }: { variant?: "header" | "mo
     );
   }
   return (
-    <button type="button" className="fl-btn demo-try-header" disabled={busy} onClick={() => void start()} title="Virtual USDC, live prices, no wallet needed">
+    <button type="button" className={"fl-btn demo-try-header" + (variant === "wallet" ? " demo-try-header--wallet" : "")} disabled={busy} onClick={() => void start()} title="Virtual USDC, live prices, no wallet needed">
       {"Try demo"}
     </button>
   );

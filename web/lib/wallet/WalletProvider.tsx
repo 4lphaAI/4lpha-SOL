@@ -86,7 +86,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       setWalletName(w.name);
       setPreferAddress(null);
       try {
-        localStorage.setItem(STORAGE_KEY, w.name);
+        // The demo wallet connects by itself in a demo session; keeping the real wallet's name lets it reconnect after Exit demo.
+        if (w.name !== DEMO_WALLET_NAME) localStorage.setItem(STORAGE_KEY, w.name);
       } catch {
         // Private mode: no auto-reconnect.
       }

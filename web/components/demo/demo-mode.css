@@ -116,6 +116,14 @@ html.demo-bar-on [style*="min-height: 100vh"] {
 }
 .demo-try-header {
   height: 34px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+/* Beside a connected wallet on a narrow header there is no room: the wallet menu offers Try demo instead. */
+@media (max-width: 960px) {
+  .demo-try-header--wallet {
+    display: none;
+  }
 }
 .demo-try-modal {
   display: flex;
