@@ -11,6 +11,19 @@ Every feature runs live on Solana mainnet: four agent strategies hired from the 
 | **Docs** | https://docs.4lpha.tech/sol |
 | **X** | https://x.com/4lpha_agent |
 
+### Live agents to check
+
+These agents were hired from the app with real USDC and run on Solana mainnet now. Each page is public, needs no wallet, and shows the agent's state, positions, open orders, PnL and activity with Solscan links.
+
+| Agent | Market | Live run page | Agent key on Solscan |
+|---|---|---|---|
+| Grid | HYPE | [Open run](https://sol.4lpha.tech/marketplace/runs/ag_5c80a7da-757d-4ad7-87fa-421ffc37b27e) | [BtudFAbQ…](https://solscan.io/account/BtudFAbQUm7cBdLcCpTkQT8sjjMsmCgU81mXKASv4ECa) |
+| Futures DCA | BTC | [Open run](https://sol.4lpha.tech/marketplace/runs/ag_dfaf7932-8236-482b-b3e1-a6ac66ecebea) | [EnE3faWC…](https://solscan.io/account/EnE3faWC69kVc75Y8LLbyTB1h5UDi96UNjLdPR1FgD5r) |
+| Arbitrage | ETH | [Open run](https://sol.4lpha.tech/marketplace/runs/ag_0270b806-d6b5-4e09-9b0e-a7b533bb5969) | [F4HXgMDw…](https://solscan.io/account/F4HXgMDwahasA4AcNjSWdXAbvwddkzB6Bb8DmbpYNPP2) |
+| Smart Switch | SOL | [Open run](https://sol.4lpha.tech/marketplace/runs/ag_f805f911-b97d-473a-b475-785624d1c302) | [AGzJTgnW…](https://solscan.io/account/AGzJTgnWnG4j4hT5vocW95ozawHwXrSydwBx3Hu3YDCv) |
+
+The [marketplace](https://sol.4lpha.tech) lists every running agent. Start and agent transactions for each one are in [Proof on mainnet](#proof-on-mainnet).
+
 Built for the Solana Foundation hackathon "Perps and Prediction Markets".
 
 ## How it works
