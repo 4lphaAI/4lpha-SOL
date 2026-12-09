@@ -6,6 +6,7 @@ import styles from "./MarketplaceMetric.module.css";
 const tips = {
   "Backtest APR": "Backtest return expressed as a yearly rate.",
   "330D Return": "Total gain or loss over 330 days.",
+  "Min. Invest.": "Minimum investment to start this strategy.",
   "Max Drawdown": "Largest drop from a previous peak, measured hourly.",
   "Sharpe Ratio": "Return earned per unit of volatility.",
   "Running": "Agents currently running this strategy on this market, across all wallets and presets.",

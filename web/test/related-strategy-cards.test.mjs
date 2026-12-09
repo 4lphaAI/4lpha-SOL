@@ -46,7 +46,7 @@ describe("related strategy cards", () => {
           expect(c.metric).toBe("Backtest APR");
           expect(c.stats.map(s=>s.label)).toEqual(["330D Return","Max Drawdown","Sharpe Ratio"]);
           const outside = published.find(featured=>featured.detail===c.detail);
-          if (outside) expect([c.apr,c.stats.slice(0,2),c.presetLabel]).toEqual([outside.apr,outside.stats.slice(0,2),outside.presetLabel]);
+          if (outside) expect([c.apr,c.stats[0],c.presetLabel]).toEqual([outside.apr,outside.stats[0],outside.presetLabel]);
         }
       }
     }

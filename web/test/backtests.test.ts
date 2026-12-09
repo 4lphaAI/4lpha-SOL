@@ -63,7 +63,7 @@ describe("published backtests", () => {
     for (const card of marketplaceCards()) {
       const measured = replayFor(card.setup)!;
       expect(card.stats.map(s => [s.label,s.value])).toEqual([
-        ["330D Return",pct(measured.netReturn,true)],["Max Drawdown",pct(measured.maxDrawdown)],
+        ["330D Return",pct(measured.netReturn,true)],["Min. Invest.","10 USDC"],
         ["Running","N/A"],
       ]);
       expect(measured.drawdownBasis).toBe("hourly closes");

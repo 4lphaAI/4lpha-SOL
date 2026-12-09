@@ -106,7 +106,7 @@ export function marketplaceCardPages(family = "all", market = "", running?: Runn
   return pages.map(page => page.map(r => {
     const card = marketplaceCard(r);
     const count = running ? String(byStrategy.get(r.strategy) ?? 0) : "N/A";
-    return { ...card, stats: [...card.stats.slice(0,2), { label: "Running", value: count, color: "var(--ink-1)" }] };
+    return { ...card, stats: [card.stats[0]!, { label: "Min. Invest.", value: "10 USDC", color: "var(--ink-1)" }, { label: "Running", value: count, color: "var(--ink-1)" }] };
   }));
 }
 
