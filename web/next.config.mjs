@@ -7,6 +7,11 @@ export default {
   // next dev would otherwise write an AGENTS.md into web/ on every start.
   agentRules: false,
   turbopack: { root: import.meta.dirname },
+  async rewrites() {
+    // Digital Asset Links for the Android app (web/lib/asset-links.ts). A rewrite, not a redirect:
+    // wallets fetch this path without following redirects.
+    return [{ source: "/.well-known/assetlinks.json", destination: "/api/asset-links" }];
+  },
   async redirects() {
     return [
       // 2026-12-05 Claude Design export (*.dc.html artboards).

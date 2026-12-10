@@ -141,6 +141,8 @@ const DEMO_OWN = ["demo/session", "demo/public"];
 const PUBLIC = [
   "market/candles/[symbol]", "market/coingecko/health", "market/funding/[symbol]", "market/markets", "market/orderbook/[symbol]", "market/spot/[symbol]",
   "market/stream", "market/tickers", "rpc/health", "copilot/analyze", "copilot/backtest", "copilot/interject",
+  // Digital Asset Links for the Android app: a static public file, no owner, no demo state.
+  "asset-links",
 ];
 const MARKER = /demoProxy|demoAccount|demoWalletUsdc|demoManualCheck|demoAgentRoute|demoChatExecute|demoCopilotRun|hasDemoCookie/;
 
