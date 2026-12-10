@@ -14,10 +14,12 @@ function contextForPath(pathname: string) {
 
 /**
  * Floating Sigma launcher shown on every page except /chat (which has the
- * full-page workspace) and /screens (the design preview).
+ * full-page workspace), /screens (the design preview) and the legal pages.
  */
 export function GlobalLauncher() {
   const pathname = usePathname();
   if (pathname === "/chat" || pathname === "/copilot" || pathname.startsWith("/screens")) return null;
+  // Legal pages stay a plain document: nothing floats over the text.
+  if (pathname === "/terms" || pathname === "/privacy") return null;
   return <AskSigmaButton context={contextForPath(pathname)} />;
 }
