@@ -1,0 +1,644 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "Account.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Account",
+      "w": 412,
+      "x": 1968,
+      "y": 6675
+    },
+    "Agents.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Agents marketplace",
+      "w": 412,
+      "x": 0,
+      "y": 4125
+    },
+    "AlertCreate.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Create alert sheet",
+      "w": 412,
+      "x": 5412,
+      "y": 1575
+    },
+    "Alerts.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Alerts",
+      "w": 412,
+      "x": 4920,
+      "y": 1575
+    },
+    "ArbDeploy.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Deploy Arbitrage, Manual",
+      "w": 412,
+      "x": 2460,
+      "y": 4125
+    },
+    "Assets.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Assets overview",
+      "w": 412,
+      "x": 0,
+      "y": 6675
+    },
+    "AssetsAgents.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Assets, agents",
+      "w": 412,
+      "x": 984,
+      "y": 6675
+    },
+    "AssetsPositions.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Assets, positions",
+      "w": 412,
+      "x": 492,
+      "y": 6675
+    },
+    "Chat.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Sigma chat",
+      "w": 412,
+      "x": 0,
+      "y": 5400
+    },
+    "ChatAgent.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Sigma, agent answer",
+      "w": 412,
+      "x": 2460,
+      "y": 5400
+    },
+    "ChatAlert.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Sigma, alert draft",
+      "w": 412,
+      "x": 2952,
+      "y": 5400
+    },
+    "ChatModes.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Sigma chat, Set up questions",
+      "w": 412,
+      "x": 492,
+      "y": 5400
+    },
+    "ChatPick.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Sigma, setup pick",
+      "w": 412,
+      "x": 984,
+      "y": 5400
+    },
+    "CloseSheet.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Close position sheet",
+      "w": 412,
+      "x": 5412,
+      "y": 2850
+    },
+    "Components.dc.html": {
+      "h": 1500,
+      "title": "Component sheet",
+      "w": 1760,
+      "x": 0,
+      "y": 9225
+    },
+    "Confirm.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Review order sheet",
+      "w": 412,
+      "x": 1476,
+      "y": 2850
+    },
+    "Copilot.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Sigma, order draft",
+      "w": 412,
+      "x": 1476,
+      "y": 5400
+    },
+    "CopilotAskback.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Sigma, ask-back",
+      "w": 412,
+      "x": 1968,
+      "y": 5400
+    },
+    "Dashboard.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Agent detail, Futures DCA",
+      "w": 412,
+      "x": 3936,
+      "y": 4125
+    },
+    "DashboardArb.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Agent detail, Arbitrage",
+      "w": 412,
+      "x": 4920,
+      "y": 4125
+    },
+    "DashboardDemo.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Agent detail, demo",
+      "w": 412,
+      "x": 5904,
+      "y": 4125
+    },
+    "DashboardRounds.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Agent detail, rounds",
+      "w": 412,
+      "x": 4428,
+      "y": 4125
+    },
+    "Deploy1.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Deploy, Ask AI",
+      "w": 412,
+      "x": 492,
+      "y": 4125
+    },
+    "Deploy2.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Deploy, Manual",
+      "w": 412,
+      "x": 1476,
+      "y": 4125
+    },
+    "Deploy3.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Approve the agent sheet",
+      "w": 412,
+      "x": 3444,
+      "y": 4125
+    },
+    "DeployPicked.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Deploy, after Analyze",
+      "w": 412,
+      "x": 984,
+      "y": 4125
+    },
+    "DetailBasis.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Market detail, basis",
+      "w": 412,
+      "x": 3936,
+      "y": 1575
+    },
+    "DetailFunding.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Market detail, funding",
+      "w": 412,
+      "x": 4428,
+      "y": 1575
+    },
+    "EmptyWallet.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Assets, no Phoenix account",
+      "w": 412,
+      "x": 1476,
+      "y": 6675
+    },
+    "FlowDiagram.dc.html": {
+      "h": 1060,
+      "title": "Flow diagram",
+      "w": 2000,
+      "x": 0,
+      "y": 11465
+    },
+    "GridDeploy.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Deploy Grid, Ask AI",
+      "w": 412,
+      "x": 1968,
+      "y": 4125
+    },
+    "HandoffRejected.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Wallet handoff, rejected",
+      "w": 412,
+      "x": 2952,
+      "y": 2850
+    },
+    "HandoffSuccess.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Wallet handoff, success",
+      "w": 412,
+      "x": 2460,
+      "y": 2850
+    },
+    "HandoffTimeout.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Wallet handoff, checking the chain",
+      "w": 412,
+      "x": 3444,
+      "y": 2850
+    },
+    "HandoffWaiting.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Wallet handoff, waiting",
+      "w": 412,
+      "x": 1968,
+      "y": 2850
+    },
+    "HeadsUp.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Heads-up notification",
+      "w": 412,
+      "x": 5904,
+      "y": 1575
+    },
+    "Leverage.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Leverage sheet",
+      "w": 412,
+      "x": 984,
+      "y": 2850
+    },
+    "LockScreen.dc.html": {
+      "h": 915,
+      "title": "Lock screen notifications",
+      "w": 412,
+      "x": 0,
+      "y": 7950
+    },
+    "Main.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "4lpha SOL prototype",
+      "w": 412,
+      "x": 0,
+      "y": 300
+    },
+    "MarketDetail.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Market detail, price",
+      "w": 412,
+      "x": 3444,
+      "y": 1575
+    },
+    "Markets.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Markets",
+      "w": 412,
+      "x": 0,
+      "y": 1575
+    },
+    "MarketsDemo.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Markets, demo mode",
+      "w": 412,
+      "x": 2952,
+      "y": 1575
+    },
+    "MarketsError.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Markets, network error",
+      "w": 412,
+      "x": 2460,
+      "y": 1575
+    },
+    "MarketsLoading.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Markets, loading",
+      "w": 412,
+      "x": 1476,
+      "y": 1575
+    },
+    "MarketsStale.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Markets, stale data",
+      "w": 412,
+      "x": 1968,
+      "y": 1575
+    },
+    "PartialFill.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Trade, partial fill",
+      "w": 412,
+      "x": 4920,
+      "y": 2850
+    },
+    "Picker.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Strategy picker sheet",
+      "w": 412,
+      "x": 2952,
+      "y": 4125
+    },
+    "PositionTpsl.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Position TP/SL sheet",
+      "w": 412,
+      "x": 5904,
+      "y": 2850
+    },
+    "SigmaMax.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Sigma panel, full size",
+      "w": 412,
+      "x": 984,
+      "y": 1575
+    },
+    "SigmaMini.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Sigma mini panel",
+      "w": 412,
+      "x": 492,
+      "y": 1575
+    },
+    "Signin.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Sign-in sheet",
+      "w": 412,
+      "x": 2460,
+      "y": 6675
+    },
+    "StopFlow.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Stop and withdraw sheet",
+      "w": 412,
+      "x": 5412,
+      "y": 4125
+    },
+    "ThemeBlock.dc.html": {
+      "h": 1880,
+      "title": "Tailwind v4 theme block",
+      "w": 1000,
+      "x": 1840,
+      "y": 9225
+    },
+    "Ticket.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Trade",
+      "w": 412,
+      "x": 0,
+      "y": 2850
+    },
+    "TicketInsufficient.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Trade, insufficient margin",
+      "w": 412,
+      "x": 4428,
+      "y": 2850
+    },
+    "TicketLimit.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Trade, limit with TP/SL",
+      "w": 412,
+      "x": 492,
+      "y": 2850
+    },
+    "TicketLocked.dc.html": {
+      "h": 915,
+      "is_interactive": true,
+      "title": "Trade, agent running on HYPE",
+      "w": 412,
+      "x": 3936,
+      "y": 2850
+    },
+    "Widgets.dc.html": {
+      "h": 915,
+      "title": "Home-screen widgets",
+      "w": 412,
+      "x": 492,
+      "y": 7950
+    },
+    "QuickGuide.dc.html": {
+      "x": 6396,
+      "y": 4125,
+      "w": 380,
+      "h": 640,
+      "title": "Quick guide animation"
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-12-08T16:35:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "view": "canvas"
+  },
+  "noteOrder": [
+    "row0",
+    "row1",
+    "row2",
+    "row3",
+    "row4",
+    "row5",
+    "row6",
+    "row7",
+    "row8",
+    "how",
+    "how2"
+  ],
+  "notes": {
+    "how": {
+      "size": 24,
+      "text": "Press Play on the prototype. Bottom tabs switch at once, and Chat is a full Sigma tab with the tab bar still there. On Markets and Trade, the Sigma button opens a mini panel: expand it, shrink it, or open the full chat. Market rows, Deploy and agent rows push a page in from the right; Back slides it out. In Agents, open a card, tap Analyze, then Use this setup. Try typing in chat: short $50 ETH at 10x with 5% stop loss.",
+      "w": 420,
+      "x": 492,
+      "y": 300
+    },
+    "how2": {
+      "size": 24,
+      "text": "Every screen below is the same prototype opened at a different state, so it stays in step when the prototype changes. Each one is clickable too. Prices tick only in the prototype. The Simulate chips on the wallet sheet show the declined and no-answer states.",
+      "w": 420,
+      "x": 992,
+      "y": 300
+    },
+    "row0": {
+      "kind": "title1",
+      "maxW": 1800,
+      "text": "Prototype: press Play and tap through",
+      "w": 240,
+      "x": 0,
+      "y": 60
+    },
+    "row1": {
+      "kind": "title1",
+      "maxW": 6316,
+      "text": "Markets and Sigma mini",
+      "w": 240,
+      "x": 0,
+      "y": 1335
+    },
+    "row2": {
+      "kind": "title1",
+      "maxW": 6316,
+      "text": "Trade",
+      "w": 240,
+      "x": 0,
+      "y": 2610
+    },
+    "row3": {
+      "kind": "title1",
+      "maxW": 6316,
+      "text": "Agents",
+      "w": 240,
+      "x": 0,
+      "y": 3885
+    },
+    "row4": {
+      "kind": "title1",
+      "maxW": 3364,
+      "text": "Chat (Sigma)",
+      "w": 240,
+      "x": 0,
+      "y": 5160
+    },
+    "row5": {
+      "kind": "title1",
+      "maxW": 2872,
+      "text": "Assets, account and sign-in",
+      "w": 240,
+      "x": 0,
+      "y": 6435
+    },
+    "row6": {
+      "kind": "title1",
+      "maxW": 1800,
+      "text": "Phone-native: lock screen and widgets",
+      "w": 240,
+      "x": 0,
+      "y": 7710
+    },
+    "row7": {
+      "kind": "title1",
+      "maxW": 2840,
+      "text": "Components and theme",
+      "w": 240,
+      "x": 0,
+      "y": 8985
+    },
+    "row8": {
+      "kind": "title1",
+      "maxW": 2000,
+      "text": "Flow",
+      "w": 240,
+      "x": 0,
+      "y": 11225
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Markets.dc.html",
+    "SigmaMini.dc.html",
+    "SigmaMax.dc.html",
+    "MarketsLoading.dc.html",
+    "MarketsStale.dc.html",
+    "MarketsError.dc.html",
+    "MarketsDemo.dc.html",
+    "MarketDetail.dc.html",
+    "DetailBasis.dc.html",
+    "DetailFunding.dc.html",
+    "Alerts.dc.html",
+    "AlertCreate.dc.html",
+    "HeadsUp.dc.html",
+    "Ticket.dc.html",
+    "TicketLimit.dc.html",
+    "Leverage.dc.html",
+    "Confirm.dc.html",
+    "HandoffWaiting.dc.html",
+    "HandoffSuccess.dc.html",
+    "HandoffRejected.dc.html",
+    "HandoffTimeout.dc.html",
+    "TicketLocked.dc.html",
+    "TicketInsufficient.dc.html",
+    "PartialFill.dc.html",
+    "CloseSheet.dc.html",
+    "PositionTpsl.dc.html",
+    "Agents.dc.html",
+    "Deploy1.dc.html",
+    "DeployPicked.dc.html",
+    "Deploy2.dc.html",
+    "GridDeploy.dc.html",
+    "ArbDeploy.dc.html",
+    "Picker.dc.html",
+    "Deploy3.dc.html",
+    "Dashboard.dc.html",
+    "DashboardRounds.dc.html",
+    "DashboardArb.dc.html",
+    "StopFlow.dc.html",
+    "DashboardDemo.dc.html",
+    "Chat.dc.html",
+    "ChatModes.dc.html",
+    "ChatPick.dc.html",
+    "Copilot.dc.html",
+    "CopilotAskback.dc.html",
+    "ChatAgent.dc.html",
+    "ChatAlert.dc.html",
+    "Assets.dc.html",
+    "AssetsPositions.dc.html",
+    "AssetsAgents.dc.html",
+    "EmptyWallet.dc.html",
+    "Account.dc.html",
+    "Signin.dc.html",
+    "LockScreen.dc.html",
+    "Widgets.dc.html",
+    "Components.dc.html",
+    "ThemeBlock.dc.html",
+    "FlowDiagram.dc.html",
+    "QuickGuide.dc.html"
+  ],
+  "pages": [],
+  "title": "4lpha SOL mobile app"
+}

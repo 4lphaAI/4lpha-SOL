@@ -10,6 +10,7 @@ Every feature runs live on Solana mainnet: four agent strategies hired from the 
 | **Demo** | https://sol.4lpha.tech/demo (1,000 virtual USDC on live Phoenix prices, no wallet needed, nothing is signed or sent) |
 | **Docs** | https://docs.4lpha.tech/sol |
 | **X** | https://x.com/4lpha_agent |
+| **Seeker app** | [`mobile/`](mobile): a native Android app for Solana Mobile ([README](mobile/README.md), [How Solana Mobile is used](mobile/README.md#how-solana-mobile-is-used), [How CoinGecko API is used](mobile/README.md#how-coingecko-api-is-used)) |
 
 ### Live agents to check
 

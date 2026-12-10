@@ -1,0 +1,62 @@
+{
+  "expo": {
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#15191D",
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
+      "package": "tech.alpha4.sol",
+      "predictiveBackGestureEnabled": false,
+      "versionCode": 1
+    },
+    "experiments": {
+      "reactCompiler": false,
+      "typedRoutes": true
+    },
+    "icon": "./assets/images/icon.png",
+    "ios": {
+      "icon": "./assets/expo.icon"
+    },
+    "name": "4LPHA",
+    "orientation": "portrait",
+    "plugins": [
+      [
+        "expo-dev-client",
+        {
+          "showMenuAtLaunch": false,
+          "skipOnboarding": true
+        }
+      ],
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "android": {
+            "image": "./assets/images/splash-icon.png",
+            "imageWidth": 120
+          },
+          "backgroundColor": "#15191D"
+        }
+      ],
+      "expo-status-bar",
+      "expo-font",
+      "./plugins/with-short-cmake-object-paths",
+      "expo-video",
+      "expo-sharing",
+      "./plugins/with-release-signing"
+    ],
+    "scheme": "mobile",
+    "slug": "mobile",
+    "userInterfaceStyle": "dark",
+    "web": {
+      "favicon": "./assets/images/favicon.png",
+      "output": "static"
+    },
+    "version": "1.0.0"
+  }
+}

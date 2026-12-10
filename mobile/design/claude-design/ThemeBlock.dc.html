@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tailwind v4 theme block</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/daeaca0634a316a17c99fc848b37a4ce">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>html,body{margin:0;background:#15191D}</style>
+</helmet>
+<div style="position:relative;width:1000px;height:1860px;background:#15191D;color:#F6F8F9;padding:48px;box-sizing:border-box;font:400 15px/1.4 'Inter',system-ui,sans-serif" class="fx col g16"><div class="fx col g4"><div class="t24 w6" style="letter-spacing:-.01em">Theme block for Uniwind</div><div class="t14 mut">Paste into global.css. Same file is delivered as uniwind-theme.css.</div></div><div style="background:#1A1F24;border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:20px 24px"><pre class="mono" style="margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:20px;color:#A3ADB6;white-space:pre">/* 4lpha SOL theme for Uniwind (Tailwind v4). Dark only. */
+@import &#x27;tailwindcss&#x27;;
+@import &#x27;uniwind&#x27;;
+@import &#x27;heroui-native/styles&#x27;;
+
+@theme {
+  /* Fonts: Inter for text and numbers, names as loaded with @expo-google-fonts/inter.
+     Numbers use tabular figures: add the tabular-nums class to every price and PnL. */
+  --font-sans: &#x27;Inter_400Regular&#x27;;
+  --font-sans-medium: &#x27;Inter_500Medium&#x27;;
+  --font-sans-semibold: &#x27;Inter_600SemiBold&#x27;;
+
+  /* Surfaces: a value step plus a hairline, no gradients */
+  --color-page: #15191D;
+  --color-sunken: #1A1F24;
+  --color-card: #1F252B;
+  --color-raised: #262D34;
+  --color-active: #2E373F;
+
+  /* Ink */
+  --color-ink: #F6F8F9;
+  --color-ink-2: #A3ADB6;
+  --color-ink-3: #6F7A84;
+  --color-ink-4: #4B545C;
+
+  /* Accent, rationed: one primary button, active state, focus, chart line */
+  --color-accent: #86DC57;
+  --color-accent-ink: #10200A;
+
+  /* Semantics */
+  --color-profit: #2FD48C;
+  --color-loss: #E5484D;
+  --color-loss-ink: #F2797D;
+  --color-warn: #F0913A;
+
+  /* Hairlines: white at 7%, 12%, 20% */
+  --color-line-1: rgba(255, 255, 255, 0.07);
+  --color-line-2: rgba(255, 255, 255, 0.12);
+  --color-line-3: rgba(255, 255, 255, 0.20);
+
+  /* Radii */
+  --radius-card: 10px;
+  --radius-control: 6px;
+  --radius-pill: 9999px;
+
+  /* Touch */
+  --spacing-touch: 44px;
+  --spacing-control: 52px;
+
+  /* Type scale, sized for a phone */
+  --text-eyebrow: 11px;
+  --text-eyebrow--line-height: 1.2;
+  --text-caption: 12px;
+  --text-body: 15px;
+  --text-body--line-height: 1.4;
+  --text-body-lg: 16px;
+  --text-title: 22px;
+  --text-metric: 24px;
+  --text-metric-lg: 28px;
+  --tracking-eyebrow: 0.09em;
+}
+
+/* HeroUI Native variables mapped to the same tokens. Check names against your heroui-native version. */
+@layer theme {
+  :root {
+    @variant dark {
+      --background: #15191D;
+      --foreground: #F6F8F9;
+      --surface: #1F252B;
+      --surface-foreground: #F6F8F9;
+      --muted: #A3ADB6;
+      --border: rgba(255, 255, 255, 0.12);
+      --accent: #86DC57;
+      --accent-foreground: #10200A;
+      --success: #2FD48C;
+      --warning: #F0913A;
+      --danger: #E5484D;
+    }
+  }
+}
+</pre></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1000,"height":1860}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
