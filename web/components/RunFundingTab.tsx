@@ -75,12 +75,11 @@ export function RunFundingTab({ a }: { a: AgentView }) {
   const label = view.complete ? (ended ? 'Funding during the run' : 'Funding since start') : 'Funding, latest ' + view.rows.length + ' payments';
   return <div className="run-view-funding">
     <dl className="run-view-funding-sum" aria-label="Funding summary">
-      <div><dt>{label}</dt><dd data-tone={tone(view.total)}>{usd(view.total, true)} USDC</dd></div>
+      <div><dt>Funding PnL</dt><dd data-tone={tone(view.total)}>{usd(view.total, true)} USDC</dd></div>
       <div><dt>Received</dt><dd data-tone={tone(view.received)}>{usd(view.received, true)}</dd></div>
-      <div><dt>Paid</dt><dd data-tone={tone(view.paid)}>{usd(view.paid, true)}</dd></div>
       <div><dt>Payments</dt><dd>{view.rows.length}</dd></div>
     </dl>
-    <p className="run-view-note">{a.market}-PERP on the owner&apos;s main Phoenix account, settled hourly. Positive is received, negative is paid.
+    <p className="run-view-note">{label} · {a.market}-PERP on the owner&apos;s main Phoenix account, settled hourly. Positive is received, negative is paid.
       {!view.complete && ' Older payments of this run were not loaded, so the sum covers the rows below only.'}</p>
     <FundingTable items={view.rows.slice(0, shown)} empty="No funding payments in this run yet." />
     {view.rows.length > shown && <button type="button" className="acct-more" onClick={() => setShown(n => n + SHOWN_STEP)}>Older payments</button>}

@@ -27,6 +27,17 @@ export function orderLabel(a: Run, o: Pick<RunOrder, 'price' | 'reduceOnly'>): s
   return o.reduceOnly ? 'Reduce only' : 'Limit';
 }
 
+export function gridOrderLevels(orders: readonly RunOrder[]) {
+  return orders.flatMap(order => {
+    const price = Number(order.price);
+    if (!Number.isFinite(price) || price <= 0 || !(Number(order.size) > 0)) return [];
+    const buy = order.side === 'buy' || order.side === 'bid';
+    if (!buy && order.side !== 'sell' && order.side !== 'ask') return [];
+    return [{ price, title: (buy ? 'Buy ' : 'Sell ') + order.size + ' ' + order.symbol,
+      color: buy ? 'var(--profit)' : 'var(--loss)', fit: true }];
+  });
+}
+
 export function PublicOrders({ a, orders, mark, empty }: { a: Run; orders: readonly RunOrder[]; mark: number | null; empty: string }) {
   const sorted = [...orders].sort((x, y) => num(y.price) - num(x.price));
   return <Table empty={empty} head={[['Order', 'l'], ['Type', 'l'], 'Price', 'From mark', 'Size', 'Value']}>

@@ -32,7 +32,7 @@ export function MarketBar({market, subtitle, back}: {market: string; subtitle: s
 }
 
 /** Arbitrage runs: the spot leg's chart beside the perp, with the run's spot entry and PnL. */
-export interface PublicSpotPane { readonly title: string; readonly position: SpotLeg | null }
+export interface PublicSpotPane { readonly title: string; readonly position: SpotLeg | null; readonly onLast: (close: number | null) => void }
 
 export function PublicMarketChart({ spot, ...props }: Omit<ComponentProps<typeof MarketPerpChart>, 'timeframe' | 'fill'> & { spot?: PublicSpotPane }) {
   const [tf,setTf] = useState<Timeframe>('5m');
@@ -43,7 +43,7 @@ export function PublicMarketChart({ spot, ...props }: Omit<ComponentProps<typeof
             <button key={v} type="button" aria-pressed={tf === v} onClick={() => setTf(v)}>{v}</button>)}</div>
           {spot ? <div className="run-view-legs">
             <div className="run-view-leg">{perp}</div>
-            <LegChart key={props.symbol + tf} symbol={props.symbol as Market} kind="spot" timeframe={tf} title={spot.title} timeframes={[]} border position={spot.position} />
+            <LegChart key={props.symbol + tf} symbol={props.symbol as Market} kind="spot" timeframe={tf} title={spot.title} timeframes={[]} border position={spot.position} onLast={spot.onLast} />
           </div> : perp}
         </section>;
 }

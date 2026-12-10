@@ -50,13 +50,36 @@ export function Side({ side }: { side: string }) {
   return <span className={'acct-badge ' + (long ? 'acct-long' : 'acct-short')}>{label.charAt(0).toUpperCase() + label.slice(1)}</span>;
 }
 
-export function PositionsTable({ account, blocked, onClose, linkToManual, publicOwner, empty = 'No open positions.' }: {
+export interface SpotPositionRow {
+  market: string;
+  symbol: string;
+  size: string;
+  entry: number | null;
+  mark: number | null;
+}
+
+function SpotRow({ spot }: { spot: SpotPositionRow }) {
+  const size = Number(spot.size);
+  const pnl = spot.mark != null && spot.entry != null ? (spot.mark - spot.entry) * size : NaN;
+  const pct = spot.entry && spot.mark ? (spot.mark / spot.entry - 1) * 100 : null;
+  return <tr>
+    <td className="acct-l"><span className="acct-market-mark"><MarketTokenMark symbol={spot.market}/></span>
+      <span className="acct-symbol">{spot.symbol} spot</span> <Side side="buy" /></td>
+    <td className="acct-up">{spot.size} {spot.symbol}</td>
+    <td>{usd(spot.mark == null ? NaN : size * spot.mark)}</td>
+    <td>{price(spot.entry)}</td><td>{price(spot.mark)}</td><td>--</td>
+    <td className={tone(pnl)}>{usd(pnl, true)}{pct != null && <small> ({pct.toFixed(2)}%)</small>}</td>
+    <td className="acct-l">--</td>
+  </tr>;
+}
+
+export function PositionsTable({ account, blocked, onClose, linkToManual, publicOwner, spot, empty = 'No open positions.' }: {
   account: Pick<Account, 'positions' | 'triggers'>; blocked?: boolean; onClose?: (symbol: string) => void; empty?: string;
-  linkToManual?: boolean; publicOwner?: string;
+  linkToManual?: boolean; publicOwner?: string; spot?: SpotPositionRow;
 }) {
   return (
     <Table empty={empty} head={[['Market', 'l'], 'Size', 'Position value', 'Entry price', 'Mark price', 'Liq. price', 'uPnL', ['TP / SL', 'l'], ...(onClose ? [''] : [])]}>
-      {account.positions.map((p) => {
+      {[...account.positions.map((p) => {
         const size = n(p.size), entry = n(p.entryPrice), mark = n(p.markPrice ?? null);
         const pnl = p.unrealizedPnlMicro == null ? NaN : Number(p.unrealizedPnlMicro) / 1e6;
         const basis = size * entry;
@@ -98,7 +121,7 @@ export function PositionsTable({ account, blocked, onClose, linkToManual, public
             </td>}
           </tr>
         );
-      })}
+      }), ...(spot ? [<SpotRow key="spot" spot={spot} />] : [])]}
     </Table>
   );
 }

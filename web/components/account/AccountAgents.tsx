@@ -1,6 +1,6 @@
 import { usePart } from './usePart';
 import { useEffect, useState } from 'react';
-import { PositionsTable } from '../manual/AccountTables';
+import { PositionsTable, type SpotPositionRow } from '../manual/AccountTables';
 import { History } from '../manual/History';
 import { MarketTokenMark } from '../market/MarketPicker';
 import { createAgentClient } from '../../lib/agent/client';
@@ -24,14 +24,14 @@ const accountTabs = [
 ] as const;
 export type AccountTab = (typeof accountTabs)[number][0];
 
-export function Holdings({ snapshot, linkToManual = true, publicOwner, empty }: { snapshot: Snapshot | null; linkToManual?: boolean; publicOwner?: string; empty?: string }) {
+export function Holdings({ snapshot, linkToManual = true, publicOwner, empty, spot }: { snapshot: Snapshot | null; spot?: SpotPositionRow; linkToManual?: boolean; publicOwner?: string; empty?: string }) {
   const positions = snapshot?.positions ?? [];
   const triggers = positions.flatMap(p => (['tp', 'sl'] as const).flatMap(k => p[k] ? [{
     symbol: p.symbol, kind: k === 'tp' ? 'take_profit' : 'stop_loss', triggerPrice: p[k], triggerId: k,
   }] : []));
   return <div className="account-holdings">
-    <PositionsTable account={{ positions, triggers }} linkToManual={linkToManual} publicOwner={publicOwner} empty={snapshot ? 'No positions' : empty ?? 'Loading…'}/>
-    {snapshot?.collateral.map(c => <div className="account-spot" key={c.symbol}><MarketTokenMark symbol={c.symbol}/><span>{c.symbol} collateral</span><b>{c.size} {c.symbol}</b></div>)}
+    <PositionsTable spot={spot} account={{ positions, triggers }} linkToManual={linkToManual} publicOwner={publicOwner} empty={snapshot ? 'No positions' : empty ?? 'Loading…'}/>
+    {snapshot?.collateral.filter(c => !(spot && c.symbol === spot.symbol && c.size === Number(spot.size))).map(c => <div className="account-spot" key={c.symbol}><MarketTokenMark symbol={c.symbol}/><span>{c.symbol} collateral</span><b>{c.size} {c.symbol}</b></div>)}
   </div>;
 }
 const client = createAgentClient();

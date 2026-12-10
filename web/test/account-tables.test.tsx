@@ -25,6 +25,11 @@ describe('account tables', () => {
       expect(html).toContain(text);
     expect(html).toContain('aria-label="Share SOL Long position PnL"');
   });
+  it('values the spot buy at its own chart price beside the perp position', () => {
+    const html = renderToStaticMarkup(<PositionsTable account={account} spot={{ market: 'SOL', symbol: 'SOL',
+      size: '0.235988662', entry: 60, mark: 58 }} />);
+    for (const value of ['>Long<', 'SOL spot', '>Buy<', '0.235988662 SOL', '$13.69', '-$0.47', '-3.33%']) expect(html).toContain(value);
+  });
   it('offers the share card only for a position with a known percentage, including zero', () => {
     const positions = [ { ...account.positions[0], symbol: 'BTC', unrealizedPnlMicro: null },
       { ...account.positions[0], symbol: 'ETH', side: 'short', unrealizedPnlMicro: '0' } ];

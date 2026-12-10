@@ -179,6 +179,7 @@ export default class MainScreen extends DCLogic {
 {" "}
 </div>
 {" "}
+{this.state.filter === 'running' && <p style={{ margin: "0 0 16px", fontSize: "14px", color: "var(--ink-2)" }}>All active agents hired on 4lpha.</p>}
 {this.state.filter !== 'running' ? <MarketplaceGrid cards={v.cards} /> : v.cards.length
   ? <div className="marketplace-grid">{v.cards.map(run => <PublicRunCard key={run.id} id={run.id} />)}</div>
   : <p role="status">{this.state.runs ? 'No running agents in this market selection.' : this.state.countError || this.state.counts ? 'Running agents are unavailable.' : 'Loading running agents...'}</p>}

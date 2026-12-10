@@ -18,6 +18,7 @@ import {
   LineStyle,
   createChart,
   createSeriesMarkers,
+  type AutoscaleInfoProvider,
   type IChartApi,
   type IPriceLine,
   type ISeriesApi,
@@ -65,6 +66,7 @@ interface Legend {
 }
 
 interface PriceLevel {
+  fit?: boolean;
   price: number;
   title?: string;
   color: string;
@@ -228,14 +230,29 @@ export function MarketPerpChart({ symbol, timeframe, height = 480, fill = false,
 
   useEffect(() => {
     const series = candleRef.current;
-    if (!series || !levels) return;
-    const lines = levels.filter(level => Number.isFinite(level.price)).map(level =>
+    const el = boxRef.current;
+    if (!series || !levels || !el) return;
+    const valid = levels.filter(level => Number.isFinite(level.price));
+    const prices = valid.filter(level => level.fit).map(level => level.price);
+    const previousScale = series.options().autoscaleInfoProvider;
+    const fitLevels: AutoscaleInfoProvider = base => {
+      const info = base();
+      if (!info?.priceRange) return info;
+      return { ...info, priceRange: { minValue: Math.min(info.priceRange.minValue, ...prices), maxValue: Math.max(info.priceRange.maxValue, ...prices) } };
+    };
+    if (prices.length) series.applyOptions({ autoscaleInfoProvider: fitLevels });
+    const lines = valid.map(level =>
       series.createPriceLine({
-        ...level, title: level.title ?? "", lineWidth: 1, lineStyle: LineStyle.Dashed,
+        price: level.price, color: level.color.startsWith('var(') ? resolveColor(el, level.color) : level.color,
+        title: level.title ?? "", lineWidth: 1, lineStyle: LineStyle.Dashed,
         axisLabelVisible: Boolean(level.title),
       }),
     );
-    return () => { if (chartRef.current) lines.forEach(line => series.removePriceLine(line)); };
+    return () => {
+      if (!chartRef.current) return;
+      lines.forEach(line => series.removePriceLine(line));
+      if (prices.length) series.applyOptions({ autoscaleInfoProvider: previousScale });
+    };
   }, [levels]);
 
   useEffect(() => {

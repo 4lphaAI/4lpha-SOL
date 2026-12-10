@@ -38,6 +38,16 @@ describe('public run viewer', () => {
     // The strategy's Quick guide sits beside View public account.
     expect(html).toMatch(/<div class="run-view-links"><a[^>]*>View public account<\/a><button[^>]*title="How Futures DCA works"[^>]*>.*Quick guide<\/button><\/div>/);
   });
+  it.each(['neutral-carry', 'regime'])('shows the %s spot buy while the historical entry loads', strategyId => {
+    vi.mocked(usePublicRun).mockReturnValue({ ...run, strategyId, market: 'SOL',
+      regime: strategyId === 'regime' ? { mode: 'carry' } : null,
+      swap: { remaining: '0.235988662', receiptMismatch: false },
+    } as AgentView);
+    const html = renderToStaticMarkup(<PublicRunView id={run.agentId} />);
+    expect(html).toContain('SOL spot chart');
+    expect(html).toContain('0.235988662 SOL');
+    expect(html).toContain('>Buy<');
+  });
   it('maps every agent to its Quick guide and leaves unknown strategies without one', () => {
     expect(['grid', 'futures-dca', 'neutral-carry', 'regime', 'later'].map(guideFor)).toEqual(['grid', 'dca', 'arbitrage', 'switch', null]);
     vi.mocked(usePublicRun).mockReturnValue({ ...run, strategyId: 'later' } as unknown as AgentView);

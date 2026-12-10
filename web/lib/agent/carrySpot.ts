@@ -44,6 +44,7 @@ export const carryActive = (a: AgentView) =>
 /** The spot leg of an active Arbitrage agent, or null when it holds none or the entry is unknown. */
 export function spotLeg(a: AgentView | null | undefined, entry: number | null): SpotLeg | null {
   if (!a || !carryActive(a) || !isSwapMarket(a.market) || entry === null || !(entry > 0)) return null;
+  if (a.swap?.receiptMismatch) return null;
   const size = Number(a.swap?.remaining);
   return Number.isFinite(size) && size > 0 ? { symbol: SWAP_ASSETS[a.market].symbol, size, entry } : null;
 }
@@ -62,35 +63,41 @@ export function spotBadge(leg: SpotLeg, last: number | null): SpotBadge {
 
 type ActivityRead = (agentId: string, cursor?: string, signal?: AbortSignal) => Promise<{ items: readonly ActivityItem[]; nextCursor: string | null }>;
 
-/**
- * The swap in's price for one agent. The swap is the first event of a run, so on a long run it can sit past the first
- * activity page: follow the cursor (at most 8 pages). Found once, it is kept: a run has one swap in.
- */
-export function useSpotEntry(agentId: string | null, read: ActivityRead): number | null {
-  const [found, setFound] = useState<{ id: string; entry: number } | null>(null);
-  const done = found !== null && found.id === agentId;
+/** Follow the activity cursor back to this carry leg. An old run can have thousands of intervening holds. */
+export async function readSpotEntry(agentId: string, since: string | null, read: ActivityRead, signal: AbortSignal): Promise<number | null> {
+  const start = since ? Date.parse(since) : -Infinity;
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  while (!signal.aborted) {
+    const page = await read(agentId, cursor, signal);
+    const current = page.items.filter(i => Date.parse(i.t) >= start);
+    const entry = swapInPrice(current);
+    if (entry !== null) return entry;
+    if (current.length < page.items.length || !page.nextCursor || seen.has(page.nextCursor)) break;
+    cursor = page.nextCursor;
+    seen.add(cursor);
+  }
+  return null;
+}
+
+export function useSpotEntry(a: AgentView | null, read: ActivityRead): number | null {
+  const agentId = a && carryActive(a) && Number(a.swap?.remaining) > 0 && !a.swap?.receiptMismatch ? a.agentId : null;
+  const since = a?.regime?.lastSwitch?.to === 'carry' ? a.regime.lastSwitch.at : a?.startedAt ?? null;
+  const key = [agentId, since, a?.swap?.swapInDeadline, a?.swap?.owned].join(':');
+  const [found, setFound] = useState<{ key: string; entry: number } | null>(null);
   useEffect(() => {
-    if (!agentId || done) return;
+    if (!agentId) return;
     const ctl = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const look = async () => {
-      let cursor: string | undefined;
+    let timer: ReturnType<typeof setTimeout>;
+    async function look(id: string) {
       try {
-        for (let page = 0; page < 8; page++) {
-          const r = await read(agentId, cursor, ctl.signal);
-          const entry = swapInPrice(r.items);
-          if (entry !== null) { if (!ctl.signal.aborted) setFound({ id: agentId, entry }); return; }
-          if (!r.nextCursor) break;
-          cursor = r.nextCursor;
-        }
-      } catch {
-        // A busy read: try again below.
-      }
-      // No swap in yet (the agent waits for the owner's swap) or a failed read: look again later.
-      if (!ctl.signal.aborted) timer = setTimeout(look, 30_000);
-    };
-    void look();
+        const entry = await readSpotEntry(id, since, read, ctl.signal);
+        if (entry !== null && !ctl.signal.aborted) { setFound({ key, entry }); return; }
+      } catch { /* Retry a temporarily unavailable activity read. */ }
+      if (!ctl.signal.aborted) timer = setTimeout(() => void look(id), 30_000);
+    }
+    void look(agentId);
     return () => { ctl.abort(); clearTimeout(timer); };
-  }, [agentId, done, read]);
-  return done ? found.entry : null;
+  }, [agentId, key, since, read]);
+  return agentId && found?.key === key ? found.entry : null;
 }

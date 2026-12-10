@@ -26,6 +26,6 @@ export default function CarrySpotChart(props: Omit<LegChartProps, "position" | "
     return () => { live = false; clearInterval(t); };
   }, [owner, props.symbol, key]);
   const a = owner && agent?.key === key ? agent.a : null;
-  const entry = useSpotEntry(a?.agentId ?? null, client.activity);
+  const entry = useSpotEntry(a, client.activity);
   return <LegChart {...props} kind="spot" position={spotLeg(a, entry)} />;
 }

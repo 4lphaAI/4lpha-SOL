@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { PublicActivity, PublicOrders, orderLabel, runActivity } from '../components/PublicRunTables';
+import { PublicActivity, PublicOrders, gridOrderLevels, orderLabel, runActivity } from '../components/PublicRunTables';
 import type { AgentView } from '../lib/agent/types';
 
 // Shapes copied from a live BTC Futures DCA run on 2026-12-07 (public plane view, public Phoenix snapshot and trades).
@@ -29,6 +29,14 @@ const fills = [
 const deployed = { t: '2026-12-08T00:00:00Z', kind: 'deployed', text: 'Deployed: deposited 20 USDC.', signature: '43nTxncP' };
 
 describe('public run tables', () => {
+  it('charts both sides of the resting Grid book at their actual prices and remaining sizes', () => {
+    const buy = { symbol: 'HYPE', side: 'buy', price: '61.314', size: '0.02' };
+    expect(gridOrderLevels([buy, { ...buy, side: 'sell', price: '65.746' }, { ...buy, size: '0' }])).toEqual([
+      { price: 61.314, title: 'Buy 0.02 HYPE', color: 'var(--profit)', fit: true },
+      { price: 65.746, title: 'Sell 0.02 HYPE', color: 'var(--loss)', fit: true },
+    ]);
+  });
+
   it('labels and sorts the open orders by the agent plan, with value and distance from mark', () => {
     expect(orderLabel(run, { price: '49127' })).toBe('DCA add 3');
     expect(orderLabel(run, { price: '47283' })).toBe('Take profit');

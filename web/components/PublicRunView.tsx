@@ -5,7 +5,7 @@ import { PriceTicker } from './PriceTicker';
 import { MarketBar, PublicMarketChart, Facts } from './PublicMarketChart';
 import { fillMarks } from './design/GridChart';
 import { HistoryActivity, Holdings } from './account/AccountAgents';
-import { PublicActivity, PublicOrders, runActivity } from './PublicRunTables';
+import { PublicActivity, PublicOrders, gridOrderLevels, runActivity } from './PublicRunTables';
 import { usePart } from './account/usePart';
 import { RunFundingTab } from './RunFundingTab';
 import { usePublicRun } from './usePublicRun';
@@ -85,7 +85,7 @@ function RunWorkspace({a}: {a: AgentView}) {
     positions: account.positions.filter(p => sameMarket(p.symbol,a.market)),
     collateral: account.collateral.filter(c => c.symbol.replace(/^cbBTC$/i,'BTC').replace(/^w(ETH|HYPE)$/i,'$1').toUpperCase() === a.market),
   } : null, [account,a.market]);
-  const orders = account?.orders?.filter(o => sameMarket(o.symbol,a.market));
+  const orders = useMemo(() => account?.orders?.filter(o => sameMarket(o.symbol, a.market)), [account, a.market]);
   const marks = useMemo(() => fillMarks(trades?.data?.items ?? [],a.market).filter(m =>
     a.startedAt && m.time >= Date.parse(a.startedAt)/1000 && (!a.stoppedAt || m.time <= Date.parse(a.stoppedAt)/1000)),
     [trades,a.market,a.startedAt,a.stoppedAt]);
@@ -103,11 +103,16 @@ function RunWorkspace({a}: {a: AgentView}) {
     if (!ended && d && d.roundPhase !== 'idle') return dcaLevels({ entry: d.basisPrice, entryTitle:'Avg', adds:d.adds,
       takeProfit:d.takeProfitPrice, stopLoss:d.stopLossPrice },d.side);
     const range = a.range ?? a.regime?.grid;
-    return !ended && range ? [range.lowerPrice,range.upperPrice].map((p,i) => ({ price:Number(p),title:i ? 'Upper' : 'Lower',color:'#8394a1' })) : [];
-  },[a,ended]);
+    if (ended) return [];
+    const bounds = range ? [range.lowerPrice, range.upperPrice].map((p, i) => ({ price: Number(p), title: i ? 'Upper' : 'Lower', color: '#8394a1' })) : [];
+    return a.strategyId === 'grid' || a.regime?.mode === 'grid' ? [...bounds, ...gridOrderLevels(orders ?? [])] : bounds;
+  },[a,ended,orders]);
   // Arbitrage: the spot leg (the run's swap record and the price its swap paid) for the spot chart.
-  const spotEntry = useSpotEntry(carryActive(a) ? a.agentId : null, client.activity);
+  const spotEntry = useSpotEntry(a, client.activity);
   const spot = spotLeg(a, spotEntry);
+  const [spotMark, setSpotMark] = useState<number | null>(null);
+  const spotRow = carryActive(a) && isSwapMarket(a.market) && a.swap && Number(a.swap.remaining) > 0
+    ? { market: a.market, symbol: SWAP_ASSETS[a.market].symbol, size: a.swap.remaining, entry: spot?.entry ?? null, mark: spotMark } : undefined;
   useEffect(() => {
     const ctl = new AbortController();
     client.activity(a.agentId,undefined,ctl.signal).then(next => { if (!ctl.signal.aborted) setPage(next); })
@@ -119,7 +124,7 @@ function RunWorkspace({a}: {a: AgentView}) {
     <main className="run-view-layout">
       <div className="run-view-main">
         <PublicMarketChart symbol={a.market} positions={selected?.positions} levels={levels} marks={marks}
-          spot={carryActive(a) && isSwapMarket(a.market) ? { title: SWAP_ASSETS[a.market].symbol + ' spot', position: spot } : undefined} />
+          spot={carryActive(a) && isSwapMarket(a.market) ? { title: SWAP_ASSETS[a.market].symbol + ' spot', position: spot, onLast: setSpotMark } : undefined} />
         <section className="run-view-tables" aria-label="Public agent and positions">
           <div className="run-view-tabs" role="group" aria-label="Agent views">{['Overview',...(!ended ? ['Positions','Open orders'] : []),'Funding','Activity'].map(v =>
             <button key={v} type="button" className={'sol-tab' + (tab === v ? ' sol-tab--on' : '')}
@@ -129,7 +134,7 @@ function RunWorkspace({a}: {a: AgentView}) {
               book={account ? { positions:account.positions,orders:account.orders ?? [],equityMicro:account.orders ? String(Math.round(account.equity*1e6)) : null } : null}
               renderDetails={() => <HistoryActivity id={a.agentId} readOnly />} /></>}
           {!ended && (tab === 'Overview' || tab === 'Positions') && <><h3>{a.market} positions</h3>
-            <Holdings snapshot={selected} linkToManual={false} empty={snapshot?.failed ? 'Positions unavailable' : 'Loading positions...'} /></>}
+            <Holdings spot={spotRow} snapshot={selected} linkToManual={false} empty={snapshot?.failed ? 'Positions unavailable' : 'Loading positions...'} /></>}
           {!ended && tab === 'Open orders' && <><h3>{a.market} open limit orders</h3>
             <PublicOrders a={a} orders={orders ?? []} mark={mark}
               empty={orders ? 'No open limit orders' : snapshot?.failed || (snapshot && !orders) ? 'Orders unavailable' : 'Loading orders...'} /></>}

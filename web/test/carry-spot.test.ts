@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { spotBadge, spotLeg, swapInPrice } from '../lib/agent/carrySpot';
+import { readSpotEntry, spotBadge, spotLeg, swapInPrice } from '../lib/agent/carrySpot';
 import type { ActivityItem, AgentView } from '../lib/agent/types';
 
 const item = (text: string, t = '2026-12-08T03:00:00Z', kind = 'swapped'): ActivityItem => ({ t, kind, text, signature: 'sig' });
@@ -13,6 +13,16 @@ describe('Arbitrage spot leg', () => {
   it('reads the price the swap in paid from the plane text (full precision)', () => {
     const p = swapInPrice([item('Swapped 15.7 USDC for 0.01087709 wETH of spot collateral. The agent now opens the short.')]);
     expect(p).toBeCloseTo(15.7 / 0.01087709, 6);
+  });
+
+  it('finds a swap on page 29 and excludes a previous Smart Switch leg', async () => {
+    const buy = item('Swapped 14 USDC for 0.235988662 SOL of spot collateral.');
+    const read = async (_id: string, cursor = '1') => Number(cursor) === 29
+      ? { items: [buy], nextCursor: null }
+      : { items: [item('Held', '2026-12-10T00:00:00Z', 'held')], nextCursor: String(Number(cursor) + 1) };
+    const signal = new AbortController().signal;
+    expect(await readSpotEntry('switch', buy.t, read, signal)).toBeCloseTo(14 / 0.235988662);
+    expect(await readSpotEntry('switch', '2026-12-09T00:00:00Z', read, signal)).toBeNull();
   });
 
   it('reads the Demo Mode text too', () => {
