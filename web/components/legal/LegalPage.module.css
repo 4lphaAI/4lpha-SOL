@@ -1,0 +1,233 @@
+/* Long-form reading layout on the design system's tokens: flat surfaces, 1px hairlines,
+   the brand green only for links and the focus of attention. */
+.page {
+  min-height: 100vh;
+  background: var(--void);
+  color: var(--ink-1);
+  font-family: var(--font-sans);
+}
+
+.top {
+  position: sticky;
+  /* Below the app's fixed Demo Mode bar when a demo session is on (demo-mode.css sets --demo-bar-h). */
+  top: var(--demo-bar-h, 0px);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 52px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--line-1);
+  background: rgb(21 25 29 / 0.94);
+}
+
+.brand {
+  font-weight: 600;
+  font-size: 16px;
+  color: var(--ink-1);
+  text-decoration: none;
+}
+
+.back {
+  font-size: 13px;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.back:hover,
+.brand:hover {
+  color: var(--ink-1);
+}
+
+.doc {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 32px 20px 48px;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--ink-1);
+}
+
+/* Neutral, inside the document: it must not look like the app's Demo Mode bar (amber, top of the page). */
+.draft {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: -8px 0 24px;
+  padding: 10px 14px;
+  border: 1px dashed var(--line-2);
+  border-radius: var(--radius-sm);
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.draftLabel {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-1);
+}
+
+.title {
+  margin: 0;
+  font-size: 30px;
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.meta {
+  margin: 8px 0 24px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.summary {
+  margin: 0 0 24px;
+  padding: 18px 20px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-md);
+  background: var(--raised);
+}
+
+.summaryTitle {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.summary ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.summary li + li {
+  margin-top: 6px;
+}
+
+.summaryNote {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.toc {
+  margin: 0 0 32px;
+  padding: 0 0 24px;
+  border-bottom: 1px solid var(--line-1);
+  font-size: 14px;
+}
+
+.toc ol {
+  margin: 0;
+  padding-left: 22px;
+  columns: 2;
+  column-gap: 32px;
+}
+
+.toc li {
+  break-inside: avoid;
+  padding: 2px 0;
+}
+
+.toc a {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.toc a:hover {
+  color: var(--ink-1);
+}
+
+.section {
+  scroll-margin-top: calc(72px + var(--demo-bar-h, 0px));
+  margin: 0 0 28px;
+}
+
+.section h2 {
+  margin: 0 0 10px;
+  font-size: 18px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+
+.section h3 {
+  margin: 18px 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.section p {
+  margin: 0 0 12px;
+  color: var(--ink-1);
+}
+
+.section ul {
+  margin: 0 0 12px;
+  padding-left: 20px;
+}
+
+.section li + li {
+  margin-top: 6px;
+}
+
+.section a,
+.summary a {
+  color: var(--brand);
+  text-decoration: none;
+}
+
+.section a:hover,
+.summary a:hover {
+  text-decoration: underline;
+}
+
+.section code {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  padding: 1px 5px;
+  border: 1px solid var(--line-1);
+  border-radius: 4px;
+  background: var(--raised);
+}
+
+.caps {
+  font-size: 14px;
+  letter-spacing: 0.01em;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  justify-content: center;
+  padding: 20px;
+  border-top: 1px solid var(--line-1);
+  font-size: 13px;
+}
+
+.foot a {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.foot a:hover {
+  color: var(--ink-1);
+}
+
+@media (max-width: 640px) {
+  .doc {
+    padding: 24px 16px 40px;
+  }
+
+  .title {
+    font-size: 26px;
+  }
+
+  .toc ol {
+    columns: 1;
+  }
+}

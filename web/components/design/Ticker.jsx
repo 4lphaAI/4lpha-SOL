@@ -104,6 +104,10 @@ export default class TickerScreen extends React.Component {
             </a>
           );
         })}
+        <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: "14px", flexShrink: 0, paddingLeft: "12px", fontSize: "11px" }}>
+          <a href="/terms" style={{ color: "var(--ink-2)", textDecoration: "none" }}>Terms</a>
+          <a href="/privacy" style={{ color: "var(--ink-2)", textDecoration: "none" }}>Privacy</a>
+        </span>
       </footer>
     );
   }
