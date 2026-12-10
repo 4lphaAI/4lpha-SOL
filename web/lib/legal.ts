@@ -21,6 +21,14 @@ export const LEGAL = {
 
 export const SITE_HOST = "sol.4lpha.tech";
 
+/** The only channels 4lpha speaks through. Anything else using the name is not us. */
+export const OFFICIAL_CHANNELS = {
+  site: "https://sol.4lpha.tech",
+  docs: "https://docs.4lpha.tech/sol",
+  x: "https://x.com/4lpha_agent",
+  xHandle: "@4lpha_agent",
+} as const;
+
 /** The values still waiting for a decision. */
 export function legalPlaceholders(): string[] {
   return Object.entries(LEGAL)
