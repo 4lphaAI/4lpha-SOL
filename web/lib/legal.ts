@@ -6,7 +6,7 @@ export const LEGAL = {
   /** The person or company that operates 4lpha and is the party to the Terms. */
   operator: "the 4lpha team",
   /** Public address for legal, privacy and data deletion requests (the dApp Store also needs one). */
-  contactEmail: "[CONTACT EMAIL]",
+  contactEmail: "4lpha.ai@gmail.com",
   /** Governing law of the Terms, for example "Singapore". */
   governingLaw: "Singapore",
   /** Courts or arbitration forum for disputes. */
