@@ -139,7 +139,7 @@ const DEMO_BRANCHED = [
 const DEMO_OWN = ["demo/session", "demo/public"];
 /** Public market data, or copilot routes that read no owner and place nothing. */
 const PUBLIC = [
-  "market/candles/[symbol]", "market/coingecko/health", "market/funding/[symbol]", "market/markets", "market/orderbook/[symbol]", "market/spot/[symbol]",
+  "market/candles/[symbol]", "market/cg-prices", "market/coingecko/health", "market/funding/[symbol]", "market/markets", "market/orderbook/[symbol]", "market/spot/[symbol]",
   "market/stream", "market/tickers", "rpc/health", "copilot/analyze", "copilot/backtest", "copilot/interject",
   // Digital Asset Links for the Android app: a static public file, no owner, no demo state.
   "asset-links",
