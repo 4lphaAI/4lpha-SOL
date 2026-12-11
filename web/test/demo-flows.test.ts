@@ -409,6 +409,35 @@ describe("demo mode: agents", () => {
     expect(s.account.spot.SOL).toBeUndefined();
   });
 
+  // SOL's spot has 9 decimals (an added sub-atom remainder blocked the withdrawal); wETH has 8, and 80 USDC at 3,000 already leaves
+  // a remainder below one atom (it held the agent in spot_residual)
+  it.each([["SOL", 3.7e-10], ["ETH", 0]] as const)("ends %s Arbitrage cleanly when the spot holds less than one atom beyond the swap back, then withdraws", async (market, dust) => {
+    const { cookie, owner } = await start();
+    await openAndFund(cookie, owner, "200");
+    const n = { ...carryNormalized("100000000"), market };
+    const p = (await plane("POST", "deploy/prepare", cookie, n, true)).json.data as PreparedOperation;
+    await runOwnerOp(cookie, owner, p, { kind: "deploy", owner, amountMicro: n.amountMicro, swapsEnabled: true }, true);
+    let view = (await plane("GET", "agents/" + p.agentId, cookie, undefined, true)).json.data as AgentView;
+    const sp = (await plane("POST", "agents/" + p.agentId + "/swap/prepare", cookie, {}, true)).json.data as PreparedOperation;
+    await runSwap(cookie, owner, sp, view);
+    const s = { account: agentAccount(owner, p.agentId) };
+    // float arithmetic leaves a fraction of an atom that a whole-atom swap cannot take
+    s.account.spot[market] = s.account.spot[market]! + dust;
+    await tickAt(Date.now());
+    await plane("POST", "agents/" + p.agentId + "/stop", cookie, {}, true);
+    await tickAt(Date.now());
+    view = (await plane("GET", "agents/" + p.agentId, cookie, undefined, true)).json.data;
+    const out = (await plane("POST", "agents/" + p.agentId + "/swap/prepare", cookie, {}, true)).json.data as PreparedOperation;
+    await runSwap(cookie, owner, out, view);
+    await tickAt(Date.now());
+    view = (await plane("GET", "agents/" + p.agentId, cookie, undefined, true)).json.data;
+    expect(view.state).toBe("stopped");
+    expect(s.account.spot[market]).toBeUndefined();
+    const w = await plane("POST", "agents/" + p.agentId + "/withdraw/prepare", cookie, {}, true);
+    expect(w.json.error).toBeUndefined();
+    expect(w.json.data.kind).toBe("withdraw");
+  });
+
   it("refuses Arbitrage when funding is below the entry rule", async () => {
     fundingApr = 2;
     const { cookie, owner } = await start();

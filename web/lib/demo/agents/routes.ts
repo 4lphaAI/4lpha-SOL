@@ -549,9 +549,12 @@ async function executeOwnerOp(c: Ctx, op: DemoOperation) {
       const asset = SWAP_ASSETS[a.market as SwapMarket];
       const base = Number(op.payload.amountIn) / 10 ** asset.decimals;
       const held = a.account.spot[a.market] ?? 0;
-      swapSpot(a.account, q, a.market, "sell", Math.min(base, held), c.now, a.agentId);
-      if (a.strategyId === "regime") regimeSwapOut(a, Math.min(base, held), c.now, a.account.spot[a.market] ?? 0);
-      else carrySwapOut(a, Math.min(base, held), c.now, a.account.spot[a.market] ?? 0);
+      // The swap is prepared in whole atoms of the asset. A remainder below one atom cannot be swapped and would only
+      // block the end of the agent (held as spot_residual, or a withdrawal refused as not flat): it goes with the swap.
+      const sold = held - base < 10 ** -asset.decimals ? held : Math.min(base, held);
+      swapSpot(a.account, q, a.market, "sell", sold, c.now, a.agentId);
+      if (a.strategyId === "regime") regimeSwapOut(a, sold, c.now, a.account.spot[a.market] ?? 0);
+      else carrySwapOut(a, sold, c.now, a.account.spot[a.market] ?? 0);
     }
     op.status = "confirmed";
   } catch (e) {
