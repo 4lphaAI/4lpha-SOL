@@ -67,9 +67,9 @@ const sections: LegalSection[] = [
         <h3>The Android app</h3>
         <p>
           If you use the Android app: your wallet address, received through Mobile Wallet Adapter when you connect, and the
-          signatures your wallet makes to sign in and to approve transactions. The app keeps your Sigma chats, your wallet connection
-          and the record of a transaction you are signing on the phone; you can delete chats in the app, and uninstalling the app
-          removes the rest. Your Sigma
+          signatures your wallet makes to sign in and to approve transactions. The app keeps your Sigma chats, your wallet connection,
+          the record of a transaction you are signing and the leverage of the orders you place from the app (to show it on your
+          positions) on the phone; you can delete chats in the app, and uninstalling the app removes the rest. Your Sigma
           messages go to our server as described above. The app has no push notifications and does not ask for your contacts,
           location or camera.
         </p>
