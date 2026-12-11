@@ -4,7 +4,8 @@
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, useFonts } from '@expo-google-fonts/inter'
 import * as Linking from 'expo-linking'
 import { StatusBar } from 'expo-status-bar'
-import { useWindowDimensions, View } from 'react-native'
+import { useEffect, useState } from 'react'
+import { Keyboard, useWindowDimensions, View } from 'react-native'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { WalletProvider } from '../live/wallet'
@@ -36,11 +37,29 @@ export function Prototype({ start = 'guest' }: { start?: string }) {
   )
 }
 
+// The keyboard's height above the bottom system bar, 0 when it is closed. The app draws edge to edge
+// (edgeToEdgeEnabled), so Android no longer shrinks the window for the keyboard (adjustResize): the frame
+// gives that height up itself, and the Sigma input and the tab bar sit above the keyboard.
+function useKeyboardHeight(): number {
+  const [h, setH] = useState(0)
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', (e) => setH(Math.max(0, e.endCoordinates.height)))
+    const hide = Keyboard.addListener('keyboardDidHide', () => setH(0))
+    return () => {
+      show.remove()
+      hide.remove()
+    }
+  }, [])
+  return h
+}
+
 function Frame({ children }: { children: React.ReactNode }) {
   const insets = useSafeAreaInsets()
   // Sized from the window, not from an onLayout event: a dropped first layout event left the app blank.
   const win = useWindowDimensions()
-  const box = { w: win.width - insets.left - insets.right, h: win.height - insets.top - insets.bottom }
+  const kb = useKeyboardHeight()
+  const bottom = insets.bottom + kb
+  const box = { w: win.width - insets.left - insets.right, h: win.height - insets.top - bottom }
   const k = box.w > 0 && box.w < DESIGN_W ? box.w / DESIGN_W : 1
   return (
     <View style={{ flex: 1, backgroundColor: PAGE }}>
@@ -52,7 +71,7 @@ function Frame({ children }: { children: React.ReactNode }) {
           children
         )}
       </View>
-      <View style={{ height: insets.bottom, backgroundColor: TABBAR }} />
+      <View style={{ height: bottom, backgroundColor: TABBAR }} />
     </View>
   )
 }

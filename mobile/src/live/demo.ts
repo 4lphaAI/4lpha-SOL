@@ -302,7 +302,42 @@ async function ownerOp(prep: Prep): Promise<void> {
   if (op.status !== 'confirmed') throw new Error(['Transaction ' + op.status + '.', op.transactions?.[0]?.error || ''].filter(Boolean).join(' '))
 }
 
-type Validation = { ok?: boolean; normalized?: Record<string, unknown>; errors?: { message?: string }[] }
+type Validation = { ok?: boolean; normalized?: Record<string, unknown>; errors?: { message?: string }[]; estimate?: Record<string, unknown> }
+
+/** What the plane says about a draft before it starts (the web's hire page reads the same answer). */
+export type DraftEstimate = {
+  /** Arbitrage: whether the funding entry rule holds now. */
+  rule: 'enter' | 'stay_out' | null
+  /** The plane's 7-day average funding, % a year. */
+  apr7d: number | null
+  /** Smart Switch: the classifier's reading now. */
+  regime: 'range' | 'trend' | 'unknown' | null
+  adx: number | null
+  mode: 'grid' | 'carry' | 'flat' | null
+  reason: string | null
+}
+
+const fracPct = (x: unknown): number | null => {
+  const n = typeof x === 'string' && x !== '' ? Number(x) : NaN
+  return Number.isFinite(n) ? n * 100 : null
+}
+
+/** The plane's estimate for an Arbitrage or Smart Switch draft (drafts/validate; nothing is started). */
+export async function demoEstimate(draft: Record<string, unknown>): Promise<DraftEstimate | null> {
+  const v = await agentPlane<Validation>('drafts/validate', draft)
+  const e = v.estimate
+  if (!e || typeof e !== 'object') return null
+  const now = (e.now && typeof e.now === 'object' ? e.now : null) as Record<string, unknown> | null
+  const pick = <T extends string>(x: unknown, ok: readonly T[]): T | null => (typeof x === 'string' && (ok as readonly string[]).includes(x) ? (x as T) : null)
+  return {
+    rule: pick(e.fundingRuleNow, ['enter', 'stay_out'] as const),
+    apr7d: fracPct(now ? now.fundingApr7d : e.fundingApr7d),
+    regime: now ? pick(now.regime, ['range', 'trend', 'unknown'] as const) : null,
+    adx: now && typeof now.adx === 'number' && Number.isFinite(now.adx) ? now.adx : null,
+    mode: now ? pick(now.mode, ['grid', 'carry', 'flat'] as const) : null,
+    reason: now && typeof now.reason === 'string' ? now.reason : null,
+  }
+}
 
 /** Starts a demo agent from a draft the web would send (drafts/validate input); resolves with its agent id. */
 export async function demoDeploy(draft: Record<string, unknown>): Promise<string> {
@@ -320,12 +355,32 @@ export async function demoControl(agentId: string, action: 'pause' | 'resume' | 
   return agentPlane<{ state: string }>('agents/' + agentId + '/' + action, {})
 }
 
-/** Withdraws a stopped demo agent's account to the wallet; the same transaction returns the trading permission. */
-export async function demoWithdraw(agentId: string): Promise<void> {
+/**
+ * Withdraws a stopped demo agent's account to the wallet; the same transaction returns the trading permission.
+ * When the demo plane refuses because the agent's account still holds something (an Arbitrage agent can leave a
+ * spot remainder too small to swap back), it revokes instead: in Demo Mode a revoke moves what the agent's account
+ * holds to the main demo account, as the web offers. Returns which of the two ran.
+ */
+export async function demoWithdraw(agentId: string, stuck = false): Promise<'withdrawn' | 'revoked'> {
   if (!AGENT_ID.test(agentId)) throw new Error('Unknown agent.')
-  const prep = await agentPlane<Prep>('agents/' + agentId + '/withdraw/prepare', {})
+  const revoke = async (): Promise<'revoked'> => {
+    const rev = await agentPlane<Prep>('agents/' + agentId + '/revoke/prepare', {})
+    if (rev.kind !== 'revoke' || rev.agentId !== agentId) throw new Error('Unexpected order transaction.')
+    await ownerOp(rev)
+    return 'revoked'
+  }
+  // held as spot_residual after the swap back: the agent never reaches 'stopped', so the withdrawal would be refused
+  if (stuck) return revoke()
+  let prep: Prep
+  try {
+    prep = await agentPlane<Prep>('agents/' + agentId + '/withdraw/prepare', {})
+  } catch (e) {
+    if (!(e instanceof PlaneError) || e.code !== 'main_account_not_empty') throw e
+    return revoke()
+  }
   if (prep.kind !== 'withdraw' || prep.agentId !== agentId) throw new Error('Unexpected order transaction.')
   await ownerOp(prep)
+  return 'withdrawn'
 }
 
 const swapping = new Set<string>()

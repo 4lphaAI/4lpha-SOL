@@ -11,6 +11,7 @@ import Svg, { Circle, Image as SvgImage, Rect, Text, TSpan } from 'react-native-
 
 import type { AccountPosition } from './account'
 import { groupFixed } from './format'
+import { leverageText } from './poslev'
 
 const W = 1672
 const H = 941
@@ -75,14 +76,19 @@ function price(v: string | number | null | undefined) {
   return x >= 1000 ? groupFixed(x, 0, 2) : groupFixed(x, 2, 4)
 }
 
-/** The web's position card (AccountTables.tsx): PnL over entry notional; null without the numbers it needs. */
-export function positionCard(p: AccountPosition, demo: boolean): PnlCard | null {
+/**
+ * The web's position card (AccountTables.tsx): PnL over entry notional; null without the numbers it needs. With the
+ * leverage the position was opened with on this phone (src/live/poslev.ts), the card shows that leverage and the ROI
+ * (PnL over the margin, entry notional / leverage), as the position card does.
+ */
+export function positionCard(p: AccountPosition, demo: boolean, opened?: number | null): PnlCard | null {
   const size = num(p.size)
   const entry = num(p.entryPrice)
   const mark = num(p.markPrice)
   const pnl = p.unrealizedPnlMicro == null ? NaN : Number(p.unrealizedPnlMicro) / 1e6
   const basis = size * entry
-  const pct = Number.isFinite(pnl) && basis > 0 ? (pnl / basis) * 100 : NaN
+  const chosen = opened != null && Number.isFinite(opened) && opened >= 1 ? opened : null
+  const pct = Number.isFinite(pnl) && basis > 0 ? (pnl / basis) * 100 * (chosen ?? 1) : NaN
   if (!Number.isFinite(pct)) return null
   const lev = num(p.leverage)
   return {
@@ -91,7 +97,7 @@ export function positionCard(p: AccountPosition, demo: boolean): PnlCard | null 
     side: p.side.charAt(0).toUpperCase() + p.side.slice(1),
     tone: pnl > 0 ? 'up' : pnl < 0 ? 'down' : 'flat',
     percent: (pct > 0 ? '+' : '') + pct.toFixed(2) + '%',
-    leverage: Number.isFinite(lev) ? lev.toFixed(1) + 'x' : null,
+    leverage: chosen ? leverageText(chosen) : Number.isFinite(lev) ? lev.toFixed(1) + 'x' : null,
     entry: entry > 0 ? '$' + price(entry) : '--',
     mark: mark > 0 ? '$' + price(mark) : '--',
     demo,

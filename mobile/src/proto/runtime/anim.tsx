@@ -141,7 +141,8 @@ export function AnimView({
 }
 
 function stripTransform(style: unknown, kind: Kind): unknown {
-  if (kind !== 'cover' && kind !== 'right' && kind !== 'up' && kind !== 'heads' && kind !== 'spin') return style
+  // a static CSS transform would be replaced by the animated one anyway (React Native does not merge them)
+  if (kind !== 'cover' && kind !== 'right' && kind !== 'up' && kind !== 'heads' && kind !== 'spin' && kind !== 'toast') return style
   const flat = Object.assign({}, ...(Array.isArray(style) ? style.filter(Boolean) : [style])) as Record<string, unknown>
   delete flat.transform
   return flat

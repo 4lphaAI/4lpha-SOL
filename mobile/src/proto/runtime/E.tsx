@@ -48,6 +48,11 @@ const scaleOf = (width: number) => (width > 0 && width < DESIGN_W ? width / DESI
 
 const BLOCK_TAGS = new Set(['div', 'p', 'nav', 'section', 'header', 'footer', 'ul', 'li', 'form', 'label'])
 const INLINE_BLOCK_TAGS = new Set(['button', 'input', 'img', 'svg', 'textarea', 'select'])
+// the style keys an animated clickable gives to the Pressable that holds its content (the rest stays on the animated box)
+const INNER_LAYOUT = new Set([
+  'flexDirection', 'flexWrap', 'alignItems', 'justifyContent', 'alignContent', 'gap', 'rowGap', 'columnGap',
+  'padding', 'paddingTop', 'paddingBottom', 'paddingLeft', 'paddingRight', 'paddingHorizontal', 'paddingVertical', 'paddingStart', 'paddingEnd',
+])
 
 export function fontFamily(weight: number | undefined, family: 'mono' | 'sans' | undefined): string {
   if (family === 'mono') return 'monospace'
@@ -276,9 +281,20 @@ export function E({ t: tag, c, s, i: index, on, a, children, gs }: EProps) {
   }
 
   if (tag === 'button' || on?.click) {
-    if (desc)
+    // An animated clickable (a "rise" row, a Running card, a scrim) holds its content inside its Pressable, as a plain
+    // one does: with the Pressable beside the content, a tap on the content reached either only the content (My agents
+    // rows did not open) or only the Pressable (a Running card's Copy button was covered). React Native gives a touch to
+    // the view under the finger and its ancestors, never to a sibling (Fable audit and re-audit 2026-12-11). The animated
+    // box keeps the size, place, look and motion; the Pressable takes the content layout and the padding.
+    if (desc) {
+      const outer: Dict = {}
+      const inner: Dict = { flexGrow: 1 }
+      for (const st of [v, pressedStyle, disabledStyle]) {
+        if (!st) continue
+        for (const [k, val] of Object.entries(st as Dict)) (INNER_LAYOUT.has(k) ? inner : outer)[k] = val
+      }
       return wrap(
-        <AnimView desc={desc} style={[v, pressedStyle, disabledStyle]} pointerEvents={pe}>
+        <AnimView desc={desc} style={outer} pointerEvents={pe}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={label}
@@ -286,12 +302,14 @@ export function E({ t: tag, c, s, i: index, on, a, children, gs }: EProps) {
             onPress={on?.click ? () => on.click?.() : undefined}
             onPressIn={() => setPressed(true)}
             onPressOut={() => setPressed(false)}
-            style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}
-          />
-          {kids}
-          {overlay}
+            style={inner as ViewStyle}
+          >
+            {kids}
+            {overlay}
+          </Pressable>
         </AnimView>,
       )
+    }
     return wrap(
       <Pressable
         accessibilityRole="button"

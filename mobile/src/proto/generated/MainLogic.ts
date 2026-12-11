@@ -6,12 +6,12 @@
 import React from 'react'
 import { renderMain } from './MainView'
 import { onWalletAddress, shortAddress, walletSignIn, walletSignOut } from '../../live/wallet'
-import { onHardwareBack } from '../../live/device'
+import { onHardwareBack, openLink } from '../../live/device'
 import { groupFixed } from '../../live/format'
 import { holdLive, liveHeldFor } from '../../live/hold'
-import { bindMarketTable, dashNaN, liveAgeText, liveBasisStats, liveBook, liveBookRatio, liveErrorText, liveFundingRows, liveRunAgent, liveRunCard, liveRunDeploy, liveRunning, liveRuns, tradeSymbols, liveMkt, marketRetry, secsToNextHour, subscribeMarket, wantMarket } from '../../live/market'
+import { bindMarketTable, dashNaN, liveAgeText, liveBasisStats, liveBook, liveBookRatio, liveErrorText, liveFundingRows, fundingAvgApr, liveRunAgent, liveRunCard, liveRunDeploy, liveRunning, liveRuns, tradeSymbols, liveMkt, marketRetry, secsToNextHour, subscribeMarket, wantMarket } from '../../live/market'
 
-import { demoBegin, demoCancel, demoClose, demoControl, demoDeploy, demoExit, demoForget, demoOrder, demoOwner, demoResume, demoSwap, demoWithdraw, DEMO_ENDED_TEXT } from '../../live/demo'
+import { demoBegin, demoCancel, demoClose, demoControl, demoDeploy, demoEstimate, demoExit, demoForget, demoOrder, demoOwner, demoResume, demoSwap, demoWithdraw, DEMO_ENDED_TEXT } from '../../live/demo'
 import { accountActivity, accountAgents, accountAvail, accountFollow, accountRefresh, accountSnapshot, accountStamp, accountSubscribe, accountView } from '../../live/account'
 import { agentCard, agentRow, DCA_SHAPES, listedAgents } from '../../live/agents'
 import { walletSigner } from '../../live/wallet'
@@ -19,6 +19,7 @@ import { phaseEnabled, SIGNING_OFF_TEXT } from '../../live/owner/switches'
 import { endReview, ensureLiveSession, liveOrder, liveQuote, liveResultText, liveSessionReset, liveSignOut, newReview, verifyLiveOwner } from '../../live/owner'
 import { openFunding } from '../../live/funding'
 import { openPnlShare, positionCard } from '../../live/share'
+import { dropOrderLeverage, leverageText, noteOrderLeverage, positionLeverage } from '../../live/poslev'
 import { sigmaTurn, sigmaNewChat, sigmaAskText, sigmaTicket, sigmaSetupView, sigmaSetupPick, sigmaScrub, SIGMA_SECRET_WARNING, sigmaRecord, sigmaSessions, sigmaOpenSession, sigmaLastSession, sigmaDeleteSession } from '../../live/sigma'
 
 const ICON = {"SOL": "/_blob/fa22fd138e490d2489abdd3d230a9b31", "BTC": "/_blob/a25cb771faef970551e1b773bbd4fb7e", "ETH": "/_blob/3143f815a76bbff13ced9c228456da7d", "HYPE": "/_blob/f07c6816249dfa68440f8eb62d523093"};
@@ -156,7 +157,7 @@ export class MainLogic extends React.Component<any, any> {
   toDemo(fn) {
     liveSessionReset();
     if (typeof demoBegin !== 'function') { this.toast('Demo mode is not available in this build.'); return; }
-    const go = () => demoBegin().then(() => { this.setState({ auth: 'in', demo: true }); this.toast('Demo mode, virtual USDC'); this.later(fn, 340); }).catch((e) => this.toast(String((e && e.message) || e)));
+    const go = () => demoBegin().then(() => { this.setState({ auth: 'in', demo: true }); this.toast('Demo mode, virtual USDC'); this.later(fn, 340); }).catch((e) => this.toast(String((e && e.message) || e), true));
     if (this.cur().sheet) this.closeSheet(go); else go();
   }
   gate(fn, why) { this._pending = fn; this.openSheet('signin', { gateWhy: why || '' }); }
@@ -181,18 +182,19 @@ export class MainLogic extends React.Component<any, any> {
   }
   px(sym, n) { return fmt(n, MK[sym].dp); }
   avail(s) { if (this.acctOn(s) && isFinite(accountAvail())) return accountAvail() - (s.placed ? s.placed.margin : 0); if (s.realWallet && !s.demo) return 0; return AVAIL0 - (s.placed ? s.placed.margin : 0) + (s.closed.p1 ? 108.14 : 0); }
-  toast(msg) {
+  toast(msg, bad) {
     const n = this.cur().toastN + 1;
-    this.setState({ toast: msg, toastN: n });
-    this.later(() => { if (this.cur().toastN === n) this.setState({ toast: null }); }, 2000);
+    this.setState({ toast: msg, toastBad: !!bad, toastN: n });
+    this.later(() => { if (this.cur().toastN === n) this.setState({ toast: null }); }, Math.min(7000, Math.max(2500, 1200 + 60 * String(msg).length)));
   }
   openSheet(name, extra) { holdLive(450); this.setState(Object.assign({ sheet: name, sheetClosing: false }, extra || {})); }
   closeSheet(after) {
     if (this.cur().liveQ) { endReview(); this.setState({ liveQ: null }); }
     holdLive(400);
     if (!this.cur().sheet) { if (after) after(); return; }
+    const c0 = this.cur(); const leaveEnded = c0.sheet === 'wallet' && c0.wallet === 'ok' && c0.walletFor === 'stop';
     this.setState({ sheetClosing: true });
-    this.later(() => { this.setState({ sheet: null, sheetClosing: false }); if (after) after(); }, 220);
+    this.later(() => { this.setState(leaveEnded ? { sheet: null, sheetClosing: false, stack: [] } : { sheet: null, sheetClosing: false }); if (after) after(); }, 220);
   }
   push(p, extra) {
     holdLive(450);
@@ -260,8 +262,8 @@ export class MainLogic extends React.Component<any, any> {
       if (f === 'order') this.toast('Order placed');
       if (f === 'close') this.toast('Position closed');
       if (f === 'tpsl') this.toast('TP/SL set on the Phoenix mark price');
-      if (f === 'deploy') { this.setState({ stack: ['dashboard'], tab: 'agents' }); this.toast('Agent is live'); }
-      if (f === 'stop') { this.setState({ stack: [] }); this.toast('Withdrawn. The agent key is revoked.'); }
+      if (f === 'deploy') { this.setState({ stack: ['dashboard'], tab: 'agents', pubRun: null }); this.toast('Agent is live'); }
+      if (f === 'stop') { this.setState({ stack: [] }); this.toast(this.cur().demoRevoked ? 'Moved to your main demo account. The agent key is revoked.' : 'Withdrawn. The agent key is revoked.'); }
     });
   }
   newAgent(s) {
@@ -443,11 +445,12 @@ export class MainLogic extends React.Component<any, any> {
     const tp = s.tpsl && k.tpOk ? (s.tpUnit === 'price' ? String(s.tpStr) : px(k.tpPx)) : null; const sl = s.tpsl && k.slOk ? (s.slUnit === 'price' ? String(s.slStr) : px(k.slPx)) : null;
     const raw = f === 'close' ? this.posRaw(s, s.closeKey) : null;
     if (f === 'close') { const snapC = accountSnapshot(); const pc = snapC && snapC.positions.find((x) => raw && x.symbol === raw.sym); this.setState({ demoClosed: pc ? { size: pc.size + ' ' + pc.symbol, mark: pc.markPrice } : null }); }
+    if (f === 'order') noteOrderLeverage(demoOwner(), s.sym, s.side, k.lev, s.otype === 'limit', this.openSize(s.sym, s.side), this.openSize(s.sym, s.side === 'long' ? 'short' : 'long') > 0);
     const job = f === 'order' ? demoOrder({ symbol: s.sym, side: s.side, type: s.otype, margin: String(s.marginStr), leverage: k.lev, limitPrice: s.otype === 'limit' ? String(s.limitStr) : null, takeProfit: tp, stopLoss: sl, slippagePct: s.slip ? num(s.slipStr) : null }) : demoClose(raw ? raw.sym : '');
     const lim = f === 'order' && s.otype === 'limit' ? Number(String(s.limitStr).replace(/,/g, '')) : NaN;
     job.then(() => accountRefresh()).then(() => { const c = this.cur(); if (c.sheet !== 'wallet') return; const snapR = accountSnapshot(); const rest = isFinite(lim) && snapR ? snapR.orders.find((o) => o.symbol === s.sym && Number(String(o.price).replace(/,/g, '')) === lim) : null;
       this.setState(f === 'order' ? { wallet: 'ok', ttab: rest ? 'orders' : 'positions', demoRest: rest ? rest.price : null } : { wallet: 'ok' }); })
-      .catch((e) => { accountRefresh(); this.closeSheet(() => this.toast(String((e && e.message) || e))); });
+      .catch((e) => { if (f === 'order') dropOrderLeverage(demoOwner(), s.sym, s.side); accountRefresh(); this.closeSheet(() => this.toast(String((e && e.message) || e), true)); });
   }
   leaveDemo() {
     const w = this.cur().realWallet || (walletSigner() && walletSigner().address) || null;
@@ -465,16 +468,26 @@ export class MainLogic extends React.Component<any, any> {
     const snap = accountSnapshot(); const p = snap && snap.positions.find((x) => x.symbol === sym); if (!p) return null;
     const lev = Number(p.leverage); return { sym: p.symbol, side: p.side, lev: isFinite(lev) && lev >= 1 ? Math.round(lev) : 1, size: Number(p.size), entry: Number(p.entryPrice) };
   }
+  openSize(sym, side) {
+    const snap = accountSnapshot(); const p = snap && snap.positions.find((x) => x.symbol === sym && x.side === side); const n = p ? Number(String(p.size).replace(/,/g, '')) : 0; return isFinite(n) && n > 0 ? n : 0;
+  }
+  acctMarginRatio() {
+    const snap = accountSnapshot(); if (!snap || !(snap.equity > 0)) return NaN; let mm = 0;
+    for (const q of snap.positions) { const mx = MK[q.symbol] ? MK[q.symbol].max : NaN; const n = Number(String(q.size).replace(/,/g, '')) * Number(String(q.markPrice).replace(/,/g, '')); if (!(mx > 0) || !isFinite(n)) return NaN; mm += n * 0.5 / mx; }
+    return mm / snap.equity * 100;
+  }
   acctPosView(s, p) {
     const key = 'a:' + p.symbol; const pnl = Number(p.unrealizedPnlMicro) / 1e6; const lev = Number(p.leverage);
-    const levTxt = isFinite(lev) && lev > 0 ? (lev >= 10 ? lev.toFixed(0) : lev.toFixed(1)) + 'x' : '';
+    const nb = (x) => Number(String(x).replace(/,/g, '')); const levC = positionLeverage(s.demo ? demoOwner() : (s.realWallet || null), p.symbol, p.side);
+    const marginC = levC ? nb(p.size) * nb(p.entryPrice) / levC : NaN; const roiC = marginC > 0 && isFinite(pnl) ? pnl / marginC * 100 : NaN; const mr = this.acctMarginRatio();
+    const levTxt = levC ? leverageText(levC) : isFinite(lev) && lev > 0 ? (lev >= 10 ? lev.toFixed(0) : lev.toFixed(1)) + 'x' : '';
     const tpsl = p.tp || p.sl ? [p.tp ? 'TP $' + p.tp : '', p.sl ? 'SL $' + p.sl : ''].filter(Boolean).join(' \u00b7 ') : '';
     return {
       icon: ICON[p.symbol] || '', sym: p.symbol, sideLabel: (p.side === 'long' ? 'Long ' : 'Short ') + levTxt, sideCls: p.side === 'long' ? 'up' : 'dn',
-      pnl: isFinite(pnl) ? sUsd(pnl) : '--', roi: '--', pnlCls: tone(pnl), size: p.size + ' ' + p.symbol,
-      margin: '--', mratio: '--', entry: p.entryPrice, mark: p.markPrice, liq: p.liquidationPrice || '--', value: 0, pnlN: isFinite(pnl) ? pnl : 0, marginN: NaN,
+      pnl: isFinite(pnl) ? sUsd(pnl) : '--', roi: isFinite(roiC) ? sPct(roiC, 2) : '--', pnlCls: tone(pnl), size: p.size + ' ' + p.symbol,
+      margin: isFinite(marginC) ? usd(marginC) : '--', mratio: isFinite(mr) ? mr.toFixed(2) + '%' : '--', entry: p.entryPrice, mark: p.markPrice, liq: p.liquidationPrice || '--', value: 0, pnlN: isFinite(pnl) ? pnl : 0, marginN: isFinite(marginC) ? marginC : NaN,
       hasTp: !!tpsl, tpsl: tpsl,
-      canShare: !!positionCard(p, !!s.demo), shareLabel: s.demo ? 'Share demo PnL card' : 'Share PnL card', share: () => { const card = positionCard(p, !!s.demo); if (card) openPnlShare(card); },
+      canShare: !!positionCard(p, !!s.demo, levC), shareLabel: s.demo ? 'Share demo PnL card' : 'Share PnL card', share: () => { const card = positionCard(p, !!s.demo, levC); if (card) openPnlShare(card); },
       close: () => { this.openSheet('close', { closeKey: key }); this.liveReview('close', key); },
       tpslOpen: () => this.openSheet('tpsl', { ptKey: key, ptTp: p.tp ? String(p.tp).replace(/,/g, '') : '', ptSl: p.sl ? String(p.sl).replace(/,/g, '') : '', ptTpU: 'price', ptSlU: 'price' }),
       openTrade: () => this.setState({ tab: 'trade', ttab: 'positions', stack: [] })
@@ -508,22 +521,34 @@ export class MainLogic extends React.Component<any, any> {
   demoPause() {
     const a = this.demoAgentSel(); if (!a || this.demoBusy) return; this.demoBusy = true; const resume = a.state === 'paused';
     demoControl(a.id, resume ? 'resume' : 'pause').then(() => accountRefresh()).then(() => { this.demoBusy = false; this.toast(resume ? 'Agent resumed' : 'Paused. Orders cancelled; the position and its stop stay.'); })
-      .catch((e) => { this.demoBusy = false; this.toast(String((e && e.message) || e)); });
+      .catch((e) => { this.demoBusy = false; this.toast(String((e && e.message) || e), true); });
   }
   demoStop() {
-    const a = this.demoAgentSel(); if (!a) return; const id = a.id; this.openSheet('stop', { stopStep: 0 });
-    const stopped = () => { const x = (accountAgents() || []).find((y) => y.agentId === id); return !!x && x.state === 'stopped'; };
-    const wait = () => { if (this.cur().sheet !== 'stop') return; if (stopped()) { this.setState({ stopStep: 1 }); return; } this.later(() => { accountRefresh().then(wait); }, 2000); };
+    const a = this.demoAgentSel(); if (!a) return; const id = a.id; this.openSheet('stop', { stopStep: 0, demoStuck: false });
+    const agent = () => (accountAgents() || []).find((y) => y.agentId === id);
+    const stopped = () => { const x = agent(); return !!x && (x.state === 'stopped' || (x.state === 'stopping' && x.heldReason === 'spot_residual')); };
+    const wait = () => { if (this.cur().sheet !== 'stop') return; if (stopped()) { const x = agent(); this.setState({ stopStep: 1, demoStuck: !!x && x.state !== 'stopped' }); return; } this.later(() => { accountRefresh().then(wait); }, 2000); };
     (a.state === 'stopped' || a.state === 'stopping' ? Promise.resolve() : demoControl(id, 'stop')).then(() => accountRefresh()).then(wait)
-      .catch((e) => this.closeSheet(() => this.toast(String((e && e.message) || e))));
+      .catch((e) => this.closeSheet(() => this.toast(String((e && e.message) || e), true)));
   }
   demoAgentWrite(f) {
     const s = this.cur(); let job;
-    if (f === 'deploy') { let d; try { d = this.demoDraft(s); } catch (e) { this.toast(String((e && e.message) || e)); return; } job = demoDeploy(d); }
-    else { const a = this.demoAgentSel(); if (!a) return; job = demoWithdraw(a.id).then(() => a.id); }
-    this.openSheet('wallet', { wallet: 'wait', walletFor: f });
-    job.then((id) => accountRefresh().then(() => id)).then((id) => { const c = this.cur(); if (c.sheet !== 'wallet') return; this.setState(f === 'deploy' ? { wallet: 'ok', agentSel: id, btab: 'activity' } : { wallet: 'ok' }); })
-      .catch((e) => { accountRefresh(); this.closeSheet(() => this.toast(String((e && e.message) || e))); });
+    if (f === 'deploy') { let d; try { d = this.demoDraft(s); } catch (e) { this.toast(String((e && e.message) || e), true); return; } job = demoDeploy(d); }
+    else { const a = this.demoAgentSel(); if (!a) return; job = demoWithdraw(a.id, !!this.cur().demoStuck).then((how) => { this.setState({ demoRevoked: how === 'revoked' }); return a.id; }); }
+    this.openSheet('wallet', { wallet: 'wait', walletFor: f, demoRevoked: false });
+    job.then((id) => accountRefresh().then(() => id)).then((id) => { const c = this.cur(); if (c.sheet !== 'wallet') return; this.setState(f === 'deploy' ? { wallet: 'ok', agentSel: id, pubRun: null, btab: 'activity' } : { wallet: 'ok' }); })
+      .catch((e) => { accountRefresh(); this.closeSheet(() => this.toast(String((e && e.message) || e), true)); });
+  }
+  deployEstimate(s) {
+    const top = (s.stack || [])[(s.stack || []).length - 1]; if (!s.demo || top !== 'deploy' || (s.strat !== 'neutral-carry' && s.strat !== 'regime')) return null;
+    let d; try { d = this.demoDraft(Object.assign({}, s, { mAmt: '20' })); } catch (e) { return null; }
+    const key = JSON.stringify(d); const c = this._pe && this._pe.key === key ? this._pe : null;
+    if ((!c || Date.now() - c.at > 60000) && this._peBusy !== key) {
+      this._peBusy = key;
+      const done = (est) => { if (this._peBusy === key) this._peBusy = null; this._pe = { key: key, at: Date.now(), est: est }; this.setState({ peAt: Date.now() }); };
+      demoEstimate(d).then(done).catch(() => done(c ? c.est : null));
+    }
+    return c ? c.est : null;
   }
   demoDraft(s) {
     const t = String(s.mAmt).trim(); if (!/^\d{1,12}(\.\d{1,6})?$/.test(t)) throw new Error('Agents need at least ' + AGENT_MIN + ' USDC.');
@@ -553,7 +578,7 @@ export class MainLogic extends React.Component<any, any> {
   demoSwaps() {
     const s = this.cur(); if (!s.demo) return;
     (accountAgents() || []).forEach((a) => { if (a.heldReason !== 'swap_in_pending' && a.heldReason !== 'swap_out_pending') return;
-      demoSwap(a.agentId).then(() => accountRefresh()).catch((e) => { const k = 'sw' + a.agentId; const t = Date.now(); if (!this.swErr || !this.swErr[k] || t - this.swErr[k] > 30000) { this.swErr = Object.assign({}, this.swErr, { [k]: t }); this.toast(String((e && e.message) || e)); } }); });
+      demoSwap(a.agentId).then(() => accountRefresh()).catch((e) => { const k = 'sw' + a.agentId; const t = Date.now(); if (!this.swErr || !this.swErr[k] || t - this.swErr[k] > 30000) { this.swErr = Object.assign({}, this.swErr, { [k]: t }); this.toast(String((e && e.message) || e), true); } }); });
   }
   liveDraft(s) {
     const k = this.ticket(s); const px = (n) => this.px(s.sym, n).replace(/,/g, '');
@@ -570,21 +595,22 @@ export class MainLogic extends React.Component<any, any> {
     const current = () => { const c = this.cur(); return c.realWallet === owner && !c.demo && !!c.liveQ && c.liveQ.rid === rid; };
     ensureLiveSession(signer, current).then(() => Promise.all([liveQuote(draft), verifyLiveOwner(owner)]))
       .then(([quote, account]) => { if (current()) this.setState({ liveQ: { rid: rid, draft: draft, quote: quote, account: account } }); })
-      .catch((e) => { if (current()) this.closeSheet(() => this.toast(String((e && e.message) || e))); });
+      .catch((e) => { if (current()) this.closeSheet(() => this.toast(String((e && e.message) || e), true)); });
   }
   liveWrite(f) {
     const s = this.cur(); const q = s.liveQ; if (!q || !q.quote || !q.account) return;
     const owner = s.realWallet; const rid = q.rid; const signer = walletSigner();
     this.openSheet('wallet', { wallet: 'wait', walletFor: f });
     const current = () => { const c = this.cur(); return c.realWallet === owner && !c.demo && !!c.liveQ && c.liveQ.rid === rid; };
+    const levSide = q.draft.side === 'buy' ? 'long' : 'short'; if (f === 'order') noteOrderLeverage(owner, q.draft.symbol, levSide, q.draft.leverage, q.draft.type === 'limit', this.openSize(q.draft.symbol, levSide), this.openSize(q.draft.symbol, levSide === 'long' ? 'short' : 'long') > 0);
     liveOrder(signer, rid, current, q.draft, q.quote, q.account, !!(q.quote && q.quote.walletAssertions === true))
       .then((op) => { accountRefresh(); if (!op || op.status !== 'confirmed') throw new Error(liveResultText(op)); const c = this.cur(); if (c.sheet === 'wallet') this.setState(f === 'order' ? { wallet: 'ok', ttab: 'positions' } : { wallet: 'ok' }); })
-      .catch((e) => { accountRefresh(); this.closeSheet(() => this.toast(String((e && e.message) || e))); });
+      .catch((e) => { if (f === 'order') dropOrderLeverage(owner, q.draft.symbol, levSide); accountRefresh(); this.closeSheet(() => this.toast(String((e && e.message) || e), true)); });
   }
   demoCancelOrd(o) {
     if (this.demoBusy) return; this.demoBusy = true;
     demoCancel(o).then(() => { this.demoBusy = false; accountRefresh(); this.toast('Cancelled the rest of the order'); })
-      .catch((e) => { this.demoBusy = false; accountRefresh(); this.toast(String((e && e.message) || e)); });
+      .catch((e) => { this.demoBusy = false; accountRefresh(); this.toast(String((e && e.message) || e), true); });
   }
   reviewDraft(d) {
     this.leaveChat(() => {
@@ -623,9 +649,9 @@ export class MainLogic extends React.Component<any, any> {
     const h = {}; const S = () => this.cur();
     h.openSignin = () => { this._pending = null; this.openSheet('signin', { gateWhy: '' }); };
     h.connect = h.openSignin;
-    h.signIn = () => { if (S().signing) return; this.setState({ signing: true }); walletSignIn().then((r) => { this.setState({ signing: false }); if (r.address) this.closeSheet(() => { this.setState({ auth: 'in', realWallet: r.address, demo: false }); this.toast('Signed in as ' + shortAddress(r.address)); this.runPending(); }); else if (r.error) this.toast(r.error); }); };
+    h.signIn = () => { if (S().signing) return; this.setState({ signing: true }); walletSignIn().then((r) => { this.setState({ signing: false }); if (r.address) this.closeSheet(() => { this.setState({ auth: 'in', realWallet: r.address, demo: false }); this.toast('Signed in as ' + shortAddress(r.address)); this.runPending(); }); else if (r.error) this.toast(r.error, true); }); };
     ['seeker', 'solflare', 'phantom'].forEach((w) => { h['w_' + w] = () => this.setState({ wsel: w }); });
-    h.tryDemo = () => { const go = () => { liveSessionReset(); demoBegin().then(() => { this.setState({ auth: 'in', demo: true }); this.toast('Demo mode, virtual USDC'); this.runPending(); }).catch((e) => this.toast(String((e && e.message) || e))); }; if (S().sheet) this.closeSheet(go); else go(); };
+    h.tryDemo = () => { const go = () => { liveSessionReset(); demoBegin().then(() => { this.setState({ auth: 'in', demo: true }); this.toast('Demo mode, virtual USDC'); this.runPending(); }).catch((e) => this.toast(String((e && e.message) || e), true)); }; if (S().sheet) this.closeSheet(go); else go(); };
     h.closeSheet = () => this.closeSheet();
     ['markets', 'trade', 'agents', 'chat', 'assets'].forEach((t) => { h['tab_' + t] = () => this.setTab(t); });
     h.openMini = () => this.openMini();
@@ -762,7 +788,7 @@ export class MainLogic extends React.Component<any, any> {
     h.mAutoDca = () => { const c = S(); const v0 = this.setupView(Object.assign({}, c, { strat: 'futures-dca' })); const r = v0.r; if (!r) { this.toast('No backtested setup for this side yet'); return; } this.setState({ mStep: String(r.p.step), mTp: String(r.p.tp), mAdds: String(r.p.n), mSl: String(r.p.sl), mLev: Math.min(3, r.lev) }); this.toast('Filled from the best ' + c.dmkt + ' backtest'); };
     h.quickGuide = () => this.openSheet('guide');
     ['level', 'gmode', 'margin', 'dlev'].forEach((k) => { h['opt' + k.charAt(0).toUpperCase() + k.slice(1)] = () => this.openSheet('opts', { opt: k }); });
-    [25, 50, 100].forEach((p) => { h['mp_' + p] = () => this.setState({ mAmt: (WALLET0 * p / 100).toFixed(2) }); });
+    [25, 50, 100].forEach((p) => { h['mp_' + p] = () => this.setState({ mAmt: (Math.floor((this._capA || AGENT_MAX) * p) / 100).toFixed(2) }); });
     [1, 2, 3].forEach((x) => { h['ml_' + x] = () => this.setState({ mLev: x }); });
     ['mStep', 'mAdds', 'mTp', 'mSl', 'mLo', 'mHi', 'mGrids', 'mStopLo', 'mStopHi', 'mScale', 'mBaseW', 'mAddW'].forEach((k) => { h[k] = (e) => { const o = {}; o[k] = e.target.value.replace(/[^0-9.]/g, ''); this.setState(o); }; });
     h.mdLong = () => this.setState({ dside: 'long' });
@@ -777,7 +803,7 @@ export class MainLogic extends React.Component<any, any> {
     };
     h.openStop = () => { if (this.demoAgentSel()) { this.demoStop(); return; } this.openSheet('stop', { stopStep: 0 }); this.later(() => { if (this.cur().sheet === 'stop') this.setState({ stopStep: 1 }); }, 1500); };
     h.stopWithdraw = () => this.openWallet('stop');
-    h.demoToggle = () => { const d = !S().demo; if (d) { liveSessionReset(); demoBegin().then(() => { this.setState({ auth: 'in', demo: true }); this.toast('Demo mode on'); }).catch((e) => this.toast(String((e && e.message) || e))); } else { void demoExit(); this.leaveDemo(); this.toast('Demo mode off'); } };
+    h.demoToggle = () => { const d = !S().demo; if (d) { liveSessionReset(); demoBegin().then(() => { this.setState({ auth: 'in', demo: true }); this.toast('Demo mode on'); }).catch((e) => this.toast(String((e && e.message) || e), true)); } else { void demoExit(); this.leaveDemo(); this.toast('Demo mode off'); } };
     h.disconnect = () => { liveSignOut(); if (S().realWallet) void walletSignOut(); this.setState({ auth: 'guest', realWallet: null, stack: [], tab: 'markets', demo: false }); };
     h.hide = () => this.setState({ hide: !S().hide });
     h.allocToggle = () => this.setState({ allocOpen: !S().allocOpen });
@@ -794,6 +820,7 @@ export class MainLogic extends React.Component<any, any> {
     PROMPTS.forEach((x, i) => { h['sg_' + i] = () => this.send(x); });
     h.headsTap = () => { this.setState({ heads: false }); this.closeMini(() => this.setState({ tab: this.cur().tab === 'chat' ? 'markets' : this.cur().tab, stack: ['detail'], dsym: 'SOL', dtab: 'basis', ddir: 'inR' })); };
     h.retry = () => { this.setState({ data: 'loading' }); marketRetry(); };
+    h.openTerms = () => openLink('https://sol.4lpha.tech/terms'); h.openPrivacy = () => openLink('https://sol.4lpha.tech/privacy');
     const G = { openConfirm: 'order', openPerm: 'hire', approve: 'hire', deposit: 'funds', withdraw: 'funds' };
     Object.keys(h).forEach((k) => { if (k.indexOf('dep_') === 0) G[k] = 'hire'; });
     Object.keys(G).forEach((k) => { if (h[k]) h[k] = this.guard(h[k], G[k]); });
@@ -861,6 +888,7 @@ export class MainLogic extends React.Component<any, any> {
     const unread = !!s.realWallet && !s.demo; const total = s.hasAccount ? wallet + avail + posVal + agEq : unread ? NaN : 412.6;
     const H = (str) => s.hide ? '******' : str;
     v.total = H(usd(total)); v.today = H(unread ? '--' : sUsd(posPnl * 0.37 + agPnl * 0.12)); v.allTime = H(unread ? '--' : sUsd(posPnl + agPnl));
+    v.todayCls = unread ? '' : tone(posPnl * 0.37 + agPnl * 0.12); v.allTimeCls = unread ? '' : tone(posPnl + agPnl);
     v.sampleActivity = !unread;
     v.me = s.realWallet ? { name: shortAddress(s.realWallet), ini: s.realWallet.charAt(0), addr: shortAddress(s.realWallet), seeker: false, sgtLine: '' } : { name: 'ken.skr', ini: 'K', addr: '7xKp\u2026q9Zd', seeker: true, sgtLine: 'Seeker wallet. Holds a Seeker Genesis Token.' }; v.eyeCls = s.hide ? 'i-eyeoff' : 'i-eye';
     const pnlW = this._pnlWalk || (this._pnlWalk = (() => { let x = 7; const a = [0]; for (let i = 1; i <= 30; i++) { x = (x * 9301 + 49297) % 233280; a.push(a[i - 1] + (x / 233280 - 0.38)); } return a; })());
@@ -993,28 +1021,32 @@ export class MainLogic extends React.Component<any, any> {
     if (sv.r) {
       const R = sv.r; const long = R.side !== 'short';
       v.ai = { title: (dca ? (long ? 'Long · ' : 'Short · ') : '') + R.title, lev: (dca ? (long ? 'Long ' : 'Short ') : '') + R.lev + 'x', levCls: dca ? (long ? 'up' : 'dn') : 'sk',
-        pick: s.aiPicked && sv.i === 0, apr: rPct(R.apr, true), aprCls: tone(R.apr), rLabel: R.mean != null ? 'Mean 30-day PnL' : 'Max drawdown', rVal: R.mean != null ? rPct(R.mean, true) : rPct(R.dd),
+        pick: s.aiPicked && sv.i === 0, hl: s.strat === 'grid' ? 'Win rate' : 'Backtest APR', apr: s.strat === 'grid' ? (R.win != null ? rPct(R.win) : '--') : rPct(R.apr, true), aprCls: s.strat === 'grid' ? '' : tone(R.apr),
+        rLabel: s.strat === 'grid' ? 'Median 30d' : R.mean != null ? 'Mean 30-day PnL' : 'Max drawdown', rVal: s.strat === 'grid' ? (R.median != null ? rPct(R.median, true) : '--') : R.mean != null ? rPct(R.mean, true) : rPct(R.dd),
         details: s.aiDetails, chev: s.aiDetails ? 'transform:rotate(180deg)' : '', read: READS[s.strat], hasRead: s.aiPicked && sv.i === 0, until: 'AI read, valid until ' + s.aiUntil + '.',
         hasDist: R.win != null, dist: R.win != null ? [{ l: 'Made money', v: rPct(R.win), c: '' }, { l: 'Median 30d', v: rPct(R.median, true), c: tone(R.median) }, { l: 'Worst 10%', v: rPct(R.p10, true), c: tone(R.p10) }] : [],
         rows: dca ? [{ l: long ? 'Price drop steps' : 'Price rise steps', v: R.p.step + '% · ' + R.p.n + ' adds', c: '' }, { l: 'Take profit per round', v: R.p.tp + '%', c: 'pos' }, { l: 'Stop loss', v: (long ? '-' : '+') + R.p.sl + '% from avg entry', c: 'negt' }, { l: 'Leverage', v: R.lev + 'x', c: '' }]
-          : s.strat === 'grid' ? [{ l: 'Range', v: R.title, c: '' }, { l: 'Net over 330 days', v: rPct(R.net, true), c: tone(R.net) }, { l: 'Max drawdown', v: rPct(R.dd), c: '' }, { l: 'Leverage', v: '1x', c: '' }]
+          : s.strat === 'grid' ? [{ l: 'Range', v: R.title, c: '' }, { l: 'Worst 30d', v: R.worst != null ? rPct(R.worst, true) : '--', c: tone(R.worst) }, { l: 'Max drawdown', v: rPct(R.dd), c: '' }, { l: 'Leverage', v: '1x', c: '' }]
             : Object.keys(R.hist).sort().map((y) => ({ l: 'APR ' + y, v: rPct(R.hist[y], true), c: tone(R.hist[y]) })).concat([{ l: 'Max drawdown', v: rPct(R.dd), c: '' }]),
         useCls: dca ? (long ? 'subL' : 'subS') : 'btn-p' };
-      v.alts = sv.list.map((x, i) => ({ x: x, i: i })).filter((o) => o.i !== sv.i).slice(0, 2).map((o) => ({ title: o.x.title + ' · ' + o.x.lev + 'x', apr: rPct(o.x.apr, true), aprCls: tone(o.x.apr),
-        rl: o.x.mean != null ? 'Mean 30-day PnL' : 'Max drawdown', rv: o.x.mean != null ? rPct(o.x.mean, true) : rPct(o.x.dd), pick: () => this.setState({ aiSel: o.i, aiDetails: false }) }));
+      v.alts = sv.list.map((x, i) => ({ x: x, i: i })).filter((o) => o.i !== sv.i).slice(0, 2).map((o) => ({ title: o.x.title + ' · ' + o.x.lev + 'x', hl: s.strat === 'grid' ? 'Win rate' : 'Backtest APR', apr: s.strat === 'grid' ? (o.x.win != null ? rPct(o.x.win) : '--') : rPct(o.x.apr, true), aprCls: s.strat === 'grid' ? '' : tone(o.x.apr),
+        rl: s.strat === 'grid' ? 'Median 30d' : o.x.mean != null ? 'Mean 30-day PnL' : 'Max drawdown', rv: s.strat === 'grid' ? (o.x.median != null ? rPct(o.x.median, true) : '--') : o.x.mean != null ? rPct(o.x.mean, true) : rPct(o.x.dd), pick: () => this.setState({ aiSel: o.i, aiDetails: false }) }));
     } else { v.ai = { pick: false, details: false, dist: [], rows: [] }; v.alts = []; }
     v.hasAlts = v.alts.length > 0;
     const amt = num(s.mAmt); const lvb = this.levelBuf(s);
-    const guestD = s.auth === 'guest'; const availUsd = guestD ? 0 : wallet + avail;
+    const guestD = s.auth === 'guest'; const acctA = this.acctOn(s) ? accountView() : null;
+    const availUsd = guestD ? 0 : acctA ? (isFinite(acctA.wallet) ? acctA.wallet : 0) + (isFinite(acctA.avail) ? Math.max(0, this.avail(s)) : 0) : wallet + avail;
     const capA = s.demo ? Math.max(AGENT_MIN, Math.floor(availUsd * 100) / 100) : AGENT_MAX; this._capA = capA;
     const pctA = Math.max(0, Math.min(100, amt / capA * 100));
     const mkp = dmk.mark; const dpx = MK[s.dmkt].dp;
     const qf = (q) => (q >= 1 ? fmt(q, 2) : String(Number(q.toPrecision(2))));
     const lockA = s.agents.find((a) => a.market === s.dmkt && a.status !== 'stopped');
+    const pe = this.deployEstimate(s); const carryOut = s.strat === 'neutral-carry' && !!pe && pe.rule === 'stay_out';
     let err = '';
     if (!s.demo && amt > AGENT_MAX) err = 'Agents take at most ' + AGENT_MAX + ' USDC.';
     else if (!guestD && amt > availUsd) err = 'Above your USDC (wallet and Phoenix account)';
     else if (amt > 0 && amt < AGENT_MIN) err = 'Agents need at least ' + AGENT_MIN + ' USDC.';
+    if (!err && carryOut) err = 'Funding is below the entry rule. Hiring opens when it rises.';
     const bufOf = (k) => (s.dmkt === 'HYPE' ? LEVELS[k].hbuf : LEVELS[k].buf);
     const lo = num(s.mLo) || +(mkp * 0.85).toFixed(dpx), hi = num(s.mHi) || +(mkp * 1.15).toFixed(dpx);
     const gn = Math.max(2, Math.min(40, Math.round(num(s.mGrids)) || 16));
@@ -1027,7 +1059,8 @@ export class MainLogic extends React.Component<any, any> {
     const ppgLo = (geo ? ratio - 1 : gstep / hi) * 100 - 0.01, ppgHi = (geo ? ratio - 1 : gstep / lo) * 100 - 0.01;
     const gridBad = !(hi > lo && lo > 0 && num(s.mGrids) >= 2 && num(s.mGrids) <= 40);
     const dcaBad = !(num(s.mStep) > 0 && num(s.mTp) > 0 && num(s.mAdds) >= 1 && num(s.mAdds) <= 10);
-    const fundH = dmk.fund; const aprF = fundH * 24 * 365; const f7 = aprF * 0.85;
+    const fundH = dmk.fund; const aprF = fundH * 24 * 365; const fa3 = fundingAvgApr(s.dmkt, 72), fa30 = fundingAvgApr(s.dmkt, 720);
+    const f7 = pe && pe.apr7d != null ? pe.apr7d : fundingAvgApr(s.dmkt, 168);
     const spotBuy = amt * (1 - lvb) * 0.965;
     const stratBad = s.strat === 'grid' ? gridBad : dca ? dcaBad : false;
     const box = (on) => (on ? 'background:#2FD48C' : 'border:1.5px solid #6F7A84');
@@ -1036,7 +1069,7 @@ export class MainLogic extends React.Component<any, any> {
       amt: s.mAmt, avail: guestD ? '--' : fmt(availUsd, 2), minT: AGENT_MIN.toFixed(2) + ' USDC', maxT: (s.demo ? fmt(capA, 2) : AGENT_MAX.toFixed(2)) + ' USDC',
       pct: Math.round(pctA), pctW: pctA.toFixed(1), err: err, errOn: !!err,
       lock: !!lockA, lockText: lockA ? 'An agent already runs on ' + s.dmkt + '-PERP for this account. Stop it first.' : '',
-      dis: !(amt >= AGENT_MIN && (s.demo || amt <= AGENT_MAX)) || (!guestD && amt > availUsd) || !!lockA || stratBad, markT: this.px(s.dmkt, mkp),
+      dis: !(amt >= AGENT_MIN && (s.demo || amt <= AGENT_MAX)) || (!guestD && amt > availUsd) || !!lockA || stratBad || carryOut, markT: this.px(s.dmkt, mkp),
       levName: LEVELS[s.mLevel].name + ' ' + Math.round(bufOf(s.mLevel) * 100) + '%', gmodeName: geo ? 'Geometric' : 'Arithmetic',
       marginName: s.mMargin === 'isolated' ? 'Isolated' : 'Cross', levT: s.mLev + '×',
       lo: s.mLo || lo.toFixed(dpx), hi: s.mHi || hi.toFixed(dpx), grids: s.mGrids,
@@ -1049,22 +1082,22 @@ export class MainLogic extends React.Component<any, any> {
       advOpen: !!s.mAdv, advExp: s.mAdv ? 'true' : 'false', advChev: s.mAdv ? 'transform:rotate(180deg)' : '', scale: s.mScale, baseW: s.mBaseW, addW: s.mAddW,
       total: amt > 0 ? fmt(amt, 2) + ' USDC' : '--', posAll: amt > 0 ? fmt(amt * s.mLev, 2) + ' USDC' : '--', feesT: 'Taker 0.035% · maker 0.005%',
       fundNow: pctS(fundH, 4), spotBuy: amt > 0 ? fmt(spotBuy, 2) + ' USDC' : '--', shortQty: amt > 0 ? qf(spotBuy / mkp) + ' ' + s.dmkt : '--',
-      bufT: amt > 0 ? fmt(amt - spotBuy, 2) + ' USDC' : '--', fund7: pctS(f7, 2) + '/yr', entry: f7 > 0 ? 'Met' : 'Not met', entryCls: f7 > 0 ? 'pos' : 'negt', takerFee: '0.035%',
+      bufT: amt > 0 ? fmt(amt - spotBuy, 2) + ' USDC' : '--', fund7: isFinite(f7) ? pctS(f7, 2) + '/yr' : '--', entry: pe && pe.rule ? (pe.rule === 'enter' ? 'Met' : 'Not met') : '--', entryCls: pe && pe.rule ? (pe.rule === 'enter' ? 'pos' : 'negt') : '', takerFee: '0.035%',
       rulesOpen: !!s.mRules, rulesExp: s.mRules ? 'true' : 'false', rulesChev: s.mRules ? 'transform:rotate(180deg)' : '',
       rules: ['Reads ADX(14) on closed four-hour candles. Below 20 means range, above 25 means trend.', 'Needs 3 confirming candles in a row before it changes regime.',
         'Runs Grid in a confirmed range. In a confirmed trend, a new Arbitrage position must meet its funding entry rule.',
         'In a trend without qualifying funding it holds USDC and earns nothing while it waits.', 'Holds Arbitrage for at least 7 days before it moves to Grid.',
         'Checks the account is flat before it starts the next engine.'].map((t) => ({ t: t })),
       deployLabel: 'Hire ' + STRATS[s.strat].name };
-    const adx = ADX[s.dmkt]; const reg = adx < 20 ? 'range' : adx > 25 ? 'trend' : REG0[s.dmkt];
+    const pn = pe && pe.regime ? pe : null; const adx = pn && pn.adx != null ? pn.adx : NaN; const reg = pn ? pn.regime : 'unknown';
     const nowMs = Date.now(); const left = Math.max(0, Math.ceil(nowMs / 14400000) * 14400000 - nowMs); const p2 = (x) => String(x).padStart(2, '0');
     [0, 25, 50, 75, 100].forEach((st, i) => { const on = pctA >= st - 0.5; v.mn['d' + i] = on ? 'background:#86DC57' : 'background:#3A434C'; v.mn['lc' + i] = on ? 'color:#F6F8F9' : 'color:#6F7A84'; });
-    v.mk = { regime: reg === 'range' ? 'Range' : 'Trend', regCol: reg === 'range' ? 'color:#86DC57' : 'color:#7FA6E8',
-      mode: reg === 'range' ? 'Grid' : f7 > 0 ? 'Arbitrage' : 'USDC', modeCls: reg === 'range' ? 'up' : f7 > 0 ? 'sk' : 'mutd',
-      pos: Math.max(0, Math.min(100, adx / 50 * 100)).toFixed(1), adx: adx.toFixed(1), f7: pctS(f7, 1), f7Cls: tone(f7), why: 'Confirmed on 3 candles.',
+    v.mk = { regime: reg === 'range' ? 'Range' : reg === 'trend' ? 'Trend' : '--', regCol: reg === 'range' ? 'color:#86DC57' : 'color:#7FA6E8',
+      mode: pn && pn.mode ? ({ grid: 'Grid', carry: 'Arbitrage', flat: 'USDC' })[pn.mode] : '--', modeCls: pn && pn.mode ? ({ grid: 'up', carry: 'sk', flat: 'mutd' })[pn.mode] : 'mutd',
+      pos: isFinite(adx) ? Math.max(0, Math.min(100, adx / 50 * 100)).toFixed(1) : '0.0', adx: isFinite(adx) ? adx.toFixed(1) : '--', f7: isFinite(f7) ? pctS(f7, 1) : '--', f7Cls: tone(f7), why: pn && pn.reason ? pn.reason : '',
       next: '4h close in ' + p2(Math.floor(left / 3600000)) + ':' + p2(Math.floor(left / 60000) % 60) + ':' + p2(Math.floor(left / 1000) % 60) };
     v.pf = { perp: s.dmkt + '-PERP', perpPx: this.px(s.dmkt, mkp), spot: 'w' + s.dmkt, spotPx: this.px(s.dmkt, dmk.spot),
-      a3: pctS(aprF * 0.92, 1), a7: pctS(f7, 1), a30: pctS(aprF * 0.8, 1), c3: tone(aprF), c7: tone(f7), c30: tone(aprF),
+      a3: isFinite(fa3) ? pctS(fa3, 1) : '--', a7: isFinite(f7) ? pctS(f7, 1) : '--', a30: isFinite(fa30) ? pctS(fa30, 1) : '--', c3: tone(fa3), c7: tone(f7), c30: tone(fa30),
       next: pctS(fundH, 4), nextCls: tone(fundH), spread: pctS((dmk.spot / mkp - 1) * 100, 2), hold: '7 days' };
     const OPTS = {
       level: { title: 'Safety level', note: 'The USDC buffer covers the short if the price rises. Used in Arbitrage mode.',
@@ -1145,7 +1178,7 @@ export class MainLogic extends React.Component<any, any> {
     });
 
     // misc
-    v.toast = s.toast; v.toastOn = !!s.toast; v.heads = s.heads;
+    v.toast = s.toast; v.toastOn = !!s.toast; v.toastIco = s.toastBad ? 'i-warn negt' : 'i-ok pos'; v.heads = s.heads;
     v.sheetOn = !!s.sheet; v.shOut = s.sheetClosing ? 'out' : '';
     v.sh = {}; ['signin', 'leverage', 'confirm', 'wallet', 'close', 'mpicker', 'picker', 'perm', 'stop', 'alert', 'tpsl', 'opts', 'guide'].forEach((x) => { v.sh[x] = s.sheet === x; });
     v.ws = {}; ['seeker', 'solflare', 'phantom'].forEach((x) => { v.ws[x] = s.wsel === x ? 'sel' : ''; v.ws[x + 'c'] = s.wsel === x; });
@@ -1160,6 +1193,7 @@ export class MainLogic extends React.Component<any, any> {
     if (acct) {
       const money = (n) => (isFinite(n) ? usd(n) : '--');
       v.total = H(money(acct.total)); v.today = H('--'); v.allTime = H(isFinite(acct.allTime) ? sUsd(acct.allTime) : '--'); v.mPnl = H('--'); v.mPnlCls = '';
+      v.todayCls = ''; v.allTimeCls = isFinite(acct.allTime) ? tone(acct.allTime) : '';
       v.sampleActivity = false; v.empty = !acct.registered;
       v.ordersOn = false; v.ordersCount = acct.orders; v.ordersNone = acct.orders === 0;
       if (isFinite(acct.avail)) v.tk.availH = usd(this.avail(s));
@@ -1167,13 +1201,14 @@ export class MainLogic extends React.Component<any, any> {
       v.alloc = { w0: (dp[0] / dt * 100).toFixed(1), w1: (dp[1] / dt * 100).toFixed(1), w2: (dp[2] / dt * 100).toFixed(1), w3: (dp[3] / dt * 100).toFixed(1),
         v0: H(usd(dp[0])), v1: H(usd(dp[1])), v2: H(usd(dp[2])), v3: H(usd(dp[3])),
         p0: Math.round(dp[0] / dt * 100) + '%', p1: Math.round(dp[1] / dt * 100) + '%', p2: Math.round(dp[2] / dt * 100) + '%', p3: Math.round(dp[3] / dt * 100) + '%' };
-    } else if (s.demo) { v.total = H('--'); v.today = H('--'); v.allTime = H('--'); v.mPnl = H('--'); v.mPnlCls = ''; v.sampleActivity = false; v.empty = false; v.ordersOn = false; v.ordersCount = 0; v.ordersNone = true; }
+    } else if (s.demo) { v.todayCls = ''; v.allTimeCls = ''; v.total = H('--'); v.today = H('--'); v.allTime = H('--'); v.mPnl = H('--'); v.mPnlCls = ''; v.sampleActivity = false; v.empty = false; v.ordersOn = false; v.ordersCount = 0; v.ordersNone = true; }
     v.wl.txShow = !s.demo;
     if (s.liveQ && !s.demo) { const q = s.liveQ.quote; const t = (q && q.ticket) || {}; const sym = s.liveQ.draft.symbol; const m = (x) => (x != null && /^-?\d+$/.test(String(x)) ? usd(Number(x) / 1e6) : '--');
       if (s.liveQ.draft.action === 'order') { v.tk.walletCheck = !!(q && q.walletAssertions === true); v.tk.size = q && t.size ? t.size + ' ' + sym : '--'; v.tk.margin = q ? m(q.marginMicro) : '--'; v.tk.notional = q ? m(q.notionalMicro) : '--'; v.tk.entry = q && (q.fillPrice || t.price) ? String(q.fillPrice || t.price) : '--'; v.tk.liq = q && q.liquidationPrice ? String(q.liquidationPrice) : '--'; { const e = Number(v.tk.entry), l = Number(v.tk.liq); v.tk.gap = e > 0 && l > 0 ? ((l - e) / e * 100).toFixed(1) + '%' : '--'; } v.tk.fees = q ? m(q.feeMicro) : '--'; v.tk.gain = '--'; v.tk.loss = '--'; }
       else { v.cl.walletCheck = !!(q && q.walletAssertions === true); v.cl.exit = q && q.fillPrice ? String(q.fillPrice) : '--'; v.cl.fees = q ? m(q.feeMicro) : '--'; v.cl.get = '--'; } }
-    { const selA = s.pubRun ? null : s.agents.find((a) => a.id === s.agentSel); if (selA && selA.src) { v.ag.own = !!s.demo; v.ag.ro = false; v.ag.liqNote = ''; } }
+    { const selA = s.pubRun ? null : s.agents.find((a) => a.id === s.agentSel); if (selA && selA.src) { v.ag.own = !!s.demo && selA.src.demoOpen !== false; v.ag.ro = false; v.ag.liqNote = ''; } }
     if (s.demo && s.walletFor === 'order' && s.demoRest) v.wl.okSub = 'Rests as a limit order at $' + s.demoRest + ' until it fills or you cancel it.';
+    if (s.demo && s.walletFor === 'stop' && s.demoRevoked) { v.wl.okTitle = 'Revoked'; v.wl.okSub = 'This agent\'s demo account moved to your main demo account. The agent can no longer trade.'; }
     if (s.demo && s.walletFor === 'close' && s.demoClosed) v.wl.okSub = 'Closed ' + s.demoClosed.size + ' at $' + s.demoClosed.mark;
     if (String(s.closeKey).indexOf('a:') === 0) { v.cl.get = '--'; v.cl.fees = '--'; }
     if (s.demo) { const o = demoOwner() || ''; const sh = o.length > 8 ? o.slice(0, 4) + '\u2026' + o.slice(-4) : o; v.me = { name: sh, ini: 'D', addr: sh, seeker: false, sgtLine: '' }; v.wl.name = '4lpha Demo Wallet'; }

@@ -9,6 +9,7 @@ import { AppState } from 'react-native'
 import type { AgentView } from './agents'
 import { API_BASE } from './api'
 import { demoOwner } from './demo'
+import { syncPositionLeverage } from './poslev'
 
 const SNAPSHOT_MS = 5_000
 const SLOW_MS = 30_000
@@ -127,6 +128,12 @@ async function pollSnapshot() {
     }
     if (r.body?.data) {
       state = { ...state, snapshot: r.body.data }
+      // the leverage each position was opened with on this phone (display only, src/live/poslev.ts)
+      try {
+        syncPositionLeverage(owner, r.body.data.positions ?? [], r.body.data.orders ?? null)
+      } catch {
+        // display only
+      }
       emit('data')
     }
   } catch {

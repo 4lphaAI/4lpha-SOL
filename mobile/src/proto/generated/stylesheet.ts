@@ -250,4 +250,6 @@ export const RULES: [string, string][] = [["*","box-sizing:border-box"],
 ["html,body","margin:0;background:#15191D"],
 ["body","margin:0;background:#15191D"],
 [".qgchip","animation:qgchip .26s cubic-bezier(.2,0,0,1)"],
-[".ot button","text-align:center"]]
+[".ot button","text-align:center"],
+[".toast2","left:16px;right:16px;transform:none;white-space:normal;justify-content:center;border-radius:12px"],
+[".sw","display:flex"]]

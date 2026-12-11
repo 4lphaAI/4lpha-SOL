@@ -341,6 +341,17 @@ export function chartSeries(sym: string, tfChip: string): ChartData | null {
   return { mark, spot, pool: s.pool, spotMissing: s.spotMissing, spotTime, tf }
 }
 
+/**
+ * The average Phoenix funding over the last `hours` hourly settlements, in % a year (history, not a forecast); NaN until
+ * at least 90 % of those hours are read. The hire page's 3d, 7d and 30d figures.
+ */
+export function fundingAvgApr(sym: string, hours: number): number {
+  const pts = st.funding[sym as Sym] ?? []
+  if (pts.length < Math.ceil(hours * 0.9)) return NaN
+  const last = pts.slice(-hours)
+  return last.reduce((a, p) => a + p.aprPct, 0) / last.length
+}
+
 export function fundingSeries(sym: string): number[] {
   return (st.funding[sym as Sym] ?? []).slice(-24).map((p) => p.aprPct / 8760)
 }
@@ -684,11 +695,11 @@ function every(key: string, ms: number, run: () => Promise<void>) {
     })
 }
 
-let want: { detail: string | null; tf: string; book: string | null; agents: boolean; pubRun: string | null; clock: boolean } = { detail: null, tf: '1h', book: null, agents: false, pubRun: null, clock: false }
+let want: { detail: string | null; tf: string; book: string | null; agents: boolean; pubRun: string | null; clock: boolean; fund: string | null } = { detail: null, tf: '1h', book: null, agents: false, pubRun: null, clock: false, fund: null }
 const asSym = (x: unknown): string | null => (typeof x === 'string' && (isAgentSym(x) || st.tradeList.includes(x)) ? x : null)
 
 /** Which screen is on: the logic calls this after each update so only visible data is polled. */
-export function wantMarket(s: { tab?: string; stack?: string[]; dsym?: string; tf?: string; sym?: string; pubRun?: string | null; strat?: string }) {
+export function wantMarket(s: { tab?: string; stack?: string[]; dsym?: string; tf?: string; sym?: string; pubRun?: string | null; strat?: string; dmkt?: string }) {
   const top = s.stack && s.stack.length ? s.stack[s.stack.length - 1] : null
   const next = {
     detail: top === 'detail' ? asSym(s.dsym) : null,
@@ -698,8 +709,10 @@ export function wantMarket(s: { tab?: string; stack?: string[]; dsym?: string; t
     pubRun: top === 'dashboard' && s.pubRun ? s.pubRun : null,
     // Smart Switch's hire page counts down to the next 4h candle close
     clock: top === 'deploy' && s.strat === 'regime',
+    // the hire page shows the market's funding averages (Arbitrage, Smart Switch)
+    fund: top === 'deploy' ? asSym(s.dmkt) : null,
   }
-  if (next.detail === want.detail && next.tf === want.tf && next.book === want.book && next.agents === want.agents && next.pubRun === want.pubRun && next.clock === want.clock) return
+  if (next.detail === want.detail && next.tf === want.tf && next.book === want.book && next.agents === want.agents && next.pubRun === want.pubRun && next.clock === want.clock && next.fund === want.fund) return
   want = next
   tick()
 }
@@ -738,6 +751,10 @@ function tick() {
     every(`c:${s}:1h`, 60_000, () => fetchCandles(s, '1h'))
     every(`c:${s}:1d`, MARKETS_MS, () => fetchCandles(s, '1d'))
     if (isAgentSym(s)) every('f:' + s, FUNDING_MS, () => fetchFunding(s))
+  }
+  if (want.fund && isAgentSym(want.fund)) {
+    const s = want.fund
+    every('f:' + s, FUNDING_MS, () => fetchFunding(s))
   }
   tickStatus()
   // The countdowns on Trade, the detail page and Smart Switch's hire page move every second; other

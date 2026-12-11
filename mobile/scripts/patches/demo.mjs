@@ -11,6 +11,10 @@
 // DEMO_ADAPTATIONS rows are appended to src/proto/generated/ADAPTATIONS.md: [change, why].
 
 export const DEMO_ADAPTATIONS = [
+  ['After a start, "Open agent" opens the new agent (the public run viewed before is cleared); an agent that gave its account back shows no Pause, Stop or Revoke, and closing its stop result in any way returns to the list', 'Fable re-audit 2026-12-11: a reviewer who viewed a public run then hired saw that run, read only, with no Stop; an ended agent kept its controls'],
+  ['The hire page shows the plane\'s answer for the draft (Arbitrage entry rule and 7-day funding; Smart Switch regime, ADX, mode and reason) and Phoenix funding averages over 3, 7 and 30 days, or -- until read; an Arbitrage whose entry rule does not hold cannot be hired and says why', 'Fable audit 2026-12-11: the design showed a fixed ADX and multiples of the current funding rate as history, and Hire Now let a start through that the plane then refused'],
+  ['A position opened on this phone shows the leverage of its ticket (blended when added to), its margin (notional at entry / that leverage), ROI (PnL / margin) and the account margin ratio (maintenance margin, half the initial margin at the market maximum leverage, over equity); a position opened elsewhere shows the account leverage as the web does', 'operator 2026-12-11: a 20x order showed as 4.9x (Phoenix is cross margin and keeps no per-position leverage) and Margin, ROI and Margin ratio were always --'],
+  ['A demo Stop whose withdrawal the demo plane refuses because the agent account still holds something (main_account_not_empty) revokes instead, which moves that account to the main demo account; the success sheet and toast say so', 'dApp Store review 2026-12-11: an Arbitrage demo agent could be left with a spot remainder and no way to finish Stop in the app'],
   ['Try demo and the Account demo switch start (or rejoin) a demo session on the web app, POST /api/demo/session; switching it off ends it (DELETE); an open demo session comes back at start', 'Demo Mode is the web\'s own: virtual USDC on live prices'],
   ['The account is read from the web (GET /api/account and /api/wallet/usdc, snapshot every 5 s) for the demo owner in Demo Mode and for a signed-in wallet otherwise: free margin, Total value, All time, Allocation, the empty state and the position rows come from it; Today and the Markets PnL card show --', 'The fixture account showed results that are not the owner\'s'],
   ['Positions render as one list (Trade, Assets overview, Assets positions) instead of three fixed slots', 'An account can hold any number of positions'],
@@ -143,11 +147,12 @@ export function demoLogic(input) {
       "    const tp = s.tpsl && k.tpOk ? (s.tpUnit === 'price' ? String(s.tpStr) : px(k.tpPx)) : null; const sl = s.tpsl && k.slOk ? (s.slUnit === 'price' ? String(s.slStr) : px(k.slPx)) : null;\n" +
       "    const raw = f === 'close' ? this.posRaw(s, s.closeKey) : null;\n" +
       "    if (f === 'close') { const snapC = accountSnapshot(); const pc = snapC && snapC.positions.find((x) => raw && x.symbol === raw.sym); this.setState({ demoClosed: pc ? { size: pc.size + ' ' + pc.symbol, mark: pc.markPrice } : null }); }\n" +
+      "    if (f === 'order') noteOrderLeverage(demoOwner(), s.sym, s.side, k.lev, s.otype === 'limit', this.openSize(s.sym, s.side), this.openSize(s.sym, s.side === 'long' ? 'short' : 'long') > 0);\n" +
       "    const job = f === 'order' ? demoOrder({ symbol: s.sym, side: s.side, type: s.otype, margin: String(s.marginStr), leverage: k.lev, limitPrice: s.otype === 'limit' ? String(s.limitStr) : null, takeProfit: tp, stopLoss: sl, slippagePct: s.slip ? num(s.slipStr) : null }) : demoClose(raw ? raw.sym : '');\n" +
       "    const lim = f === 'order' && s.otype === 'limit' ? Number(String(s.limitStr).replace(/,/g, '')) : NaN;\n" +
       "    job.then(() => accountRefresh()).then(() => { const c = this.cur(); if (c.sheet !== 'wallet') return; const snapR = accountSnapshot(); const rest = isFinite(lim) && snapR ? snapR.orders.find((o) => o.symbol === s.sym && Number(String(o.price).replace(/,/g, '')) === lim) : null;\n" +
       "      this.setState(f === 'order' ? { wallet: 'ok', ttab: rest ? 'orders' : 'positions', demoRest: rest ? rest.price : null } : { wallet: 'ok' }); })\n" +
-      '      .catch((e) => { accountRefresh(); this.closeSheet(() => this.toast(String((e && e.message) || e))); });\n' +
+      "      .catch((e) => { if (f === 'order') dropOrderLeverage(demoOwner(), s.sym, s.side); accountRefresh(); this.closeSheet(() => this.toast(String((e && e.message) || e))); });\n" +
       '  }\n' +
       '  leaveDemo() {\n' +
       "    const w = this.cur().realWallet || (walletSigner() && walletSigner().address) || null;\n" +
@@ -165,16 +170,29 @@ export function demoLogic(input) {
       '    const snap = accountSnapshot(); const p = snap && snap.positions.find((x) => x.symbol === sym); if (!p) return null;\n' +
       '    const lev = Number(p.leverage); return { sym: p.symbol, side: p.side, lev: isFinite(lev) && lev >= 1 ? Math.round(lev) : 1, size: Number(p.size), entry: Number(p.entryPrice) };\n' +
       '  }\n' +
+      // the size open on a side of a market in the followed account (0 when none), noted with an order's leverage
+      '  openSize(sym, side) {\n' +
+      "    const snap = accountSnapshot(); const p = snap && snap.positions.find((x) => x.symbol === sym && x.side === side); const n = p ? Number(String(p.size).replace(/,/g, '')) : 0; return isFinite(n) && n > 0 ? n : 0;\n" +
+      '  }\n' +
+      '  acctMarginRatio() {\n' +
+      "    const snap = accountSnapshot(); if (!snap || !(snap.equity > 0)) return NaN; let mm = 0;\n" +
+      "    for (const q of snap.positions) { const mx = MK[q.symbol] ? MK[q.symbol].max : NaN; const n = Number(String(q.size).replace(/,/g, '')) * Number(String(q.markPrice).replace(/,/g, '')); if (!(mx > 0) || !isFinite(n)) return NaN; mm += n * 0.5 / mx; }\n" +
+      '    return mm / snap.equity * 100;\n' +
+      '  }\n' +
       '  acctPosView(s, p) {\n' +
       "    const key = 'a:' + p.symbol; const pnl = Number(p.unrealizedPnlMicro) / 1e6; const lev = Number(p.leverage);\n" +
-      "    const levTxt = isFinite(lev) && lev > 0 ? (lev >= 10 ? lev.toFixed(0) : lev.toFixed(1)) + 'x' : '';\n" +
+      // operator 2026-12-11: the leverage the position was opened with on this phone, its margin (notional at entry /
+      // leverage) and ROI; the account's leverage when the phone did not open it (src/live/poslev.ts)
+      "    const nb = (x) => Number(String(x).replace(/,/g, '')); const levC = positionLeverage(s.demo ? demoOwner() : (s.realWallet || null), p.symbol, p.side);\n" +
+      "    const marginC = levC ? nb(p.size) * nb(p.entryPrice) / levC : NaN; const roiC = marginC > 0 && isFinite(pnl) ? pnl / marginC * 100 : NaN; const mr = this.acctMarginRatio();\n" +
+      "    const levTxt = levC ? leverageText(levC) : isFinite(lev) && lev > 0 ? (lev >= 10 ? lev.toFixed(0) : lev.toFixed(1)) + 'x' : '';\n" +
       "    const tpsl = p.tp || p.sl ? [p.tp ? 'TP $' + p.tp : '', p.sl ? 'SL $' + p.sl : ''].filter(Boolean).join(' \\u00b7 ') : '';\n" +
       '    return {\n' +
       "      icon: ICON[p.symbol] || '', sym: p.symbol, sideLabel: (p.side === 'long' ? 'Long ' : 'Short ') + levTxt, sideCls: p.side === 'long' ? 'up' : 'dn',\n" +
-      "      pnl: isFinite(pnl) ? sUsd(pnl) : '--', roi: '--', pnlCls: tone(pnl), size: p.size + ' ' + p.symbol,\n" +
-      "      margin: '--', mratio: '--', entry: p.entryPrice, mark: p.markPrice, liq: p.liquidationPrice || '--', value: 0, pnlN: isFinite(pnl) ? pnl : 0, marginN: NaN,\n" +
+      "      pnl: isFinite(pnl) ? sUsd(pnl) : '--', roi: isFinite(roiC) ? sPct(roiC, 2) : '--', pnlCls: tone(pnl), size: p.size + ' ' + p.symbol,\n" +
+      "      margin: isFinite(marginC) ? usd(marginC) : '--', mratio: isFinite(mr) ? mr.toFixed(2) + '%' : '--', entry: p.entryPrice, mark: p.markPrice, liq: p.liquidationPrice || '--', value: 0, pnlN: isFinite(pnl) ? pnl : 0, marginN: isFinite(marginC) ? marginC : NaN,\n" +
       '      hasTp: !!tpsl, tpsl: tpsl,\n' +
-      "      canShare: !!positionCard(p, !!s.demo), shareLabel: s.demo ? 'Share demo PnL card' : 'Share PnL card', share: () => { const card = positionCard(p, !!s.demo); if (card) openPnlShare(card); },\n" +
+      "      canShare: !!positionCard(p, !!s.demo, levC), shareLabel: s.demo ? 'Share demo PnL card' : 'Share PnL card', share: () => { const card = positionCard(p, !!s.demo, levC); if (card) openPnlShare(card); },\n" +
       "      close: () => { this.openSheet('close', { closeKey: key }); this.liveReview('close', key); },\n" +
       "      tpslOpen: () => this.openSheet('tpsl', { ptKey: key, ptTp: p.tp ? String(p.tp).replace(/,/g, '') : '', ptSl: p.sl ? String(p.sl).replace(/,/g, '') : '', ptTpU: 'price', ptSlU: 'price' }),\n" +
       "      openTrade: () => this.setState({ tab: 'trade', ttab: 'positions', stack: [] })\n" +
@@ -214,9 +232,12 @@ export function demoLogic(input) {
       '  }\n' +
       // Stop: the plane flattens the agent's account; the sheet moves to the withdrawal once the agent reads stopped
       '  demoStop() {\n' +
-      "    const a = this.demoAgentSel(); if (!a) return; const id = a.id; this.openSheet('stop', { stopStep: 0 });\n" +
-      "    const stopped = () => { const x = (accountAgents() || []).find((y) => y.agentId === id); return !!x && x.state === 'stopped'; };\n" +
-      "    const wait = () => { if (this.cur().sheet !== 'stop') return; if (stopped()) { this.setState({ stopStep: 1 }); return; } this.later(() => { accountRefresh().then(wait); }, 2000); };\n" +
+      "    const a = this.demoAgentSel(); if (!a) return; const id = a.id; this.openSheet('stop', { stopStep: 0, demoStuck: false });\n" +
+      // an Arbitrage agent held as spot_residual after its swap back cannot reach 'stopped' (a remainder the swap could not take):
+      // the next step is then the revoke, which moves its account to the main demo account (Fable audit 2026-12-11)
+      "    const agent = () => (accountAgents() || []).find((y) => y.agentId === id);\n" +
+      "    const stopped = () => { const x = agent(); return !!x && (x.state === 'stopped' || (x.state === 'stopping' && x.heldReason === 'spot_residual')); };\n" +
+      "    const wait = () => { if (this.cur().sheet !== 'stop') return; if (stopped()) { const x = agent(); this.setState({ stopStep: 1, demoStuck: !!x && x.state !== 'stopped' }); return; } this.later(() => { accountRefresh().then(wait); }, 2000); };\n" +
       "    (a.state === 'stopped' || a.state === 'stopping' ? Promise.resolve() : demoControl(id, 'stop')).then(() => accountRefresh()).then(wait)\n" +
       '      .catch((e) => this.closeSheet(() => this.toast(String((e && e.message) || e))));\n' +
       '  }\n' +
@@ -224,12 +245,24 @@ export function demoLogic(input) {
       '  demoAgentWrite(f) {\n' +
       '    const s = this.cur(); let job;\n' +
       "    if (f === 'deploy') { let d; try { d = this.demoDraft(s); } catch (e) { this.toast(String((e && e.message) || e)); return; } job = demoDeploy(d); }\n" +
-      '    else { const a = this.demoAgentSel(); if (!a) return; job = demoWithdraw(a.id).then(() => a.id); }\n' +
-      "    this.openSheet('wallet', { wallet: 'wait', walletFor: f });\n" +
-      "    job.then((id) => accountRefresh().then(() => id)).then((id) => { const c = this.cur(); if (c.sheet !== 'wallet') return; this.setState(f === 'deploy' ? { wallet: 'ok', agentSel: id, btab: 'activity' } : { wallet: 'ok' }); })\n" +
+      '    else { const a = this.demoAgentSel(); if (!a) return; job = demoWithdraw(a.id, !!this.cur().demoStuck).then((how) => { this.setState({ demoRevoked: how === \'revoked\' }); return a.id; }); }\n' +
+      "    this.openSheet('wallet', { wallet: 'wait', walletFor: f, demoRevoked: false });\n" +
+      "    job.then((id) => accountRefresh().then(() => id)).then((id) => { const c = this.cur(); if (c.sheet !== 'wallet') return; this.setState(f === 'deploy' ? { wallet: 'ok', agentSel: id, pubRun: null, btab: 'activity' } : { wallet: 'ok' }); })\n" +
       '      .catch((e) => { accountRefresh(); this.closeSheet(() => this.toast(String((e && e.message) || e))); });\n' +
       '  }\n' +
       // the web's drafts (web/lib/agent/dca.ts dcaDraft, the Grid Manual tab, Arbitrage and Smart Switch by safety level)
+      // the plane's estimate for the Arbitrage or Smart Switch draft on the hire page (Demo Mode; refreshed each minute)
+      '  deployEstimate(s) {\n' +
+      "    const top = (s.stack || [])[(s.stack || []).length - 1]; if (!s.demo || top !== 'deploy' || (s.strat !== 'neutral-carry' && s.strat !== 'regime')) return null;\n" +
+      "    let d; try { d = this.demoDraft(Object.assign({}, s, { mAmt: '20' })); } catch (e) { return null; }\n" +
+      '    const key = JSON.stringify(d); const c = this._pe && this._pe.key === key ? this._pe : null;\n' +
+      '    if ((!c || Date.now() - c.at > 60000) && this._peBusy !== key) {\n' +
+      '      this._peBusy = key;\n' +
+      '      const done = (est) => { if (this._peBusy === key) this._peBusy = null; this._pe = { key: key, at: Date.now(), est: est }; this.setState({ peAt: Date.now() }); };\n' +
+      '      demoEstimate(d).then(done).catch(() => done(c ? c.est : null));\n' +
+      '    }\n' +
+      '    return c ? c.est : null;\n' +
+      '  }\n' +
       '  demoDraft(s) {\n' +
       "    const t = String(s.mAmt).trim(); if (!/^\\d{1,12}(\\.\\d{1,6})?$/.test(t)) throw new Error('Agents need at least ' + AGENT_MIN + ' USDC.');\n" +
       "    const [aw, af = ''] = t.split('.'); const amountMicro = (BigInt(aw) * 1000000n + BigInt((af + '000000').slice(0, 6))).toString();\n" +
@@ -289,9 +322,10 @@ export function demoLogic(input) {
       '    const owner = s.realWallet; const rid = q.rid; const signer = walletSigner();\n' +
       "    this.openSheet('wallet', { wallet: 'wait', walletFor: f });\n" +
       '    const current = () => { const c = this.cur(); return c.realWallet === owner && !c.demo && !!c.liveQ && c.liveQ.rid === rid; };\n' +
+      "    const levSide = q.draft.side === 'buy' ? 'long' : 'short'; if (f === 'order') noteOrderLeverage(owner, q.draft.symbol, levSide, q.draft.leverage, q.draft.type === 'limit', this.openSize(q.draft.symbol, levSide), this.openSize(q.draft.symbol, levSide === 'long' ? 'short' : 'long') > 0);\n" +
       '    liveOrder(signer, rid, current, q.draft, q.quote, q.account, !!(q.quote && q.quote.walletAssertions === true))\n' +
       "      .then((op) => { accountRefresh(); if (!op || op.status !== 'confirmed') throw new Error(liveResultText(op)); const c = this.cur(); if (c.sheet === 'wallet') this.setState(f === 'order' ? { wallet: 'ok', ttab: 'positions' } : { wallet: 'ok' }); })\n" +
-      '      .catch((e) => { accountRefresh(); this.closeSheet(() => this.toast(String((e && e.message) || e))); });\n' +
+      "      .catch((e) => { if (f === 'order') dropOrderLeverage(owner, q.draft.symbol, levSide); accountRefresh(); this.closeSheet(() => this.toast(String((e && e.message) || e))); });\n" +
       '  }\n' +
       '  demoCancelOrd(o) {\n' +
       '    if (this.demoBusy) return; this.demoBusy = true;\n' +
@@ -312,6 +346,7 @@ export function demoLogic(input) {
       '    if (acct) {\n' +
       "      const money = (n) => (isFinite(n) ? usd(n) : '--');\n" +
       "      v.total = H(money(acct.total)); v.today = H('--'); v.allTime = H(isFinite(acct.allTime) ? sUsd(acct.allTime) : '--'); v.mPnl = H('--'); v.mPnlCls = '';\n" +
+      "      v.todayCls = ''; v.allTimeCls = isFinite(acct.allTime) ? tone(acct.allTime) : '';\n" +
       '      v.sampleActivity = false; v.empty = !acct.registered;\n' +
       '      v.ordersOn = false; v.ordersCount = acct.orders; v.ordersNone = acct.orders === 0;\n' +
       '      if (isFinite(acct.avail)) v.tk.availH = usd(this.avail(s));\n' +
@@ -319,22 +354,77 @@ export function demoLogic(input) {
       '      v.alloc = { w0: (dp[0] / dt * 100).toFixed(1), w1: (dp[1] / dt * 100).toFixed(1), w2: (dp[2] / dt * 100).toFixed(1), w3: (dp[3] / dt * 100).toFixed(1),\n' +
       '        v0: H(usd(dp[0])), v1: H(usd(dp[1])), v2: H(usd(dp[2])), v3: H(usd(dp[3])),\n' +
       "        p0: Math.round(dp[0] / dt * 100) + '%', p1: Math.round(dp[1] / dt * 100) + '%', p2: Math.round(dp[2] / dt * 100) + '%', p3: Math.round(dp[3] / dt * 100) + '%' };\n" +
-      "    } else if (s.demo) { v.total = H('--'); v.today = H('--'); v.allTime = H('--'); v.mPnl = H('--'); v.mPnlCls = ''; v.sampleActivity = false; v.empty = false; v.ordersOn = false; v.ordersCount = 0; v.ordersNone = true; }\n" +
+      "    } else if (s.demo) { v.todayCls = ''; v.allTimeCls = ''; v.total = H('--'); v.today = H('--'); v.allTime = H('--'); v.mPnl = H('--'); v.mPnlCls = ''; v.sampleActivity = false; v.empty = false; v.ordersOn = false; v.ordersCount = 0; v.ordersNone = true; }\n" +
       '    v.wl.txShow = !s.demo;\n' +
       // a live review shows the plane's quote, never the ticket's local estimates ('--' until it arrives)
       "    if (s.liveQ && !s.demo) { const q = s.liveQ.quote; const t = (q && q.ticket) || {}; const sym = s.liveQ.draft.symbol; const m = (x) => (x != null && /^-?\\d+$/.test(String(x)) ? usd(Number(x) / 1e6) : '--');\n" +
       "      if (s.liveQ.draft.action === 'order') { v.tk.walletCheck = !!(q && q.walletAssertions === true); v.tk.size = q && t.size ? t.size + ' ' + sym : '--'; v.tk.margin = q ? m(q.marginMicro) : '--'; v.tk.notional = q ? m(q.notionalMicro) : '--'; v.tk.entry = q && (q.fillPrice || t.price) ? String(q.fillPrice || t.price) : '--'; v.tk.liq = q && q.liquidationPrice ? String(q.liquidationPrice) : '--'; { const e = Number(v.tk.entry), l = Number(v.tk.liq); v.tk.gap = e > 0 && l > 0 ? ((l - e) / e * 100).toFixed(1) + '%' : '--'; } v.tk.fees = q ? m(q.feeMicro) : '--'; v.tk.gain = '--'; v.tk.loss = '--'; }\n" +
       "      else { v.cl.walletCheck = !!(q && q.walletAssertions === true); v.cl.exit = q && q.fillPrice ? String(q.fillPrice) : '--'; v.cl.fees = q ? m(q.feeMicro) : '--'; v.cl.get = '--'; } }\n" +
       // an account agent's dashboard: controls in demo only (a wallet's agent is controlled on the web, signed in Solflare)
-      "    { const selA = s.pubRun ? null : s.agents.find((a) => a.id === s.agentSel); if (selA && selA.src) { v.ag.own = !!s.demo; v.ag.ro = false; v.ag.liqNote = ''; } }\n" +
+      "    { const selA = s.pubRun ? null : s.agents.find((a) => a.id === s.agentSel); if (selA && selA.src) { v.ag.own = !!s.demo && selA.src.demoOpen !== false; v.ag.ro = false; v.ag.liqNote = ''; } }\n" +
       "    if (s.demo && s.walletFor === 'order' && s.demoRest) v.wl.okSub = 'Rests as a limit order at $' + s.demoRest + ' until it fills or you cancel it.';\n" +
+      "    if (s.demo && s.walletFor === 'stop' && s.demoRevoked) { v.wl.okTitle = 'Revoked'; v.wl.okSub = 'This agent\\'s demo account moved to your main demo account. The agent can no longer trade.'; }\n" +
       "    if (s.demo && s.walletFor === 'close' && s.demoClosed) v.wl.okSub = 'Closed ' + s.demoClosed.size + ' at $' + s.demoClosed.mark;\n" +
       "    if (String(s.closeKey).indexOf('a:') === 0) { v.cl.get = '--'; v.cl.fees = '--'; }\n" +
       "    if (s.demo) { const o = demoOwner() || ''; const sh = o.length > 8 ? o.slice(0, 4) + '\\u2026' + o.slice(-4) : o; v.me = { name: sh, ini: 'D', addr: sh, seeker: false, sgtLine: '' }; v.wl.name = '4lpha Demo Wallet'; }\n" +
       '    return { v: v, h: h };',
   )
+  // Fable audit 2026-12-11: the hire page shows what the plane says (Arbitrage entry rule and 7-day funding, Smart
+  // Switch regime, ADX and mode, from drafts/validate in Demo Mode) and Phoenix's own funding history for 3d, 7d and 30d,
+  // instead of the prototype's fixed ADX and multiples of the current rate; "--" until a figure is read. An Arbitrage
+  // whose entry rule does not hold cannot be hired (the web's carryBlock).
+  swap(
+    "let err = '';\n    if (!s.demo && amt > AGENT_MAX)",
+    "const pe = this.deployEstimate(s); const carryOut = s.strat === 'neutral-carry' && !!pe && pe.rule === 'stay_out';\n    let err = '';\n    if (!s.demo && amt > AGENT_MAX)",
+  )
+  swap(
+    "else if (amt > 0 && amt < AGENT_MIN) err = 'Agents need at least ' + AGENT_MIN + ' USDC.';",
+    "else if (amt > 0 && amt < AGENT_MIN) err = 'Agents need at least ' + AGENT_MIN + ' USDC.';\n    if (!err && carryOut) err = 'Funding is below the entry rule. Hiring opens when it rises.';",
+  )
+  swap('|| !!lockA || stratBad, markT:', '|| !!lockA || stratBad || carryOut, markT:')
+  swap(
+    'const fundH = dmk.fund; const aprF = fundH * 24 * 365; const f7 = aprF * 0.85;',
+    'const fundH = dmk.fund; const aprF = fundH * 24 * 365; const fa3 = fundingAvgApr(s.dmkt, 72), fa30 = fundingAvgApr(s.dmkt, 720);\n    const f7 = pe && pe.apr7d != null ? pe.apr7d : fundingAvgApr(s.dmkt, 168);',
+  )
+  swap(
+    "fund7: pctS(f7, 2) + '/yr', entry: f7 > 0 ? 'Met' : 'Not met', entryCls: f7 > 0 ? 'pos' : 'negt',",
+    "fund7: isFinite(f7) ? pctS(f7, 2) + '/yr' : '--', entry: pe && pe.rule ? (pe.rule === 'enter' ? 'Met' : 'Not met') : '--', entryCls: pe && pe.rule ? (pe.rule === 'enter' ? 'pos' : 'negt') : '',",
+  )
+  swap(
+    "const adx = ADX[s.dmkt]; const reg = adx < 20 ? 'range' : adx > 25 ? 'trend' : REG0[s.dmkt];",
+    "const pn = pe && pe.regime ? pe : null; const adx = pn && pn.adx != null ? pn.adx : NaN; const reg = pn ? pn.regime : 'unknown';",
+  )
+  swap(
+    "v.mk = { regime: reg === 'range' ? 'Range' : 'Trend',",
+    "v.mk = { regime: reg === 'range' ? 'Range' : reg === 'trend' ? 'Trend' : '--',",
+  )
+  swap(
+    "mode: reg === 'range' ? 'Grid' : f7 > 0 ? 'Arbitrage' : 'USDC', modeCls: reg === 'range' ? 'up' : f7 > 0 ? 'sk' : 'mutd',",
+    "mode: pn && pn.mode ? ({ grid: 'Grid', carry: 'Arbitrage', flat: 'USDC' })[pn.mode] : '--', modeCls: pn && pn.mode ? ({ grid: 'up', carry: 'sk', flat: 'mutd' })[pn.mode] : 'mutd',",
+  )
+  swap(
+    "pos: Math.max(0, Math.min(100, adx / 50 * 100)).toFixed(1), adx: adx.toFixed(1), f7: pctS(f7, 1), f7Cls: tone(f7), why: 'Confirmed on 3 candles.',",
+    "pos: isFinite(adx) ? Math.max(0, Math.min(100, adx / 50 * 100)).toFixed(1) : '0.0', adx: isFinite(adx) ? adx.toFixed(1) : '--', f7: isFinite(f7) ? pctS(f7, 1) : '--', f7Cls: tone(f7), why: pn && pn.reason ? pn.reason : '',",
+  )
+  swap(
+    'a3: pctS(aprF * 0.92, 1), a7: pctS(f7, 1), a30: pctS(aprF * 0.8, 1), c3: tone(aprF), c7: tone(f7), c30: tone(aprF),',
+    "a3: isFinite(fa3) ? pctS(fa3, 1) : '--', a7: isFinite(f7) ? pctS(f7, 1) : '--', a30: isFinite(fa30) ? pctS(fa30, 1) : '--', c3: tone(fa3), c7: tone(f7), c30: tone(fa30),",
+  )
+  // Fable re-audit 2026-12-11: "Open agent" after a start showed a public run viewed before (pubRun was kept); closing
+  // a stop result by its X or the scrim left the ended agent's dashboard open with its controls
+  swap("if (f === 'deploy') { this.setState({ stack: ['dashboard'], tab: 'agents' }); this.toast('Agent is live'); }", "if (f === 'deploy') { this.setState({ stack: ['dashboard'], tab: 'agents', pubRun: null }); this.toast('Agent is live'); }")
+  swap(
+    '    this.setState({ sheetClosing: true });\n    this.later(() => { this.setState({ sheet: null, sheetClosing: false }); if (after) after(); }, 220);',
+    "    const c0 = this.cur(); const leaveEnded = c0.sheet === 'wallet' && c0.wallet === 'ok' && c0.walletFor === 'stop';\n    this.setState({ sheetClosing: true });\n    this.later(() => { this.setState(leaveEnded ? { sheet: null, sheetClosing: false, stack: [] } : { sheet: null, sheetClosing: false }); if (after) after(); }, 220);",
+  )
+  // dApp Store review 2026-12-11: a demo Stop that ended in a revoke (the agent's account still held a spot
+  // remainder) says where the funds went instead of "Withdrawn"
+  swap(
+    "if (f === 'stop') { this.setState({ stack: [] }); this.toast('Withdrawn. The agent key is revoked.'); }",
+    "if (f === 'stop') { this.setState({ stack: [] }); this.toast(this.cur().demoRevoked ? 'Moved to your main demo account. The agent key is revoked.' : 'Withdrawn. The agent key is revoked.'); }",
+  )
   return (
-    "import { demoBegin, demoCancel, demoClose, demoControl, demoDeploy, demoExit, demoForget, demoOrder, demoOwner, demoResume, demoSwap, demoWithdraw, DEMO_ENDED_TEXT } from '../../live/demo'\n" +
+    "import { demoBegin, demoCancel, demoClose, demoControl, demoDeploy, demoEstimate, demoExit, demoForget, demoOrder, demoOwner, demoResume, demoSwap, demoWithdraw, DEMO_ENDED_TEXT } from '../../live/demo'\n" +
     "import { accountActivity, accountAgents, accountAvail, accountFollow, accountRefresh, accountSnapshot, accountStamp, accountSubscribe, accountView } from '../../live/account'\n" +
     "import { agentCard, agentRow, DCA_SHAPES, listedAgents } from '../../live/agents'\n" +
     "import { walletSigner } from '../../live/wallet'\n" +
@@ -342,6 +432,7 @@ export function demoLogic(input) {
     "import { endReview, ensureLiveSession, liveOrder, liveQuote, liveResultText, liveSessionReset, liveSignOut, newReview, verifyLiveOwner } from '../../live/owner'\n" +
     "import { openFunding } from '../../live/funding'\n" +
     "import { openPnlShare, positionCard } from '../../live/share'\n" +
+    "import { dropOrderLeverage, leverageText, noteOrderLeverage, positionLeverage } from '../../live/poslev'\n" +
     code
   )
 }

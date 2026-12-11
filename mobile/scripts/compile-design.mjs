@@ -49,6 +49,12 @@ const ADAPTATIONS = [
   ['the Running tab shows the plane\'s public running agents as run cards (PnL, Investment, Run time, Status, Copy) and a tap opens the agent dashboard read only (no Revoke, Pause or Stop; Copy strategy instead)', 'operator request 2026-12-09, as the web\'s Running tab and run view; GET /api/agent/plane/agents/:id and /activity'],
   ['the Account page names Phoenix as the source of mark, candles, funding and orders and CoinGecko as the spot source, and shows the version from app.json', 'the design said candles came from CoinGecko (they are Phoenix mark candles) and showed a sample version 0.2.0'],
   ['Trade and the Markets list offer the top 20 Phoenix markets (agent markets first) with their Phoenix logos; the market picker lists them in a scroll box', 'operator request 2026-12-09 (the web offers 50); agents keep SOL, BTC, ETH and HYPE'],
+  ['the deploy page\'s Available and its 25/50/100 % buttons use the account\'s free USDC plus its wallet\'s USDC instead of the prototype\'s 1,000 USDC wallet', 'dApp Store review 2026-12-11: Demo Mode showed 2,000 USDC available on a 1,000 USDC demo account'],
+  ['the Markets tab shows its data sources (Data by CoinGecko, Market & funding Phoenix) under the PnL and Agents panels instead of after the last market', 'operator request 2026-12-11'],
+  ['the Account page lists Terms of use and Privacy policy above App version; each opens its page on sol.4lpha.tech', 'operator 2026-12-11: the dApp Store Developer Agreement (section 2.1) asks for both inside the app'],
+  ['Grid\'s hire page (Ask AI setup and its alternatives) shows Win rate, Median 30d and Worst 30d of the 30-day windows instead of Backtest APR and Net over 330 days', 'Fable re-audit 2026-12-11: CLAUDE.md Honest numbers (Grid shows a distribution, never a single backtest return), as the marketplace Grid cards since 2026-12-09'],
+  ['the Demo mode and alert switches lay out as flex boxes; Assets Today and All time take their tone from their sign; error toasts show the warning icon; position cards label the margin ratio as an estimate', 'Fable audit 2026-12-11: the switch knob sat below its track, a loss showed in green, an error showed a green check, and the ratio uses Phoenix\'s first tier'],
+  ['toasts span the screen inside 16 px margins, wrap their text, and stay up 2.5 to 7 seconds by length instead of a one-line pill from the center for 2 seconds', 'dApp Store review 2026-12-11: the pill started at the center of the screen and cut its text off'],
   ['Grid cards show Win rate, Median 30d and Worst 10% and a histogram of the 30-day windows instead of Backtest APR, 330D Return, Min. Invest. and the equity line', 'operator request 2026-12-09 and CLAUDE.md Honest numbers (Grid: a distribution, never a single return); labels as on the web\'s Grid backtest tab'],
 ]
 
@@ -90,6 +96,42 @@ const TEMPLATE_PATCHES = [
   // real app version (app.json) instead of the design's sample
   ['Prices and candles: CoinGecko. Mark, funding, orders: Phoenix.', 'Mark, candles, funding, orders: Phoenix. Spot price: CoinGecko.'],
   ['<span class="num t13 mut">0.2.0</span>', `<span class="num t13 mut">${JSON.parse(readFileSync(join(ROOT, 'app.json'), 'utf8')).expo.version}</span>`],
+  // Fable audit 2026-12-11: Today and All time were always green, a loss included
+  [
+    '<span class="num pos">{{ v.today }}</span><span class="mut" style="margin-left:12px">All time</span> <span class="num pos">{{ v.allTime }}</span>',
+    '<span class="num {{ v.todayCls }}">{{ v.today }}</span><span class="mut" style="margin-left:12px">All time</span> <span class="num {{ v.allTimeCls }}">{{ v.allTime }}</span>',
+  ],
+  // Fable re-audit 2026-12-11: Grid's hire page led with one backtest return; it leads with the win rate, as the cards do
+  [
+    '<span class="t11 mut dotl" style="align-self:flex-start">Backtest APR</span><span class="num {{ v.ai.aprCls }}"',
+    '<span class="t11 mut dotl" style="align-self:flex-start">{{ v.ai.hl }}</span><span class="num {{ v.ai.aprCls }}"',
+  ],
+  [
+    'Backtest APR <span class="num w6 {{ x.aprCls }}">{{ x.apr }}</span></span><span class="t12 mut"><span>{{ x.rl }} </span>',
+    '{{ x.hl }} <span class="num w6 {{ x.aprCls }}">{{ x.apr }}</span></span><span class="t12 mut"><span>{{ x.rl }} </span>',
+  ],
+  // Fable audit 2026-12-11: an error toast showed the green check
+  [
+    '<div class="toast2"><i class="ic i-ok pos" style="width:18px;height:18px;" aria-hidden="true"></i>{{ v.toast }}</div>',
+    '<div class="toast2"><i class="ic {{ v.toastIco }}" style="width:18px;height:18px;" aria-hidden="true"></i>{{ v.toast }}</div>',
+  ],
+  // operator 2026-12-11: on the Markets tab the data sources (CoinGecko, Phoenix) sit under the PnL and Agents panels,
+  // above the list, instead of after its last row
+  [
+    '<div class="fx ai jb" style="padding:14px 16px 20px"><span class="attr"><img src="/_blob/bae378a0081210a4069503c2c72bef91" alt="" style="width:14px;height:14px;border-radius:50%;flex:none;display:block;">Data by CoinGecko</span><span class="attr">Market &amp; funding<img src="/_blob/7223cdbd3f3c79c9b52253c054578040" alt="Phoenix" style="width:14px;height:14px;border-radius:2px;flex:none;display:block;"></span></div></div><button class="launch"',
+    '</div><button class="launch"',
+  ],
+  [
+    '<div class="fx ai t12 mut" style="padding:12px 16px 4px;gap:12px"><span class="f1">Market / Vol</span>',
+    '<div class="fx ai jb" style="padding:12px 16px 0"><span class="attr"><img src="/_blob/bae378a0081210a4069503c2c72bef91" alt="" style="width:14px;height:14px;border-radius:50%;flex:none;display:block;">Data by CoinGecko</span><span class="attr">Market &amp; funding<img src="/_blob/7223cdbd3f3c79c9b52253c054578040" alt="Phoenix" style="width:14px;height:14px;border-radius:2px;flex:none;display:block;"></span></div><div class="fx ai t12 mut" style="padding:12px 16px 4px;gap:12px"><span class="f1">Market / Vol</span>',
+  ],
+  // operator 2026-12-11: the dApp Store Developer Agreement (2.1) asks for the privacy policy and terms inside the app
+  [
+    '<div class="row press" style="min-height:62px;width:100%;text-align:left"><i class="ic i-info mut" style="width:22px;height:22px;" aria-hidden="true"></i><div class="f1"><div class="t15 w5">App version</div>',
+    '<button class="row press" style="min-height:62px;width:100%;text-align:left" onClick="{{ h.openTerms }}"><i class="ic i-check mut" style="width:22px;height:22px;" aria-hidden="true"></i><div class="f1"><div class="t15 w5">Terms of use</div></div><i class="ic i-ext mut" style="width:20px;height:20px;" aria-hidden="true"></i></button>' +
+      '<button class="row press" style="min-height:62px;width:100%;text-align:left" onClick="{{ h.openPrivacy }}"><i class="ic i-shield mut" style="width:22px;height:22px;" aria-hidden="true"></i><div class="f1"><div class="t15 w5">Privacy policy</div></div><i class="ic i-ext mut" style="width:20px;height:20px;" aria-hidden="true"></i></button>' +
+      '<div class="row press" style="min-height:62px;width:100%;text-align:left"><i class="ic i-info mut" style="width:22px;height:22px;" aria-hidden="true"></i><div class="f1"><div class="t15 w5">App version</div>',
+  ],
   // the signed-in wallet's own name and address instead of the design's ken.skr; the Seeker badges and
   // the Seeker Genesis Token line only when that is true (not checked yet for a real wallet)
   ['">K</span><span class="t16 w6">ken.skr</span><span class="badge sk" style="height:20px;font-size:11px;padding:0 7px">Seeker</span>', '">{{ v.me.ini }}</span><span class="t16 w6">{{ v.me.name }}</span><sc-if value="{{ v.me.seeker }}" hint-placeholder-val="{{ true }}"><span class="badge sk" style="height:20px;font-size:11px;padding:0 7px">Seeker</span></sc-if>'],
@@ -137,6 +179,11 @@ function patchTemplate(file, html) {
     if (html.split(from).length - 1 !== count) throw new Error(`template anchor not found ${count} time(s): ${from}`)
     html = html.split(from).join(to)
   }
+  {
+    const from = '<div class="lbl">Margin ratio</div>'
+    if (!html.includes(from)) throw new Error('template anchor not found: ' + from)
+    html = html.split(from).join('<div class="lbl">Est. margin ratio</div>')
+  }
   for (const [start, end, replacement] of TEMPLATE_RANGES) {
     if (html.split(start).length !== 2) throw new Error(`template range start not found once: ${start.slice(0, 60)}`)
     const i = html.indexOf(start)
@@ -159,7 +206,14 @@ let liveImports = new Set()
 let priceChartDone = false
 const LIVE_SVGS = { 'Basis in basis points over time': 'BasisChart', 'Funding rate history': 'FundingChart' }
 
-const CSS_OVERRIDES = [['.ot button', 'text-align:center']]
+const CSS_OVERRIDES = [
+  ['.ot button', 'text-align:center'],
+  // dApp Store review 2026-12-11: the toast pill sat at left:50% (its translateX(-50%) was lost to the
+  // enter motion) and its one-line text was clipped; it now spans the screen inside 16 px margins and wraps
+  ['.toast2', 'left:16px;right:16px;transform:none;white-space:normal;justify-content:center;border-radius:12px'],
+  // Fable audit 2026-12-11: the switch knob sat below its track (an inline knob in a centred line box)
+  ['.sw', 'display:flex'],
+]
 
 const sha = (s) => createHash('sha256').update(s).digest('hex')
 const read = (f) => readFileSync(join(SRC, f), 'utf8')
@@ -734,6 +788,8 @@ function liveLogic(code) {
   swap('  componentDidMount() {\n', "  componentDidMount() {\n    this.unsubBack = onHardwareBack(() => this.hwBack());\n    this.unsubLive = subscribeMarket((m) => this.liveUpdate(m));\n    wantMarket(this.cur());\n    // the wallet the user signed in with comes back after a restart; a disconnect in the wallet signs out\n    this.unsubWallet = onWalletAddress((a) => { const c = this.cur(); if (a && c.auth === 'guest' && !c.demo) this.setState({ auth: 'in', realWallet: a }); else if (!a && c.realWallet) this.setState({ auth: 'guest', realWallet: null, stack: [], tab: 'markets' }); });\n")
   swap('componentWillUnmount() { clearInterval(this.iv); (this.tm || []).forEach(clearTimeout); }', 'componentWillUnmount() { clearInterval(this.iv); (this.tm || []).forEach(clearTimeout); if (this.unsubLive) this.unsubLive(); }\n  componentDidUpdate() { wantMarket(this.cur()); }')
   swap("h.retry = () => { this.setState({ data: 'loading' }); this.later(() => this.setState({ data: 'live' }), 900); };", "h.retry = () => { this.setState({ data: 'loading' }); marketRetry(); };")
+  // the Account page's Terms of use and Privacy policy rows (TEMPLATE_PATCHES) open the live pages
+  swap("h.retry = () => { this.setState({ data: 'loading' }); marketRetry(); };", "h.retry = () => { this.setState({ data: 'loading' }); marketRetry(); };\n    h.openTerms = () => openLink('https://sol.4lpha.tech/terms'); h.openPrivacy = () => openLink('https://sol.4lpha.tech/privacy');")
   // order book
   range('const tick = tm.mark * 0.00007; const unit = 1600 / tm.mark;', 'v.asks = mk(1).reverse(); v.bids = mk(-1);', 'const lb = liveBook(s.sym, (n) => this.px(s.sym, n), (n) => fmt(n, MK[s.sym].sdp > 2 ? 3 : 1)); v.asks = lb.asks; v.bids = lb.bids;')
   // next funding: hourly settlement
@@ -748,6 +804,28 @@ function liveLogic(code) {
   swap("v.tf = {}; ['15m', '1H', '4H', '1D'].forEach((x) => { v.tf[x] = s.tf === x ? 'on' : ''; });", "v.tf = {}; ['15m', '1H', '4H', '1D'].forEach((x) => { v.tf[x] = s.tf === x ? 'on' : ''; });\n    v.chart = { sym: s.dsym, tf: s.tf }; v.basis = liveBasisStats(s.dsym); v.staleAgo = liveAgeText(); v.errSub = liveErrorText();")
   // the push preview after an alert showed fixture numbers
   swap('this.later(() => this.setState({ heads: true }), 2600);', '/* push preview off until alerts are real */')
+  // Fable re-audit 2026-12-11: Grid's hire page shows the 30-day window distribution (win rate, median, worst) instead
+  // of the 330-day backtest APR and net return
+  swap(
+    "pick: s.aiPicked && sv.i === 0, apr: rPct(R.apr, true), aprCls: tone(R.apr), rLabel: R.mean != null ? 'Mean 30-day PnL' : 'Max drawdown', rVal: R.mean != null ? rPct(R.mean, true) : rPct(R.dd),",
+    "pick: s.aiPicked && sv.i === 0, hl: s.strat === 'grid' ? 'Win rate' : 'Backtest APR', apr: s.strat === 'grid' ? (R.win != null ? rPct(R.win) : '--') : rPct(R.apr, true), aprCls: s.strat === 'grid' ? '' : tone(R.apr),\n        rLabel: s.strat === 'grid' ? 'Median 30d' : R.mean != null ? 'Mean 30-day PnL' : 'Max drawdown', rVal: s.strat === 'grid' ? (R.median != null ? rPct(R.median, true) : '--') : R.mean != null ? rPct(R.mean, true) : rPct(R.dd),",
+  )
+  swap(
+    "{ l: 'Net over 330 days', v: rPct(R.net, true), c: tone(R.net) }, ",
+    "{ l: 'Worst 30d', v: R.worst != null ? rPct(R.worst, true) : '--', c: tone(R.worst) }, ",
+  )
+  swap(
+    "apr: rPct(o.x.apr, true), aprCls: tone(o.x.apr),\n        rl: o.x.mean != null ? 'Mean 30-day PnL' : 'Max drawdown', rv: o.x.mean != null ? rPct(o.x.mean, true) : rPct(o.x.dd),",
+    "hl: s.strat === 'grid' ? 'Win rate' : 'Backtest APR', apr: s.strat === 'grid' ? (o.x.win != null ? rPct(o.x.win) : '--') : rPct(o.x.apr, true), aprCls: s.strat === 'grid' ? '' : tone(o.x.apr),\n        rl: s.strat === 'grid' ? 'Median 30d' : o.x.mean != null ? 'Mean 30-day PnL' : 'Max drawdown', rv: s.strat === 'grid' ? (o.x.median != null ? rPct(o.x.median, true) : '--') : o.x.mean != null ? rPct(o.x.mean, true) : rPct(o.x.dd),",
+  )
+  // Fable audit 2026-12-11: a toast that reports an error shows the warning icon
+  swap('  toast(msg) {\n    const n = this.cur().toastN + 1;\n    this.setState({ toast: msg, toastN: n });', '  toast(msg, bad) {\n    const n = this.cur().toastN + 1;\n    this.setState({ toast: msg, toastBad: !!bad, toastN: n });')
+  swap('v.toastOn = !!s.toast;', "v.toastOn = !!s.toast; v.toastIco = s.toastBad ? 'i-warn negt' : 'i-ok pos';")
+  // dApp Store review 2026-12-11: a toast stays up long enough to read (2.5 s, plus about 60 ms a character, at most 7 s)
+  swap(
+    'this.later(() => { if (this.cur().toastN === n) this.setState({ toast: null }); }, 2000);',
+    'this.later(() => { if (this.cur().toastN === n) this.setState({ toast: null }); }, Math.min(7000, Math.max(2500, 1200 + 60 * String(msg).length)));',
+  )
   // marketplace: backtests checked against the web's catalog, Running from the plane, Grid distribution
   code = withWebBacktests(code)
   swap('const running = s.agents.filter((a) => a.strat === st && a.market === mk).length;', 'const running = liveRunning(st, mk);')
@@ -774,7 +852,7 @@ function liveLogic(code) {
   // a real wallet's account is not read yet (that needs a plane session): its totals show --, not the
   // design's numbers or a zero that could be false
   swap('const total = s.hasAccount ? wallet + avail + posVal + agEq : 412.6;', 'const unread = !!s.realWallet && !s.demo; const total = s.hasAccount ? wallet + avail + posVal + agEq : unread ? NaN : 412.6;')
-  swap('v.today = H(sUsd(posPnl * 0.37 + agPnl * 0.12)); v.allTime = H(sUsd(posPnl + agPnl));', "v.today = H(unread ? '--' : sUsd(posPnl * 0.37 + agPnl * 0.12)); v.allTime = H(unread ? '--' : sUsd(posPnl + agPnl));\n    v.sampleActivity = !unread;\n    v.me = s.realWallet ? { name: shortAddress(s.realWallet), ini: s.realWallet.charAt(0), addr: shortAddress(s.realWallet), seeker: false, sgtLine: '' } : { name: 'ken.skr', ini: 'K', addr: '7xKp\\u2026q9Zd', seeker: true, sgtLine: 'Seeker wallet. Holds a Seeker Genesis Token.' };")
+  swap('v.today = H(sUsd(posPnl * 0.37 + agPnl * 0.12)); v.allTime = H(sUsd(posPnl + agPnl));', "v.today = H(unread ? '--' : sUsd(posPnl * 0.37 + agPnl * 0.12)); v.allTime = H(unread ? '--' : sUsd(posPnl + agPnl));\n    v.todayCls = unread ? '' : tone(posPnl * 0.37 + agPnl * 0.12); v.allTimeCls = unread ? '' : tone(posPnl + agPnl);\n    v.sampleActivity = !unread;\n    v.me = s.realWallet ? { name: shortAddress(s.realWallet), ini: s.realWallet.charAt(0), addr: shortAddress(s.realWallet), seeker: false, sgtLine: '' } : { name: 'ken.skr', ini: 'K', addr: '7xKp\\u2026q9Zd', seeker: true, sgtLine: 'Seeker wallet. Holds a Seeker Genesis Token.' };")
   swap('const parts = s.hasAccount ? [wallet, avail, posVal, agEq] : [412.6, 0, 0, 0];', 'const parts = s.hasAccount ? [wallet, avail, posVal, agEq] : unread ? [NaN, NaN, NaN, NaN] : [412.6, 0, 0, 0];')
   swap('v.mPnl = H(sUsd(posPnl * 0.37 + agPnl * 0.12));', "v.mPnl = H(!!s.realWallet && !s.demo ? '--' : sUsd(posPnl * 0.37 + agPnl * 0.12));")
   // operator 2026-12-10 (smoothness): numbers are formatted without toLocaleString, which Hermes runs
@@ -801,6 +879,13 @@ function liveLogic(code) {
   swap("    [0, 25, 50, 75, 100].forEach((p) => { h['pct_' + p] = () => this.setState({ marginStr: (Math.floor(this.avail(S()) * p) / 100).toFixed(2) }); });", "    [0, 25, 50, 75, 100].forEach((p) => { h['pct_' + p] = () => this.setState({ marginStr: (Math.floor(this.avail(S()) * p) / 100).toFixed(2) }); });\n    h.marginPct = (e) => { let p = num(e.target.value); [0, 25, 50, 75, 100].forEach((m) => { if (Math.abs(p - m) <= 2) p = m; }); this.setState({ marginStr: (Math.floor(this.avail(S()) * p) / 100).toFixed(2) }); };\n    h.levDrag = (e) => this.setState({ levDraft: Math.max(1, Math.min(MK[S().sym].max, Math.round(num(e.target.value)))) });")
   // operator 2026-12-10: mainnet agents take 10 to 20 USDC; in Demo Mode there is no maximum beyond the
   // demo USDC available (the web's demo plane has no 20 USDC ceiling either), the minimum stays 10
+  // dApp Store review 2026-12-11: the deploy page's Available is the account's own free USDC plus its wallet's
+  // USDC (the demo plane starts an agent from both, main account first), not the prototype's fixed 1,000 wallet
+  swap(
+    "const guestD = s.auth === 'guest'; const availUsd = guestD ? 0 : wallet + avail;",
+    "const guestD = s.auth === 'guest'; const acctA = this.acctOn(s) ? accountView() : null;\n    const availUsd = guestD ? 0 : acctA ? (isFinite(acctA.wallet) ? acctA.wallet : 0) + (isFinite(acctA.avail) ? Math.max(0, this.avail(s)) : 0) : wallet + avail;",
+  )
+  swap("h['mp_' + p] = () => this.setState({ mAmt: (WALLET0 * p / 100).toFixed(2) });", "h['mp_' + p] = () => this.setState({ mAmt: (Math.floor((this._capA || AGENT_MAX) * p) / 100).toFixed(2) });")
   swap('const pctA = Math.max(0, Math.min(100, amt / AGENT_MAX * 100));', 'const capA = s.demo ? Math.max(AGENT_MIN, Math.floor(availUsd * 100) / 100) : AGENT_MAX; this._capA = capA;\n    const pctA = Math.max(0, Math.min(100, amt / capA * 100));')
   swap("if (amt > AGENT_MAX) err = 'Agents take at most ' + AGENT_MAX + ' USDC.';", "if (!s.demo && amt > AGENT_MAX) err = 'Agents take at most ' + AGENT_MAX + ' USDC.';")
   swap("maxT: AGENT_MAX.toFixed(2) + ' USDC',", "maxT: (s.demo ? fmt(capA, 2) : AGENT_MAX.toFixed(2)) + ' USDC',")
@@ -823,6 +908,13 @@ function liveLogic(code) {
   code = sigmaLogic(code)
   // Demo Mode (scripts/patches/demo.mjs)
   code = demoLogic(code)
+  // every error a catch reports, and the wallet's own error at sign-in, toasts with the warning icon
+  {
+    const err = 'this.toast(String((e && e.message) || e))'
+    if (!code.includes(err)) throw new Error('error toast anchor not found')
+    code = code.split(err).join('this.toast(String((e && e.message) || e), true)')
+    swap('else if (r.error) this.toast(r.error);', 'else if (r.error) this.toast(r.error, true);')
+  }
   return code
 }
 
@@ -846,7 +938,7 @@ function logicFile(name, srcName, src, compiled) {
 /* eslint-disable */
 import React from 'react'
 import { render${name} } from './${name}View'
-${name === 'Main' ? `import { onWalletAddress, shortAddress, walletSignIn, walletSignOut } from '../../live/wallet'\nimport { onHardwareBack } from '../../live/device'\nimport { groupFixed } from '../../live/format'\nimport { holdLive, liveHeldFor } from '../../live/hold'\nimport { bindMarketTable, dashNaN, liveAgeText, liveBasisStats, liveBook, liveBookRatio, liveErrorText, liveFundingRows, liveRunAgent, liveRunCard, liveRunDeploy, liveRunning, liveRuns, tradeSymbols, liveMkt, marketRetry, secsToNextHour, subscribeMarket, wantMarket } from '../../live/market'\n` : ''}
+${name === 'Main' ? `import { onWalletAddress, shortAddress, walletSignIn, walletSignOut } from '../../live/wallet'\nimport { onHardwareBack, openLink } from '../../live/device'\nimport { groupFixed } from '../../live/format'\nimport { holdLive, liveHeldFor } from '../../live/hold'\nimport { bindMarketTable, dashNaN, liveAgeText, liveBasisStats, liveBook, liveBookRatio, liveErrorText, liveFundingRows, fundingAvgApr, liveRunAgent, liveRunCard, liveRunDeploy, liveRunning, liveRuns, tradeSymbols, liveMkt, marketRetry, secsToNextHour, subscribeMarket, wantMarket } from '../../live/market'\n` : ''}
 ${code}
 `
 }
