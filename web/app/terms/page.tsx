@@ -295,10 +295,6 @@ const sections: LegalSection[] = [
           intellectual property claims. To the extent the law allows, sections 15 and 16 also protect them. The app
           store&apos;s own terms apply to your download.
         </p>
-        <p>
-          If you turn on notifications, the app sends alerts about markets and your agents. Alerts can arrive late or not at
-          all, so do not rely on them alone. You can turn them off in your device settings at any time.
-        </p>
       </>
     ),
   },

@@ -12,7 +12,7 @@ export const LEGAL = {
   /** Courts or arbitration forum for disputes. */
   disputeVenue: "the courts of Singapore",
   /** The date both documents take effect, for example "15 December 2026". */
-  effectiveDate: "10 December 2026",
+  effectiveDate: "12 December 2026",
   /** How long agent, operation and activity records are kept after an agent ends. */
   recordRetention: "12 months after the agent ends",
   /** How soon off-chain data is deleted after a verified deletion request, for example "30 days". */

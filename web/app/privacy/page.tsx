@@ -161,10 +161,6 @@ const sections: LegalSection[] = [
             <strong>Google Fonts</strong>: our website loads its typeface from Google, which receives your IP address and
             browser details when the page loads.
           </li>
-          <li>
-            <strong>Notification services</strong>: if you turn on notifications in the Android app, a push delivery service
-            (such as Firebase Cloud Messaging) receives your device&apos;s push token and the alert text.
-          </li>
         </ul>
         <p>
           We may also share data when the law requires it, to protect the rights and safety of our users or of 4lpha, or as
@@ -206,7 +202,6 @@ const sections: LegalSection[] = [
           <li>Disconnect your wallet or sign out at any time.</li>
           <li>Revoke an agent&apos;s permission and withdraw your funds at any time.</li>
           <li>Delete your Sigma chats in the app, or clear your browser&apos;s site data.</li>
-          <li>Turn off notifications in your device settings.</li>
         </ul>
         <p>
           To ask for a copy of your data or for its deletion, email {LEGAL.contactEmail} with your wallet address. We may ask
