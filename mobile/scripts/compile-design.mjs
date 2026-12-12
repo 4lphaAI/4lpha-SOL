@@ -55,6 +55,11 @@ const ADAPTATIONS = [
   ['Grid\'s hire page (Ask AI setup and its alternatives) shows Win rate, Median 30d and Worst 30d of the 30-day windows instead of Backtest APR and Net over 330 days', 'Fable re-audit 2026-12-11: CLAUDE.md Honest numbers (Grid shows a distribution, never a single backtest return), as the marketplace Grid cards since 2026-12-09'],
   ['the Demo mode and alert switches lay out as flex boxes; Assets Today and All time take their tone from their sign; error toasts show the warning icon; position cards label the margin ratio as an estimate', 'Fable audit 2026-12-11: the switch knob sat below its track, a loss showed in green, an error showed a green check, and the ratio uses Phoenix\'s first tier'],
   ['toasts span the screen inside 16 px margins, wrap their text, and stay up 2.5 to 7 seconds by length instead of a one-line pill from the center for 2 seconds', 'dApp Store review 2026-12-11: the pill started at the center of the screen and cut its text off'],
+  ['the hire page\'s first tab is Presets: the Analyze button, its "AI pick" badge and "AI read" line are dropped, as is the AI pick badge on marketplace cards', 'Fable audit 2026-12-12: Analyze waited 1.6 s and always picked the first setup with fixed text, which reads as an AI result it is not (dApp Store misleading-content rule)'],
+  ['toasts that only inform (Demo deposits, signed-out funds) show the info icon', 'Fable audit 2026-12-12: an informational or refused action showed the success tick'],
+  ['the Markets PnL card says "1 position open" in the singular', 'Fable audit 2026-12-12'],
+  ['the agent page\'s Open orders tab says resting orders are not shown in the app yet; the chat input has no plus icon; activity rows show a signature only when there is one, without a link icon; Sigma threads open at their end and follow new messages; the Arbitrage guide says the agent signed the swap', 'Fable re-audit 2026-12-12'],
+  ['generated views take their SVG group from runtime/svg (opacity pushed to the children)', 'react-native-svg 15.16.0 GroupView crashes with Underflow in restore when a group fades from below 1 to 1 and back (the Grid quick guide)'],
   ['Grid cards show Win rate, Median 30d and Worst 10% and a histogram of the 30-day windows instead of Backtest APR, 330D Return, Min. Invest. and the equity line', 'operator request 2026-12-09 and CLAUDE.md Honest numbers (Grid: a distribution, never a single return); labels as on the web\'s Grid backtest tab'],
 ]
 
@@ -137,6 +142,22 @@ const TEMPLATE_PATCHES = [
   ['">K</span><span class="t16 w6">ken.skr</span><span class="badge sk" style="height:20px;font-size:11px;padding:0 7px">Seeker</span>', '">{{ v.me.ini }}</span><span class="t16 w6">{{ v.me.name }}</span><sc-if value="{{ v.me.seeker }}" hint-placeholder-val="{{ true }}"><span class="badge sk" style="height:20px;font-size:11px;padding:0 7px">Seeker</span></sc-if>'],
   ['<span class="eb">Wallet</span><span class="badge sk"><i class="ic i-check " style="width:14px;height:14px;" aria-hidden="true"></i>Seeker</span>', '<span class="eb">Wallet</span><sc-if value="{{ v.me.seeker }}" hint-placeholder-val="{{ true }}"><span class="badge sk"><i class="ic i-check " style="width:14px;height:14px;" aria-hidden="true"></i>Seeker</span></sc-if>'],
   ['<div class="t26 w6" style="letter-spacing:-.01em">ken.skr</div><div class="fx ai g8 num t13 mut" style="margin-top:4px">7xKp…q9Zd', '<div class="t26 w6" style="letter-spacing:-.01em">{{ v.me.name }}</div><div class="fx ai g8 num t13 mut" style="margin-top:4px">{{ v.me.addr }}'],
+  // Fable re-audit 2026-12-12: an agent's Open orders tab says what it can show; the chat input's plus icon had no
+  // action; activity rows had a link icon that opened nothing; the agent's limit is said the owner-only way
+  ['<div class="t13 mut" style="max-width:280px">Arbitrage holds spot and a short. It keeps no resting orders.</div>', '<div class="t13 mut" style="max-width:280px">Resting orders are not shown in the app yet.</div>'],
+  ['<i class="ic i-plus mut" style="width:20px;height:20px;" aria-hidden="true"></i><input aria-label="Message Sigma"', '<input aria-label="Message Sigma"', 2],
+  ['<span class="fx ai g4 num t12 mut">{{ e.hsh }}<i class="ic i-ext " style="width:14px;height:14px;" aria-hidden="true"></i></span>', '<span class="fx ai g4 num t12 mut">{{ e.hsh }}</span>'],
+  ['Hire one and it trades for you. It can never withdraw.', 'Hire one and it trades for you. Only your wallet can withdraw.'],
+  // Fable audit 2026-12-12: no AI result where none is computed. The first tab lists the backtested setups (Presets);
+  // the Analyze button, its thinking line, the AI pick badges and the AI read line are dropped.
+  ['>Ask AI</button>', '>Presets</button>'],
+  ['<i class="ic i-sparkle " style="width:16px;height:16px;" aria-hidden="true"></i></span><sc-if value="{{ v.dep.idle }}" hint-placeholder-val="{{ true }}"><span class="t13 mut" style="line-height:1.5">{{ v.dep.intro }}</span></sc-if><sc-if value="{{ v.dep.busy }}" hint-placeholder-val="{{ false }}"><span class="fx ai g8 t13 mut" style="min-height:28px"><span class="dots"><i></i><i></i><i></i></span><span>{{ v.dep.thinking }}</span></span></sc-if></div><button class="btn btn-s press" style="height:48px;font-size:15px" disabled="{{ v.dep.busy }}" onClick="{{ h.analyze }}">{{ v.dep.analyze }}</button>', '<i class="ic i-info " style="width:16px;height:16px;" aria-hidden="true"></i></span><span class="t13 mut" style="line-height:1.5">{{ v.dep.intro }}</span></div>'],
+  ['<sc-if value="{{ v.ai.pick }}" hint-placeholder-val="{{ false }}"><span class="tag sk rise" style="height:18px;font-size:10px;padding:0 6px">AI pick</span></sc-if>', ''],
+  ['<sc-if value="{{ m.isPick }}" hint-placeholder-val="{{ true }}"><span class="tag sk" style="height:18px;font-size:10px;padding:0 6px">AI pick</span></sc-if>', '', 2],
+  ['<sc-if value="{{ v.ai.hasRead }}" hint-placeholder-val="{{ false }}"><div class="fx col g6"><p style="margin:0;font-size:13px;line-height:1.5">{{ v.ai.read }}</p><span class="t11 mut">{{ v.ai.until }}</span></div></sc-if>', ''],
+  // Fable audit 2026-12-12: the ticket's TP/SL box only where TP/SL go with the order (Demo Mode), or while a draft set it so it can be turned off
+  ['<button class="cb {{ v.tk.tpslCls }}" onClick="{{ h.tpsl }}" style="height:26px"><i class="box"><i class="ic i-check " style="width:12px;height:12px;color:#10200A" aria-hidden="true"></i></i>Take profit / Stop loss</button>', '<sc-if value="{{ v.tk.tpslAvail }}" hint-placeholder-val="{{ true }}"><button class="cb {{ v.tk.tpslCls }}" onClick="{{ h.tpsl }}" style="height:26px"><i class="box"><i class="ic i-check " style="width:12px;height:12px;color:#10200A" aria-hidden="true"></i></i>Take profit / Stop loss</button></sc-if>'],
+  ['<span>{{ v.posCount }} positions open</span>', '<span>{{ v.posLine }}</span>'],
   ['<div class="t13 mut">Seeker wallet. Holds a Seeker Genesis Token.</div>', '<sc-if value="{{ v.me.sgtLine }}" hint-placeholder-val="{{ true }}"><div class="t13 mut">{{ v.me.sgtLine }}</div></sc-if>'],
 ]
 // [start, end, replacement]: replaces the part of the template from start through end
@@ -172,6 +193,12 @@ const TEMPLATE_WRAPS = [
   ],
 ]
 function patchTemplate(file, html) {
+  if (file === 'QuickGuide.dc.html') {
+    // Fable re-audit 2026-12-12: the agent key signs an Arbitrage swap, not the owner
+    const from = "text: 'You signed the swap'"
+    if (html.split(from).length !== 2) throw new Error('quick guide anchor not found once: ' + from)
+    return html.split(from).join("text: 'The agent signed the swap'")
+  }
   if (file !== 'Main.dc.html') return html
   html = sigmaTemplate(html)
   html = demoTemplate(html)
@@ -723,7 +750,8 @@ function viewFile(name, srcName, src, compiled) {
   const comps = compiled.components.map((c) => `import { ${c}Logic } from './${c}Logic'\n`).join('')
   return `${header(srcName, sha(src))}// @ts-nocheck
 import React from 'react'
-import { Circle, ClipPath, Defs, G, Line, LinearGradient, Path, Polygon, Polyline, Rect, Stop, Text as SvgText, TSpan } from 'react-native-svg'
+import { Circle, ClipPath, Defs, Line, LinearGradient, Path, Polygon, Polyline, Rect, Stop, Text as SvgText, TSpan } from 'react-native-svg'
+import { G } from '../runtime/svg'
 import { E, X, R, Ic, Img, SvgE, Pet, Launch } from '../runtime/E'
 ${compiled.live.length ? `import { ${compiled.live.join(', ')} } from '../../live/charts'\n` : ''}${comps}
 export function render${name}(ctx: any) {
@@ -819,8 +847,14 @@ function liveLogic(code) {
     "hl: s.strat === 'grid' ? 'Win rate' : 'Backtest APR', apr: s.strat === 'grid' ? (o.x.win != null ? rPct(o.x.win) : '--') : rPct(o.x.apr, true), aprCls: s.strat === 'grid' ? '' : tone(o.x.apr),\n        rl: s.strat === 'grid' ? 'Median 30d' : o.x.mean != null ? 'Mean 30-day PnL' : 'Max drawdown', rv: s.strat === 'grid' ? (o.x.median != null ? rPct(o.x.median, true) : '--') : o.x.mean != null ? rPct(o.x.mean, true) : rPct(o.x.dd),",
   )
   // Fable audit 2026-12-11: a toast that reports an error shows the warning icon
-  swap('  toast(msg) {\n    const n = this.cur().toastN + 1;\n    this.setState({ toast: msg, toastN: n });', '  toast(msg, bad) {\n    const n = this.cur().toastN + 1;\n    this.setState({ toast: msg, toastBad: !!bad, toastN: n });')
-  swap('v.toastOn = !!s.toast;', "v.toastOn = !!s.toast; v.toastIco = s.toastBad ? 'i-warn negt' : 'i-ok pos';")
+  swap('  toast(msg) {\n    const n = this.cur().toastN + 1;\n    this.setState({ toast: msg, toastN: n });', '  toast(msg, bad) {\n    const n = this.cur().toastN + 1;\n    this.setState({ toast: msg, toastBad: bad || false, toastN: n });')
+  swap('v.toastOn = !!s.toast;', "v.toastOn = !!s.toast; v.toastIco = s.toastBad === 'info' ? 'i-info mut' : s.toastBad ? 'i-warn negt' : 'i-ok pos';")
+  // Fable audit 2026-12-12: honest intro for the Presets tab, and the TP/SL box only where it works
+  swap("intro: 'Analyze reads trend, volatility and funding on ' + s.dmkt + '-PERP and picks from the setups below.',", "intro: 'Backtested setups for ' + s.dmkt + '-PERP. Pick one, check it in Manual, then hire.',")
+  swap("tpsl: s.tpsl, tpslCls: s.tpsl ? 'on' : '',", "tpsl: s.tpsl, tpslAvail: !!s.demo || !!s.tpsl, tpslCls: s.tpsl ? 'on' : '',")
+  // Fable re-audit 2026-12-12: the owner-only wording for withdrawals (CLAUDE.md custody)
+  swap("'-PERP for you. It can never withdraw.'", "'-PERP for you. Only your wallet can withdraw.'")
+  swap('the agent can trade but can never withdraw.', 'the agent can trade; only your wallet can withdraw.')
   // dApp Store review 2026-12-11: a toast stays up long enough to read (2.5 s, plus about 60 ms a character, at most 7 s)
   swap(
     'this.later(() => { if (this.cur().toastN === n) this.setState({ toast: null }); }, 2000);',

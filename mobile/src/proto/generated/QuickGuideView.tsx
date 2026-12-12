@@ -3,7 +3,8 @@
 // Do not edit by hand: change the design or the compiler and run npm run design:compile.
 // @ts-nocheck
 import React from 'react'
-import { Circle, ClipPath, Defs, G, Line, LinearGradient, Path, Polygon, Polyline, Rect, Stop, Text as SvgText, TSpan } from 'react-native-svg'
+import { Circle, ClipPath, Defs, Line, LinearGradient, Path, Polygon, Polyline, Rect, Stop, Text as SvgText, TSpan } from 'react-native-svg'
+import { G } from '../runtime/svg'
 import { E, X, R, Ic, Img, SvgE, Pet, Launch } from '../runtime/E'
 
 export function renderQuickGuide(ctx: any) {

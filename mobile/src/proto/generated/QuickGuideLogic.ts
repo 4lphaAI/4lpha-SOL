@@ -157,7 +157,7 @@ function arbView(e) {
   const tickAge = hedged ? (e - AT.hedge) % (A_MSH * 8) : -1;
   const FEED = [
     { k: AT.split, tint: C.yldT, text: 'Deposit split', sub: usd(A_AMT * A_BUF) + ' buffer · ' + usd(A_SPOT) + ' for spot' },
-    { k: AT.swap, tint: C.liveT, text: 'You signed the swap', sub: A_QTY.toFixed(4) + ' SOL spot at ' + usd(A_P0) },
+    { k: AT.swap, tint: C.liveT, text: 'The agent signed the swap', sub: A_QTY.toFixed(4) + ' SOL spot at ' + usd(A_P0) },
     { k: AT.hedge, tint: C.warnT, text: 'Short opened', sub: A_QTY.toFixed(4) + ' SOL-PERP · 1x' },
     { k: AT.funding, tint: C.liveT, text: 'Hourly funding', sub: 'longs pay shorts' },
     { k: AT.negative, tint: C.warnT, text: 'Funding turned negative', sub: 'the agent holds and asks you to stop' }

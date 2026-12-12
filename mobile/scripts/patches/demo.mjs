@@ -11,6 +11,7 @@
 // DEMO_ADAPTATIONS rows are appended to src/proto/generated/ADAPTATIONS.md: [change, why].
 
 export const DEMO_ADAPTATIONS = [
+  ['Open positions show Close position alone (no TP/SL button); refused TP/SL toasts show the warning icon; Deposit and Withdraw in Demo Mode say the demo has none, with the info icon; leaving Demo Mode turns the ticket\'s TP/SL off', 'Fable audit 2026-12-12: TP/SL on an open position and Demo deposits ended in a dead end with a success tick'],
   ['After a start, "Open agent" opens the new agent (the public run viewed before is cleared); an agent that gave its account back shows no Pause, Stop or Revoke, and closing its stop result in any way returns to the list', 'Fable re-audit 2026-12-11: a reviewer who viewed a public run then hired saw that run, read only, with no Stop; an ended agent kept its controls'],
   ['The hire page shows the plane\'s answer for the draft (Arbitrage entry rule and 7-day funding; Smart Switch regime, ADX, mode and reason) and Phoenix funding averages over 3, 7 and 30 days, or -- until read; an Arbitrage whose entry rule does not hold cannot be hired and says why', 'Fable audit 2026-12-11: the design showed a fixed ADX and multiples of the current funding rate as history, and Hire Now let a start through that the plane then refused'],
   ['A position opened on this phone shows the leverage of its ticket (blended when added to), its margin (notional at entry / that leverage), ROI (PnL / margin) and the account margin ratio (maintenance margin, half the initial margin at the market maximum leverage, over equity); a position opened elsewhere shows the account leverage as the web does', 'operator 2026-12-11: a 20x order showed as 4.9x (Phoenix is cross margin and keeps no per-position leverage) and Margin, ROI and Margin ratio were always --'],
@@ -91,7 +92,7 @@ export function demoLogic(input) {
       // close that did not happen); live closing comes with Phase A of the owner signing, switched off in this build
       "    if (!this.cur().demo && this.cur().realWallet && (forWhat === 'order' || (forWhat === 'close' && String(this.cur().closeKey).indexOf('a:') === 0))) { if (phaseEnabled('A')) this.liveWrite(forWhat); else this.closeSheet(() => this.toast(SIGNING_OFF_TEXT)); return; }\n" +
       // TP/SL on an open account position has no route on the web either (TP/SL go with a new order)
-      "    if (forWhat === 'tpsl' && String(this.cur().ptKey).indexOf('a:') === 0) { this.closeSheet(() => this.toast('TP/SL on an open position is not available yet. Set them with a new order.')); return; }\n",
+      "    if (forWhat === 'tpsl' && String(this.cur().ptKey).indexOf('a:') === 0) { this.closeSheet(() => this.toast('TP/SL on an open position is not available yet. Set them with a new order.', true)); return; }\n",
   )
   // Owner signing, Phase A (docs/specs/mobile-owner-signing.md; OWNER_PHASE_A is off in this build): a signed-in
   // wallet's order and funds actions reach the owner flows only while the switch is on; otherwise Demo Mode, as before
@@ -109,11 +110,11 @@ export function demoLogic(input) {
   )
   swap(
     "    h.deposit = () => { const c = this.cur(); if (!c.demo && c.realWallet && openFunding('deposit', c.realWallet)) return; this.toast('Deposits are signed in your wallet'); };",
-    "    h.deposit = () => { const c = this.cur(); if (!c.demo && c.realWallet && openFunding('deposit', c.realWallet)) return; this.toast('Deposits are signed in your wallet'); };\n    h.emptyAction = () => { const c = this.cur(); if (c.realWallet && !c.demo && phaseEnabled('A')) h.deposit(); else h.tab_trade(); };",
+    "    h.deposit = () => { const c = this.cur(); if (!c.demo && c.realWallet && openFunding('deposit', c.realWallet)) return; this.toast(c.demo ? 'Demo Mode has no deposits. Exit demo and connect a wallet to deposit USDC.' : 'Deposits are signed in your wallet.', 'info'); };\n    h.emptyAction = () => { const c = this.cur(); if (c.realWallet && !c.demo && phaseEnabled('A')) h.deposit(); else h.tab_trade(); };",
   )
   swap(
     "    h.withdraw = () => this.toast('Withdrawals are signed in your wallet');",
-    "    h.withdraw = () => { const c = this.cur(); if (!c.demo && c.realWallet && openFunding('withdraw', c.realWallet)) return; this.toast('Withdrawals are signed in your wallet'); };",
+    "    h.withdraw = () => { const c = this.cur(); if (!c.demo && c.realWallet && openFunding('withdraw', c.realWallet)) return; this.toast(c.demo ? 'Demo Mode has no withdrawals. Exit demo and connect a wallet to withdraw USDC.' : 'Withdrawals are signed in your wallet.', 'info'); };",
   )
   // the live session (spec section 4): turning Demo Mode on through the mobile session's toDemo, or signing out,
   // forgets the verified session; signing out also clears the cookie jar
@@ -156,7 +157,7 @@ export function demoLogic(input) {
       '  }\n' +
       '  leaveDemo() {\n' +
       "    const w = this.cur().realWallet || (walletSigner() && walletSigner().address) || null;\n" +
-      "    this.setState(w ? { demo: false, auth: 'in', realWallet: w } : { demo: false, auth: 'guest' });\n" +
+      "    this.setState(w ? { demo: false, auth: 'in', realWallet: w, tpsl: false } : { demo: false, auth: 'guest', tpsl: false });\n" +
       '  }\n' +
       '  onAcct(e) {\n' +
       "    if (e === 'demo_ended') { if (this.cur().demo) { demoForget(); this.leaveDemo(); this.toast(DEMO_ENDED_TEXT); } return; }\n" +
@@ -307,7 +308,7 @@ export function demoLogic(input) {
       '  liveReview(kind, key) {\n' +
       "    const s = this.cur(); if (s.demo || !s.realWallet || !phaseEnabled('A')) return;\n" +
       // the phone would turn a TP/SL percent into a price and the review does not show the plane's trigger yet
-      "    if (kind === 'order' && s.tpsl) { this.closeSheet(() => this.toast('TP/SL with a wallet order is not available yet. Turn it off to continue.')); return; }\n" +
+      "    if (kind === 'order' && s.tpsl) { this.closeSheet(() => this.toast('TP/SL with a wallet order is not available yet. Turn it off to continue.', true)); return; }\n" +
       '    const owner = s.realWallet; const signer = walletSigner(); const rid = newReview();\n' +
       "    let draft; if (kind === 'order') draft = this.liveDraft(s); else { const raw = this.posRaw(s, key); if (!raw) return; draft = { symbol: raw.sym, action: 'close', side: 'buy', type: 'market', margin: '', leverage: 1, limitPrice: null, stopLoss: null, takeProfit: null, slippageBps: 100, id: null, postOnly: false }; }\n" +
       '    this.setState({ liveQ: { rid: rid, draft: draft, quote: null, account: null } });\n' +
@@ -342,6 +343,7 @@ export function demoLogic(input) {
       '    const acct = this.acctOn(s) ? accountView() : null; const acctSnap2 = acct ? accountSnapshot() : null;\n' +
       "    v.posList = acctSnap2 ? acctSnap2.positions.map((p) => pv['a:' + p.symbol] || this.acctPosView(s, p)).concat(v.show.p3 ? [pv.p3] : []) : ['p3', 'p1', 'p2'].filter((k2) => v.show[k2]).map((k2) => pv[k2]);\n" +
       '    if (acct) { v.posCount = v.posList.length; v.noPos = v.posList.length === 0; v.hasPos = v.posList.length > 0; }\n' +
+      "    v.posLine = v.posCount + (v.posCount === 1 ? ' position open' : ' positions open');\n" +
       "    v.ordList = acctSnap2 ? acctSnap2.orders.map((o) => this.acctOrdView(s, o)) : v.ordersOn ? [{ icon: ICON.SOL, sym: 'SOL', sideLabel: 'Long 5x', sideCls: 'up', type: 'Limit', part: true, filled: '2.100', total: '3.516 SOL', pct: '59.7', price: '142.20', canCancel: true, cancel: h.cancelOrders }] : [];\n" +
       '    if (acct) {\n' +
       "      const money = (n) => (isFinite(n) ? usd(n) : '--');\n" +
@@ -479,6 +481,13 @@ export function demoTemplate(input) {
     html = html.slice(0, a) + '<sc-for list="{{ v.posList }}" as="pp" hint-placeholder-count="2">' + inner + '</sc-for>' + html.slice(cEnd)
   }
   if (html.includes('v.p1.') || html.includes('v.show.p1')) throw new Error('demo template: a position slot is left')
+  // Fable audit 2026-12-12: TP/SL on an open position has no route yet, so each row shows Close position alone
+  {
+    const row = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn btn-s press" style="height:38px;font-size:14px" onClick="{{ pp.tpslOpen }}">TP/SL</button><button class="btn btn-s press" style="height:38px;font-size:14px" onClick="{{ pp.close }}">Close position</button></div>'
+    const rows = html.split(row).length - 1
+    if (rows < 1) throw new Error('demo template: position TP/SL row not found')
+    html = html.split(row).join('<button class="btn btn-s press" style="height:38px;font-size:14px" onClick="{{ pp.close }}">Close position</button>')
+  }
   // Share PnL card on account positions: the web's share button (its upload-arrow icon and label) at the row's top right.
   const posHead = '<span class="badge {{ pp.sideCls }}">{{ pp.sideLabel }}</span><span class="t12 mut">Cross</span></div>'
   const heads = html.split(posHead).length - 1

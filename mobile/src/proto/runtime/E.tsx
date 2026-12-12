@@ -353,6 +353,14 @@ export function E({ t: tag, c, s, i: index, on, a, children, gs }: EProps) {
   if (r.x.overflowY === 'auto' || r.x.overflowY === 'scroll' || r.x.overflowX === 'auto' || r.x.overflowX === 'scroll') {
     const horizontal = r.x.overflowX === 'auto' || r.x.overflowX === 'scroll'
     const { outer, content } = splitScroll(v)
+    // a column-reverse scroll box (the Sigma threads) starts at its end on the web; keep it there as it grows
+    if (!horizontal && content.flexDirection === 'column-reverse') {
+      return wrap(
+        <EndScroll style={outer} content={content}>
+          {kids}
+        </EndScroll>,
+      )
+    }
     return wrap(
       <ScrollView
         horizontal={horizontal}
@@ -414,6 +422,35 @@ function splitScroll(v: Dict) {
   for (const [k, val] of Object.entries(v)) (CONTENT_KEYS.has(k) ? content : outer)[k] = val
   if (outer.flexDirection) delete outer.flexDirection
   return { outer: outer as ViewStyle, content: content as ViewStyle }
+}
+
+// A scroll box that behaves like the web's flex-direction:column-reverse one: it opens at its end and
+// follows the end when its content grows (a new message, a streamed reply) or its frame shrinks (the
+// keyboard). Fable re-audit 2026-12-12: the Sigma thread stayed put and new messages fell below the fold.
+function EndScroll({ style, content, children }: { style: ViewStyle; content: ViewStyle; children?: ReactNode }) {
+  const ref = useRef<React.ComponentRef<typeof ScrollView>>(null)
+  const shown = useRef(false)
+  const toEnd = () => {
+    ref.current?.scrollToEnd({ animated: shown.current })
+    shown.current = true
+  }
+  return (
+    <ScrollView
+      ref={ref}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      scrollEventThrottle={100}
+      onScroll={onScrollHold}
+      onScrollBeginDrag={onScrollHold}
+      onMomentumScrollBegin={onMomentumHold}
+      onContentSizeChange={toEnd}
+      onLayout={toEnd}
+      style={style}
+      contentContainerStyle={content}
+    >
+      {children}
+    </ScrollView>
+  )
 }
 
 // marker style: "fill the grid cell vertically if no height of your own"

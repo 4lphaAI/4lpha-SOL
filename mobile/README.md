@@ -2,7 +2,7 @@
 
 A native Android app for trading perpetual futures on [Phoenix](https://phoenix.trade), the Solana perps exchange, from your own wallet. It shows live Phoenix markets next to CoinGecko spot prices. You can trade with your wallet through Mobile Wallet Adapter, try everything in Demo Mode with virtual USDC, browse 4lpha's trading agents and ask Sigma, the 4lpha copilot. Your wallet owns your Phoenix account the whole time: 4lpha never holds funds and never asks for a seed phrase.
 
-- **APK:** [download `4lpha-1.0.1.apk`](https://github.com/4lphaAI/4lpha-SOL/releases/download/v1.0.1/4lpha-1.0.1.apk) from the [v1.0.1 release](https://github.com/4lphaAI/4lpha-SOL/releases/tag/v1.0.1) (arm64-v8a and x86_64, so it runs on Seeker, other Android phones and the x86_64 emulator; Android 7 or newer)
+- **APK:** [download `4lpha-1.0.2.apk`](https://github.com/4lphaAI/4lpha-SOL/releases/download/v1.0.2/4lpha-1.0.2.apk) from the [v1.0.2 release](https://github.com/4lphaAI/4lpha-SOL/releases/tag/v1.0.2) (arm64-v8a and x86_64, so it runs on Seeker, other Android phones and the x86_64 emulator; Android 7 or newer)
 - **Demo video (3 min):** `<video link>`
 - **Website:** https://sol.4lpha.tech (the web app the phone talks to)
 

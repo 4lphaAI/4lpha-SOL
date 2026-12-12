@@ -240,7 +240,7 @@ export function agentRow(a: AgentView, acts: Activity[], demo: boolean) {
     settings: rows.filter((r): r is [string, string] => typeof r[1] === 'string' && r[1] !== ''),
     rounds,
     orders: [] as string[][],
-    activity: acts.map((e) => [e.text, ago(e.t), shortKey(e.signature)]),
+    activity: acts.map((e) => [e.text, ago(e.t), e.signature ? shortKey(e.signature) : '']),
     pnlKnown: !!pnl,
     ro: !demo,
     src: a,
