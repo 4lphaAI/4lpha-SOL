@@ -2,7 +2,7 @@
 // SourceRef type mirrors SIGMA-WORKPLAN.md section 3; Luna will re-export from types.ts (see HANDOFF request).
 
 export type SourceRef = {
-  provider: "phoenix" | "hyperliquid" | "4lpha-backtest" | "phoenix-docs";
+  provider: "phoenix" | "hyperliquid" | "4lpha-backtest" | "phoenix-docs" | "coingecko";
   label: string;
   url?: string;
   asOf?: string;
@@ -13,7 +13,7 @@ const URL_KEYS = new Set(["url", "href", "link", "source_url", "website_url", "c
 const LABEL_KEYS = new Set(["label", "name", "title", "description"]);
 const AS_OF_KEYS = new Set(["asOf", "as_of", "timestamp", "updatedAt", "updated_at"]);
 
-const KNOWN_PROVIDERS = new Set<string>(["phoenix", "hyperliquid", "4lpha-backtest", "phoenix-docs"]);
+const KNOWN_PROVIDERS = new Set<string>(["phoenix", "hyperliquid", "4lpha-backtest", "phoenix-docs", "coingecko"]);
 
 function isKnownProvider(v: unknown): v is SourceRef["provider"] {
   return typeof v === "string" && KNOWN_PROVIDERS.has(v);

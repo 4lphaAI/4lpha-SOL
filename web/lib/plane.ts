@@ -4,6 +4,7 @@
 import type { ApiResponse, DraftRequest, DraftResult, Market, Strategy } from "./types";
 import { fixtureGet, fixtureValidate } from "./fixturePlane";
 import { liveCandles, liveFunding, liveMarkets } from "./livePlane";
+import { cgSpotFor } from "./copilot/spot";
 import { liveUniverse } from "./copilot/markets";
 
 export class PlaneError extends Error {
@@ -94,4 +95,6 @@ export const plane = {
   validate: (draft: DraftRequest) => call<DraftResult>("POST", "/v1/drafts/validate", draft),
   /** Every active Phoenix market and the collateral registry, read live (the Trade screen's source). */
   universe: () => liveUniverse(),
+  /** CoinGecko spot for Sigma's market brief; null when CoinGecko is not configured or has no fresh price. */
+  spot: (symbol: string, phoenixPrice: number) => cgSpotFor(symbol, phoenixPrice),
 };

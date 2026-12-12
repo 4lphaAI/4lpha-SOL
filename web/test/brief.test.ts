@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { briefForModel, buildBrief, funding7dApr } from "@/lib/copilot/brief";
+import { briefForModel, buildBrief, compareToSpot, funding7dApr } from "@/lib/copilot/brief";
 import { agentHistory, agentCard } from "@/lib/copilot/cards";
 import { quotaEvent } from "@/lib/copilot/llm-guard";
 import { resolvePlaybook } from "@/lib/copilot/playbooks/index";
@@ -104,5 +104,32 @@ describe("market questions", () => {
     const answer =
       "**SOL is in a strong 4h downtrend while funding pays shorts.**\n\n| | Long | Short | Delta-neutral carry |\n|---|---|---|---|\n| With the 4h trend | No | Yes | Not needed |\n\n**Why**\nADX 46.6 with EMA 20 below EMA 50 reads as a strong downtrend. What it means for a long, a short and a delta-neutral carry differs.\n\n**Risks**\n- Funding can turn negative.\n\n**Next step**\nCheck the Neutral Carry history on SOL.";
     expect(outputViolation(answer, SYSTEM_PROMPT)).toBeUndefined();
+  });
+});
+
+describe("CoinGecko spot in the market brief", () => {
+  const spot = { usd: 60, kind: "pool" as const, label: "Orca SOL/USDC", asOf: "2026-12-06T15:00:00.000Z" };
+
+  it("compares the Phoenix mark with CoinGecko spot in basis points", () => {
+    expect(compareToSpot(60.5, spot)).toMatchObject({ spot: "60.00", markVsSpotBps: "+83.3 bps", reading: "above spot (the perp is rich)", source: "CoinGecko on-chain, Orca SOL/USDC" });
+    expect(compareToSpot(59.7, spot)?.reading).toBe("below spot (the perp is cheap)");
+    expect(compareToSpot(60.03, spot)?.reading).toBe("in line with spot");
+    expect(compareToSpot(null, spot)).toBeNull();
+    expect(compareToSpot(60.5, null)).toBeNull();
+    expect(compareToSpot(60.5, { ...spot, usd: 0 })).toBeNull();
+  });
+
+  it("adds the spot rows, the card data and the model's figures only when spot is given", () => {
+    const b = buildBrief({ symbol: "SOL", markets: [market], candles, funding: hourly("0.00001", 168), carry, live: true, cgSpot: spot });
+    expect(b.rows.find((r) => r.label === "CoinGecko spot")?.value).toBe("60.00");
+    expect(b.rows.find((r) => r.label === "Mark vs CoinGecko spot")?.value).toBe("+83.3 bps, above spot");
+    expect(b.coingecko?.markVsSpotBps).toBe("+83.3 bps");
+    const m = briefForModel(b) as { coingeckoSpot?: { markVsSpot: string; spotPrice: string } };
+    expect(m.coingeckoSpot).toMatchObject({ markVsSpot: "+83.3 bps", spotPrice: "60.00" });
+
+    const none = buildBrief({ symbol: "SOL", markets: [market], candles, funding: null, carry, live: true });
+    expect(none.coingecko).toBeUndefined();
+    expect(none.rows.some((r) => r.label.includes("CoinGecko"))).toBe(false);
+    expect((briefForModel(none) as Record<string, unknown>).coingeckoSpot).toBeUndefined();
   });
 });

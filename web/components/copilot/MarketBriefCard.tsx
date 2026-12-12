@@ -3,6 +3,7 @@
 import { Icon } from "@/components/ds/Icon";
 import type { BriefBlockData } from "@/lib/copilot/brief";
 import type { CopilotAction } from "@/lib/types";
+import CoinGeckoCredit from "@/components/market/CoinGeckoCredit";
 import { Sparkline } from "./MiniChart";
 
 const COIN: Record<string, string> = {
@@ -76,6 +77,11 @@ export function MarketBriefCard({ data, disabled, onAction }: { data: BriefBlock
           ))}
         </tbody>
       </table>
+      {data.coingecko && (
+        <div className="mb__credit" style={{ fontSize: 12, marginTop: 6 }}>
+          Spot: {data.coingecko.source.replace(/^CoinGecko(?: on-chain)?, /, "")} · Data by <CoinGeckoCredit />
+        </div>
+      )}
 
       {data.actions.length > 0 && (
         <div className="mb__actions">
