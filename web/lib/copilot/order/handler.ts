@@ -217,9 +217,9 @@ export function draftSentence(d: OrderBlockData): string {
   const o = d.order!;
   if (d.execution === "live") {
     const stop = d.stopDefaulted ? " A 10 % stop loss was added (live orders always carry one)." : "";
-    return `Live order ready: ${o.side} ${o.sizeBase} ${o.symbol} (${o.notionalUsdc} USDC at ${o.leverage}x) on Phoenix with real funds.${stop} The card shows every number.`;
+    return `Live order ready: ${o.side} ${o.sizeBase} ${o.symbol} (${o.marginUsdc} USDC margin at ${o.leverage}x, a ${o.notionalUsdc} USDC position) on Phoenix with real funds.${stop} The card shows every number.`;
   }
-  return `Order ready: ${o.side} ${o.sizeBase} ${o.symbol} (${o.notionalUsdc} USDC at ${o.leverage}x) on the paper account. The card shows every number.`;
+  return `Order ready: ${o.side} ${o.sizeBase} ${o.symbol} (${o.marginUsdc} USDC margin at ${o.leverage}x, a ${o.notionalUsdc} USDC position) on the paper account. The card shows every number.`;
 }
 
 export { parseOrderText };

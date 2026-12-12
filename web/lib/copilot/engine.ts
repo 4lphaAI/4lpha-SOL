@@ -1536,7 +1536,7 @@ async function tryOrderCommand(session: Session, text: string, plane: PlaneReads
   const o = data.order;
   const sentence =
     session.page?.screen === "trade" && data.status === "draft" && o
-      ? `Order ready: ${o.side} ${o.sizeBase} ${o.symbol} (${o.notionalUsdc} USDC at ${o.leverage}x). Press Review order to fill the Manual ticket, then sign it in your wallet.`
+      ? `Order ready: ${o.side} ${o.sizeBase} ${o.symbol} (${o.marginUsdc} USDC margin at ${o.leverage}x, a ${o.notionalUsdc} USDC position). Press Review order to fill the Manual ticket, then sign it in your wallet.`
       : draftSentence(data);
   session.messages.push({ role: "assistant", content: sentence });
   emit({ type: "text_delta", text: sentence });
