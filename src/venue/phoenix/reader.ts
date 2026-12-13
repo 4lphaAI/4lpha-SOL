@@ -12,6 +12,7 @@ import {
   mergeFundingPoints,
 } from './map.ts';
 import { type CandleBar, type FundingPoint, type PhoenixReader, VenueError } from './types.ts';
+import { directMarketReads, type MarketReads } from './shared-market-reads.ts';
 
 const HOUR_MS = 3_600_000;
 const FUNDING_PAGE_HOURS = 1000; // the API's page limit
@@ -24,7 +25,19 @@ export interface RiseReaderOptions {
   readonly rpcUrl?: string;
   /** Per-attempt timeout in ms. */
   readonly timeoutMs?: number;
+  /** The SDK's handling of Phoenix 429s; the SDK defaults when absent. */
+  readonly rateLimit?: Pick<Parameters<typeof createPhoenixClient>[0], 'rateLimitRetry' | 'rateLimitCooldown'>;
 }
+
+/**
+ * For the hosted agent workers' reads: fail fast on a Phoenix 429 (the default retries can outlast the worker's 15 s read
+ * bound, which then holds the agent) and honour Retry-After before the next call (calling sooner only extends the limit).
+ * The same settings as the manual trading reads (manual.ts).
+ */
+export const WORKER_RATE_LIMIT: NonNullable<RiseReaderOptions['rateLimit']> = {
+  rateLimitRetry: { maxRetries: 1, maxTotalWaitMs: 1500, fallbackDelayMs: 500 },
+  rateLimitCooldown: { maxDelayMs: 5000, fallbackDelayMs: 1000 },
+};
 
 /** Creates the SDK client the plane uses for reads. Never streams; RPC is not needed for public reads. */
 export function createReadClient(opts: RiseReaderOptions): PhoenixClient {
@@ -35,6 +48,7 @@ export function createReadClient(opts: RiseReaderOptions): PhoenixClient {
     ws: false,
     timeout: opts.timeoutMs ?? 8000,
     exchangeMetadata: { stream: false, priority: 'api' },
+    ...(opts.rateLimit ?? {}),
   });
 }
 
@@ -46,12 +60,14 @@ async function call<T>(operation: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-export function createRisePhoenixReader(opts: RiseReaderOptions, client: PhoenixClient = createReadClient(opts)): PhoenixReader {
+/** `reads` serves the market configs, stats and collateral; pass shared reads to reuse them (shared-market-reads.ts). */
+export function createRisePhoenixReader(opts: RiseReaderOptions, client: PhoenixClient = createReadClient(opts),
+  reads: MarketReads = directMarketReads(client)): PhoenixReader {
   return {
-    markets: () => call('markets', async () => (await client.api.markets().getMarkets()).map(mapMarket)),
+    markets: () => call('markets', async () => (await reads.markets()).map(mapMarket)),
     marketStats: () =>
-      call('marketStats', async () => (await client.api.markets().getLatestMarketsStats()).markets.map(mapMarketStats)),
-    collateral: () => call('collateral', async () => mapCollateral(await client.api.collateral().getAssets())),
+      call('marketStats', async () => (await reads.stats()).markets.map(mapMarketStats)),
+    collateral: () => call('collateral', async () => mapCollateral(await reads.assets())),
     fundingHistory: (symbol, fromMs, toMs) =>
       call('fundingHistory', async () => {
         const pages: FundingPoint[][] = [];

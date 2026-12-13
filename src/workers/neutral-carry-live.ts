@@ -16,6 +16,7 @@ import type { ChainTraderState, TraderReader } from '../venue/phoenix/chain-trad
 import type { AgentMarket } from '../venue/phoenix/agent-builders.ts';
 import type { FillReader } from '../venue/phoenix/carry-fills.ts';
 import type { OwnerSessionGate, PhoenixSessionStatus } from './owner-session-gate.ts';
+import { isPhoenixRateLimit } from '../venue/phoenix/rate-limit.ts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -56,6 +57,29 @@ export interface LiveCarryDeps {
    * comma separated). Empty by default: no version-2 latch lifts.
    */
   valuationRelift?: ReadonlySet<string>;
+  /**
+   * Consecutive ticks whose reads fail (a Phoenix 429 or timeout, an RPC error, an API snapshot that does not match the
+   * chain) before the agent is held as venue_unavailable. 1 (the default) holds on the first failed tick. A tick that
+   * fails below the limit acts on nothing and keeps its checkpoint; a transaction awaiting reconcile always holds at
+   * once. Hosted workers set it from CARRY_READ_FAILURE_TICKS (readFailureToleranceFromEnv).
+   */
+  readFailureTolerance?: number;
+}
+export const DEFAULT_HOSTED_READ_FAILURE_TICKS = 3;
+/** CARRY_READ_FAILURE_TICKS: a whole number from 1 to 10; 3 when unset or invalid. */
+export function readFailureToleranceFromEnv(raw: string | undefined): number {
+  const n = Number((raw ?? '').trim());
+  return raw !== undefined && raw.trim() !== '' && Number.isInteger(n) && n >= 1 && n <= 10 ? n : DEFAULT_HOSTED_READ_FAILURE_TICKS;
+}
+/** A failed tick's error for the operator log: its cause chain, a 429 marked, any key in a URL masked. */
+export function describeTickFailure(err: unknown): string {
+  const parts: string[] = [];
+  for (let x: unknown = err, i = 0; x !== undefined && x !== null && i < 4; x = (x as { cause?: unknown }).cause, i++) {
+    parts.push(x instanceof Error ? x.name + ': ' + x.message : String(x));
+    if (!(x instanceof Error)) break;
+  }
+  if (isPhoenixRateLimit(err)) parts.unshift('phoenix_429');
+  return parts.join(' <- ').replace(/([?&][\w-]*(?:key|token|secret)[\w-]*=)[^&\s'"]+/gi, '$1***').slice(0, 500);
 }
 /** The operator's list of agents whose version-2 valuation latch may lift (comma separated agent ids). */
 export function valuationReliftFromEnv(raw: string | undefined): ReadonlySet<string> {
@@ -84,6 +108,8 @@ export async function startCarryWorker(d: LiveCarryDeps, id: string, deployId: s
     if (!cp) await d.store.commitCarry(a, {}, initialCheckpoint(outside));
     else if (BigInt(cp.outsideCash) !== outside) throw new Error('deploy baseline changed');
     let busy = false;
+    // Consecutive failed ticks of this worker (readFailureTolerance); in memory, so a restart starts again at 0.
+    const readFailures = { count: 0 };
     return {
       async tick() {
         if (busy) return;
@@ -96,14 +122,14 @@ export async function startCarryWorker(d: LiveCarryDeps, id: string, deployId: s
           // Owner-signed swaps (docs/specs/owner-swaps.md section 4.2): swap-in bytes are released only while this
           // worker beats for the agent's generation.
           if (agent.carrySwap && agent.generation !== undefined) await d.store.beatCarry(id, agent.generation, d.now());
-          try { await new CarryTick(d, lock, agent, checkpoint).run(); }
+          try { await new CarryTick(d, lock, agent, checkpoint, readFailures).run(); }
           catch (err) {
             if (!(err instanceof StoreConflictError)) throw err;
             // A control can win CAS while a paired short is landing. Reconcile and unwind this tick.
             const fresh = await d.store.getAgent(id);
             const saved = await d.store.getCarry(id);
             if (fresh && saved?.unwind) {
-              const repair = new CarryTick(d, lock, fresh, saved);
+              const repair = new CarryTick(d, lock, fresh, saved, readFailures);
               repair.resumedRepairOnly = true;
               await repair.run();
             }
@@ -174,8 +200,9 @@ class CarryTick {
   session: PhoenixSessionStatus = 'unavailable';
   /** Owner-signed swaps: merged into the final stopped patch (the swap record's phase done). */
   finalPatch: AgentPatch = {};
-  constructor(d: LiveCarryDeps, lock: CarryLock, a: AgentRecord, c: CarryCheckpoint) {
-    this.d = d; this.lock = lock; this.a = a; this.c = c;
+  readonly readFailures: { count: number };
+  constructor(d: LiveCarryDeps, lock: CarryLock, a: AgentRecord, c: CarryCheckpoint, readFailures: { count: number } = { count: 0 }) {
+    this.d = d; this.lock = lock; this.a = a; this.c = c; this.readFailures = readFailures;
   }
   get ownQ() { return minBig(BigInt(this.c.ownQ), this.q); }
   // An increase claim is created only from this agent's confirmed transaction.
@@ -362,6 +389,8 @@ class CarryTick {
         accountMicro: String(this.v.equity), slot: String(this.chain.slot!), at: new Date(this.d.now()).toISOString(), terminal: false,
       } : null;
       await this.save();
+      // Every read of this tick succeeded (price snapshot, chain, valuation): the failure streak ends.
+      if (!this.valuationError) this.readFailures.count = 0;
       if (this.ownerSwap) await this.actOwner(this.ownerSwap);
       else await this.act();
       await this.periodicRefresh();
@@ -369,6 +398,13 @@ class CarryTick {
       if (err instanceof Deferred) return;
       if (err instanceof StoreConflictError || err instanceof AgentGone || err instanceof PersistenceFailure || String(err).includes('carry_lock_lost')) throw err;
       if (String(err).includes('slot_behind')) return;
+      const tolerance = Math.max(1, Math.floor(this.d.readFailureTolerance ?? 1));
+      const failures = ++this.readFailures.count;
+      const tolerated = !this.c.intent && failures < tolerance;
+      this.d.log?.(tolerated ? 'info' : 'warn', 'carry_tick_failed', { agentId: this.a.agentId, failures, tolerance,
+        error: describeTickFailure(err) });
+      // Below the limit: keep the checkpoint (as a hold would) and change no state; the next tick reads everything again.
+      if (tolerated) { await this.save(); return; }
       await this.hold(this.c.intent ? 'reconcile_pending' : 'venue_unavailable');
     }
   }

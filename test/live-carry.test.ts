@@ -8,7 +8,8 @@ import { createAgentExecutor, type CarryStep, type Step, type StepOutcome } from
 import { unavailableSwapSource } from '../src/executor/swap.ts';
 import { createAgentBuilders } from '../src/venue/phoenix/agent-builders.ts';
 import { createCarryFillReader } from '../src/venue/phoenix/carry-fills.ts';
-import { clearCarryLatch, requestPause, requestResume, requestStop, startCarryWorker, valuationReliftFromEnv, type LiveCarryDeps } from '../src/workers/neutral-carry-live.ts';
+import { clearCarryLatch, describeTickFailure, readFailureToleranceFromEnv, requestPause, requestResume, requestStop, startCarryWorker,
+  valuationReliftFromEnv, type LiveCarryDeps } from '../src/workers/neutral-carry-live.ts';
 import type { AgentTxPurpose } from '../src/signer/privy/types.ts';
 import type { PhoenixSessionStatus } from '../src/workers/owner-session-gate.ts';
 import { carryDiagnostic, dryOverlay, parseCarryArgs, runCarryControl } from '../scripts/lib/carry-worker.ts';
@@ -1250,4 +1251,47 @@ it('Smart Switch leg: Pause in the swap-in window, then the deadline: Resume ret
   a = await h.a();
   assert.equal(a.state, 'running');
   assert.equal(a.heldReason, null);
+});
+
+it('with a read failure tolerance, holds venue_unavailable only after that many failed ticks in a row', async () => {
+  const h = await setup('1000000000', 0n, {}, { readFailureTolerance: 3 });
+  const logs: { level: string; event: string; fields?: Record<string, unknown> }[] = [];
+  h.deps.log = (level, event, fields) => { logs.push({ level, event, fields }); };
+  const read = h.deps.traders.read;
+  let broken = true;
+  h.deps.traders = { read: async (owner, opts) => { if (broken) throw new Error('rpc 503'); return read(owner, opts); } };
+  await h.tick(); await h.tick();
+  assert.equal((await h.a()).state, 'running'); assert.equal((await h.a()).heldReason, null);
+  assert.deepEqual(h.calls, []);
+  await h.tick();
+  assert.equal((await h.a()).heldReason, 'venue_unavailable');
+  const failed = logs.filter(l => l.event === 'carry_tick_failed');
+  assert.deepEqual(failed.map(l => [l.level, l.fields?.failures]), [['info', 1], ['info', 2], ['warn', 3]]);
+  assert.match(String(failed[0]!.fields?.error), /rpc 503/);
+  // A tick whose reads all succeed ends the streak (here it holds for the kill switch instead).
+  broken = false; h.f.kill = true; await h.tick();
+  assert.equal((await h.a()).heldReason, 'kill_switch');
+  broken = true; await h.tick(); await h.tick();
+  assert.equal((await h.a()).heldReason, 'kill_switch');
+  await h.tick();
+  assert.equal((await h.a()).heldReason, 'venue_unavailable');
+  assert.deepEqual(h.calls, []);
+});
+it('without a tolerance, the first failed read still holds venue_unavailable', async () => {
+  const h = await setup();
+  h.deps.traders = { read: async () => { throw new Error('rpc 503'); } };
+  await h.tick();
+  assert.equal((await h.a()).heldReason, 'venue_unavailable');
+});
+it('read failure tolerance from the environment: 1 to 10, else 3', () => {
+  for (const [raw, n] of [[undefined, 3], ['', 3], ['1', 1], ['10', 10], ['0', 3], ['11', 3], ['2.5', 3], ['x', 3], [' 4 ', 4]] as const) {
+    assert.equal(readFailureToleranceFromEnv(raw), n, String(raw));
+  }
+});
+it('describes a failed tick with its causes, marks a Phoenix 429 and masks URL keys', () => {
+  const http = Object.assign(new Error('Too Many Requests'), { name: 'PhoenixHttpError', status: 429 });
+  const text = describeTickFailure(new Error('marketStats failed', { cause: http }));
+  assert.match(text, /^phoenix_429 <- Error: marketStats failed <- PhoenixHttpError: Too Many Requests$/);
+  const masked = describeTickFailure(new Error('fetch https://rpc.example/?api-key=abc123&x=1 failed'));
+  assert.ok(!masked.includes('abc123')); assert.match(masked, /api-key=\*\*\*&x=1/);
 });
