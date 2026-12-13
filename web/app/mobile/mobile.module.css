@@ -1,10 +1,13 @@
-/* /mobile landing on the design system's tokens: flat surfaces, 1px hairlines, the brand green only on
-   the Download APK button and links. The phone frames are the one floating element (shadow-pop). */
+/* /mobile landing on the design system's tokens: flat surfaces, 1px hairlines, the brand green on the
+   Download APK button and links. Motion is CSS only: a short entrance for the hero, scroll-driven reveals
+   where the browser supports them (nothing is hidden where it does not), none with reduced motion.
+   Do not put overflow: hidden/auto on an ancestor of a .reveal: it would become the scroll timeline. */
 .page {
   min-height: 100vh;
   background: var(--void);
   color: var(--ink-1);
   font-family: var(--font-sans);
+  overflow-x: clip;
 }
 
 .page a {
@@ -23,8 +26,8 @@
   top: var(--demo-bar-h, 0px);
   z-index: 5;
   border-bottom: 1px solid var(--line-1);
-  background: rgb(21 25 29 / 0.88);
-  backdrop-filter: blur(12px);
+  background: rgb(21 25 29 / 0.86);
+  backdrop-filter: saturate(1.1) blur(12px);
 }
 
 .topInner {
@@ -55,7 +58,6 @@
   color: var(--ink-2);
   font-size: 13px;
   font-weight: 500;
-  letter-spacing: 0.02em;
 }
 
 .topNav {
@@ -96,7 +98,7 @@
   border-color: var(--line-3);
 }
 
-/* Shared type */
+/* Type */
 .eyebrow {
   margin: 0;
   color: var(--ink-3);
@@ -108,69 +110,90 @@
 }
 
 .title {
-  margin: 14px 0 18px;
-  font-size: clamp(32px, 4.2vw, 46px);
+  margin: 16px 0 18px;
+  font-size: clamp(40px, 5.6vw, 64px);
   font-weight: 600;
-  line-height: 1.08;
-  letter-spacing: -0.02em;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
 }
 
 .lede {
-  max-width: 34em;
-  margin: 0 0 32px;
+  max-width: 26em;
+  margin: 0 0 36px;
   color: var(--ink-2);
-  font-size: 17px;
-  line-height: 1.6;
+  font-size: 18px;
+  line-height: 1.55;
+}
+
+.h2 {
+  margin: 0 0 40px;
+  font-size: clamp(28px, 3.4vw, 40px);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  text-align: center;
 }
 
 /* Hero */
 .hero {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-  gap: 48px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 40px;
   align-items: center;
   max-width: 1160px;
   margin: 0 auto;
-  padding: 72px 24px 64px;
+  padding: 64px 24px 72px;
 }
 
 .heroPhones {
   position: relative;
   display: flex;
+  align-items: flex-start;
   justify-content: center;
-  min-height: 540px;
+  height: 560px;
+  animation: rise 800ms var(--ease-out) 200ms both;
 }
 
-/* Phone frame */
+.heroGlow {
+  position: absolute;
+  inset: 12% 8% 8%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(134 220 87 / 0.16), rgb(134 220 87 / 0) 100%);
+  pointer-events: none;
+}
+
+/* Phone frame: the screenshot sets the height (1080 x 1920), so the frame never stretches. */
 .phone {
+  flex: none;
+  align-self: flex-start;
   width: 260px;
-  padding: 7px;
+  padding: 6px;
   border: 1px solid var(--line-2);
   border-radius: 30px;
-  background: var(--raised);
-  box-shadow: var(--shadow-pop);
+  background: #0d1013;
+  box-shadow: var(--shadow-modal);
 }
 
 .screen {
   display: block;
   width: 100%;
   height: auto;
-  border-radius: 23px;
+  border-radius: 24px;
 }
 
 .phoneFront {
   position: relative;
   z-index: 2;
-  width: 264px;
-  margin-left: 120px;
+  width: 268px;
+  margin-left: 132px;
 }
 
 .phoneBack {
   position: absolute;
   z-index: 1;
-  top: 44px;
+  top: 64px;
   left: calc(50% - 214px);
-  width: 232px;
+  width: 236px;
 }
 
 /* Download block */
@@ -181,6 +204,10 @@
   gap: 28px;
 }
 
+.downloadCenter {
+  justify-content: center;
+}
+
 .downloadMain {
   display: flex;
   flex-direction: column;
@@ -188,12 +215,16 @@
   gap: 10px;
 }
 
+.downloadCenter .downloadMain {
+  align-items: center;
+}
+
 .page .primary {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  height: 48px;
-  padding: 0 24px;
+  height: 52px;
+  padding: 0 28px;
   border-radius: var(--radius-sm);
   background: var(--brand);
   color: var(--ink-inverse);
@@ -234,16 +265,14 @@
 }
 
 .store {
-  max-width: 26em;
   margin: 0;
   color: var(--ink-2);
   font-size: 13px;
-  line-height: 1.5;
 }
 
 .qr {
   margin: 0;
-  width: 168px;
+  width: 152px;
 }
 
 .qrTile {
@@ -262,53 +291,63 @@
   margin-top: 8px;
   color: var(--ink-3);
   font-size: 12px;
-  line-height: 1.4;
   text-align: center;
 }
 
-/* Features */
-.features {
+/* Sections */
+.section {
   max-width: 1160px;
   margin: 0 auto;
-  padding: 0 24px;
-}
-
-.feature {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 64px;
-  align-items: center;
-  padding: 72px 0;
+  padding: 96px 24px;
   border-top: 1px solid var(--line-1);
 }
 
-.featureFlip .featureText {
-  order: 2;
+/* Feature gallery */
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 20px;
 }
 
-.featureShot {
+.card {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  margin: 0;
 }
 
-.featureTitle {
-  margin: 10px 0 16px;
-  font-size: clamp(24px, 2.6vw, 32px);
-  font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
+.card .phone {
+  width: 100%;
+  max-width: 216px;
+  align-self: center;
+  box-shadow: var(--shadow-pop);
+  transition:
+    transform var(--dur-base) var(--ease-out),
+    border-color var(--dur-base) var(--ease-out);
 }
 
-.featureBody p {
-  max-width: 32em;
-  margin: 0 0 12px;
-  color: var(--ink-2);
+.card:hover .phone {
+  transform: translateY(-6px);
+  border-color: var(--line-3);
+}
+
+.card figcaption {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: center;
+}
+
+.card strong {
   font-size: 16px;
-  line-height: 1.65;
+  font-weight: 600;
 }
 
-.featureBody q {
-  color: var(--ink-1);
+.card span {
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.45;
 }
 
 /* Trust */
@@ -316,22 +355,28 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
-  max-width: 1160px;
-  margin: 0 auto;
-  padding: 72px 24px;
-  border-top: 1px solid var(--line-1);
 }
 
 .trustItem {
-  padding: 20px;
+  padding: 24px;
   border: 1px solid var(--line-1);
   border-radius: var(--radius-md);
   background: var(--raised);
 }
 
+.trustIcon {
+  width: 36px;
+  height: 36px;
+  padding: 7px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-md);
+  background: var(--raised-2);
+  color: var(--brand);
+}
+
 .trustItem h3 {
-  margin: 0 0 8px;
-  font-size: 16px;
+  margin: 16px 0 6px;
+  font-size: 17px;
   font-weight: 600;
 }
 
@@ -339,135 +384,69 @@
   margin: 0;
   color: var(--ink-2);
   font-size: 14px;
-  line-height: 1.6;
+  line-height: 1.55;
 }
 
 /* Install */
-.install {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 48px;
-  align-items: start;
-  max-width: 1160px;
-  margin: 0 auto;
-  padding: 72px 24px;
-  border-top: 1px solid var(--line-1);
-}
-
-.installSteps .featureTitle {
-  margin-top: 0;
-}
-
 .steps {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
-  margin: 0 0 20px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .steps li {
   display: flex;
-  gap: 14px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 24px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-md);
+  background: var(--raised);
 }
 
 .stepNum {
   display: grid;
-  flex: none;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--line-2);
+  width: 32px;
+  height: 32px;
+  margin-bottom: 10px;
   border-radius: var(--radius-pill);
+  background: var(--raised-3);
   color: var(--ink-1);
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 14px;
 }
 
-.steps p {
-  margin: 3px 0 0;
+.steps strong {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.steps span:last-child {
   color: var(--ink-2);
-  font-size: 15px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.checksum {
+  margin: 24px 0 0;
+  color: var(--ink-3);
+  font-size: 12px;
   line-height: 1.6;
+  text-align: center;
 }
 
-.steps code {
-  padding: 1px 6px;
-  border-radius: var(--radius-xs);
-  background: var(--raised-2);
-  color: var(--ink-1);
+.checksum code {
   font-family: var(--font-mono);
-  font-size: 13px;
-}
-
-.note {
-  margin: 0;
-  color: var(--ink-3);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.details {
-  margin: 0;
-  padding: 4px 20px;
-  border: 1px solid var(--line-1);
-  border-radius: var(--radius-md);
-  background: var(--base);
-}
-
-.details > div {
-  display: grid;
-  grid-template-columns: 116px minmax(0, 1fr);
-  gap: 12px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--line-1);
-}
-
-.details > div:last-child {
-  border-bottom: none;
-}
-
-.details dt {
-  color: var(--ink-3);
-  font-size: 13px;
-}
-
-.details dd {
-  margin: 0;
-  color: var(--ink-1);
-  font-family: var(--font-mono);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.hash {
   overflow-wrap: anywhere;
 }
 
 /* Final call */
 .final {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 24px;
-  max-width: 1160px;
-  margin: 0 auto;
-  padding: 72px 24px 88px;
-  border-top: 1px solid var(--line-1);
-  text-align: center;
-}
-
-.final .featureTitle {
-  margin: 0;
-}
-
-.final .download {
-  justify-content: center;
-}
-
-.final .downloadMain {
-  align-items: center;
+  padding-bottom: 112px;
 }
 
 /* Footer */
@@ -478,7 +457,7 @@
 .footerInner {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   max-width: 1160px;
   margin: 0 auto;
   padding: 28px 24px 40px;
@@ -515,6 +494,79 @@
   color: var(--ink-1);
 }
 
+/* Motion */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+@keyframes drift {
+  to {
+    transform: translateY(-56px);
+  }
+}
+
+@keyframes driftSlow {
+  to {
+    transform: translateY(-20px);
+  }
+}
+
+.enter {
+  animation: rise 700ms var(--ease-out) both;
+}
+
+.heroText > .enter:nth-child(2) {
+  animation-delay: 80ms;
+}
+
+.heroText > .enter:nth-child(3) {
+  animation-delay: 160ms;
+}
+
+.heroText > .enter:nth-child(4) {
+  animation-delay: 240ms;
+}
+
+@supports (animation-timeline: view()) {
+  .reveal {
+    animation: rise linear both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 28%;
+  }
+
+  .gallery .card:nth-child(2) {
+    animation-range: entry 8% cover 32%;
+  }
+
+  .gallery .card:nth-child(3) {
+    animation-range: entry 16% cover 36%;
+  }
+
+  .gallery .card:nth-child(4) {
+    animation-range: entry 24% cover 40%;
+  }
+
+  .gallery .card:nth-child(5) {
+    animation-range: entry 32% cover 44%;
+  }
+
+  /* Parallax: the phones drift up at two speeds while the hero scrolls away. */
+  .phoneBack {
+    animation: drift linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 640px;
+  }
+
+  .phoneFront {
+    animation: driftSlow linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 640px;
+  }
+}
+
 /* The QR code is for a desktop visitor's phone: on a phone, the button is the download. */
 @media (max-width: 720px), (hover: none) and (pointer: coarse) {
   .qr {
@@ -522,55 +574,68 @@
   }
 }
 
+@media (max-width: 1000px) {
+  /* The gallery becomes a swipeable row; its cards skip the reveal (the row is their scroll container). */
+  .gallery {
+    grid-template-columns: none;
+    grid-auto-columns: min(64vw, 240px);
+    grid-auto-flow: column;
+    gap: 16px;
+    margin: 0 -24px;
+    padding: 0 24px 8px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  .gallery::-webkit-scrollbar {
+    display: none;
+  }
+
+  .gallery .card {
+    animation: none;
+    scroll-snap-align: center;
+  }
+}
+
 @media (max-width: 900px) {
   .hero {
     grid-template-columns: minmax(0, 1fr);
-    gap: 40px;
-    padding: 48px 16px 40px;
+    gap: 32px;
+    padding: 44px 16px 40px;
   }
 
   .heroPhones {
-    min-height: 440px;
+    height: 440px;
   }
 
   .phoneFront {
-    width: 214px;
-    margin-left: 96px;
+    width: 216px;
+    margin-left: 104px;
   }
 
   .phoneBack {
-    top: 36px;
-    left: calc(50% - 172px);
-    width: 188px;
+    top: 48px;
+    left: calc(50% - 170px);
+    width: 190px;
   }
 
-  .features,
-  .trust,
-  .install,
-  .final {
-    padding-right: 16px;
-    padding-left: 16px;
+  .section {
+    padding: 64px 16px;
   }
 
-  .feature {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 32px;
-    padding: 56px 0;
-  }
-
-  .featureFlip .featureText {
-    order: 0;
-  }
-
-  .featureShot .phone {
-    width: 232px;
+  .gallery {
+    margin: 0 -16px;
+    padding: 0 16px 8px;
   }
 
   .trust,
-  .install {
+  .steps {
     grid-template-columns: minmax(0, 1fr);
-    padding-top: 56px;
-    padding-bottom: 56px;
+  }
+
+  .h2 {
+    margin-bottom: 28px;
   }
 }
 
@@ -579,26 +644,32 @@
     padding: 0 16px;
   }
 
-  .page .topLink {
-    display: none;
-  }
-
+  .page .topLink,
   .brandTag {
     display: none;
   }
 
-  .details > div {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
+  .lede {
+    font-size: 17px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .page .primary {
+  .enter,
+  .reveal,
+  .heroPhones,
+  .phoneBack,
+  .phoneFront {
+    animation: none;
+  }
+
+  .page .primary,
+  .card .phone {
     transition: none;
   }
 
-  .page .primary:active {
+  .page .primary:active,
+  .card:hover .phone {
     transform: none;
   }
 }

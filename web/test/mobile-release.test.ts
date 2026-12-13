@@ -34,4 +34,18 @@ describe('/mobile: the Android app release', () => {
     expect(shots.length).toBe(6);
     for (const s of shots) expect(existsSync(join(WEB, 'public', s)), s).toBe(true);
   });
+
+  it('links the app page from every header that has the X link', () => {
+    const headers = [
+      'components/design/CarryDetail.jsx', 'components/design/Chat.jsx', 'components/design/Dashboard.jsx',
+      'components/design/DcaDetail.jsx', 'components/design/GridConfigure.jsx', 'components/design/Main.jsx',
+      'components/design/RegimeDetail.jsx', 'components/design/Trade.jsx', 'components/MarketplaceHeader.tsx',
+      'components/copilot/ChatHeader.tsx',
+    ];
+    for (const h of headers) {
+      const src = readFileSync(join(WEB, h), 'utf8');
+      expect(src, h).toMatch(/<AppNavLink \/>\s*<XNavLink \/>/);
+    }
+    expect(readFileSync(join(WEB, 'components/AppNavLink.tsx'), 'utf8')).toContain('href="/mobile"');
+  });
 });

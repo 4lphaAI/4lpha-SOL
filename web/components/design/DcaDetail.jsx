@@ -15,6 +15,7 @@ import { noBacktest, pct as reportPct, readSetup } from "../../lib/backtests";
 import { replayCatalog, replayFor, replayPeriod, dcaSettingsMatch } from "../../lib/marketplaceReplay";
 import { WallpaperButton } from "../wallpaper/Wallpaper";
 import { XNavLink } from "../XNavLink";
+import { AppNavLink } from "../AppNavLink";
 import { QuickGuideButton } from "../guide/QuickGuide";
 import WalletButton from "../wallet/WalletButton";
 import { PriceTicker } from "../PriceTicker";
@@ -381,6 +382,7 @@ export default class DcaDetailScreen extends DCLogic {
     <a href="/" className="fl-navlink fl-navlink--active" style={{ ...navLink, color: "var(--brand)" }}>{"Marketplace"}</a>
     <a href="/trade/sol" className="fl-navlink" style={navLink}>{"Trade"}</a>
     <a href="/agent" className="fl-navlink" style={navLink}>{"Account"}</a>
+    <AppNavLink />
     <XNavLink />
     <a href="https://docs.4lpha.tech/sol" target="_blank" rel="noopener noreferrer" className="fl-navlink" style={{ ...navLink, gap: "6px" }}>{"Docs"}
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13.6 4.6h5.8v5.8M19.4 4.6 11 13" /><path d="M18 13.6v4.4a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5V7.5A1.5 1.5 0 0 1 6 6h4.4" /></svg>

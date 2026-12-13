@@ -4,6 +4,7 @@
 import WalletButton from "../wallet/WalletButton";
 import { WallpaperButton } from "../wallpaper/Wallpaper";
 import { XNavLink } from "../XNavLink";
+import { AppNavLink } from "../AppNavLink";
 
 const link = { display: "flex", alignItems: "center", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", textDecoration: "none" } as const;
 
@@ -26,6 +27,7 @@ export function ChatHeader() {
         <a href="/agent" className="fl-navlink" style={{ ...link, color: "var(--text-muted)" }}>
           Account
         </a>
+        <AppNavLink />
         <XNavLink />
         <a href="https://docs.4lpha.tech/sol" target="_blank" rel="noopener noreferrer" className="fl-navlink" style={{ ...link, gap: "6px", color: "var(--text-muted)" }}>
           Docs

@@ -11,6 +11,7 @@ import { pct as reportPct, readSetup } from "../../lib/backtests";
 import { replayFor } from "../../lib/marketplaceReplay";
 import { WallpaperButton } from "../wallpaper/Wallpaper";
 import { XNavLink } from "../XNavLink";
+import { AppNavLink } from "../AppNavLink";
 import { QuickGuideButton } from "../guide/QuickGuide";
 import WalletButton from "../wallet/WalletButton";
 import { availableUsdcLabel } from "../../lib/wallet/useAvailableUsdc";
@@ -309,6 +310,7 @@ export default class CarryDetailScreen extends DCLogic {
 <a href="/" className="fl-navlink fl-navlink--active" style={{ ...nav, color: "var(--brand)" }}>{"Marketplace"}</a>
 <a href="/trade/sol" className="fl-navlink" style={nav}>{"Trade"}</a>
 <a href="/agent" className="fl-navlink" style={nav}>{"Account"}</a>
+<AppNavLink />
 <XNavLink />
 <a href="https://docs.4lpha.tech/sol" target="_blank" rel="noopener noreferrer" className="fl-navlink" style={{ ...nav, gap: "6px" }}>
 {"Docs"}

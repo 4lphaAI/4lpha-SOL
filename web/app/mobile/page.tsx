@@ -1,5 +1,5 @@
 // /mobile: the landing page for the 4LPHA Android app, with the APK download, a QR code for desktop
-// visitors and the app's own screenshots. A server component: it loads fast and works without a wallet.
+// visitors and the app's own screenshots. A server component; the motion is CSS only (mobile.module.css).
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -8,7 +8,7 @@ import { DOWNLOAD_PATH, MOBILE_RELEASE, SITE, formatSize } from "../../lib/mobil
 import styles from "./mobile.module.css";
 
 const DESCRIPTION =
-  "Download 4LPHA for Android: Phoenix perps on Solana from your own wallet, Sigma's order drafts, 4lpha's agents and Demo Mode with virtual USDC.";
+  "Download 4LPHA for Android: Phoenix perps on Solana, an AI copilot and trading agents. Your wallet stays the owner.";
 
 export const metadata: Metadata = {
   title: "Android app",
@@ -27,113 +27,52 @@ type Shot = { src: string; alt: string };
 
 const SHOTS = {
   markets: { src: "/mobile/screens/1-markets.png", alt: "Markets: Phoenix mark prices next to CoinGecko spot prices" },
-  chart: { src: "/mobile/screens/2-market-chart.png", alt: "SOL-PERP candles with the CoinGecko spot line and funding" },
-  trade: { src: "/mobile/screens/3-trade.png", alt: "Order ticket and an open position with its margin and ROI" },
+  chart: { src: "/mobile/screens/2-market-chart.png", alt: "SOL-PERP candles with the CoinGecko spot line" },
+  trade: { src: "/mobile/screens/3-trade.png", alt: "Order ticket and an open position" },
   sigma: { src: "/mobile/screens/4-sigma-order-draft.png", alt: "Sigma turns a sentence into an order draft" },
   agents: { src: "/mobile/screens/5-agents-grid.png", alt: "Grid agents with win rate, median and worst 10% from backtests" },
   demo: { src: "/mobile/screens/6-demo-mode.png", alt: "Demo Mode with 1,000 virtual USDC" },
 } satisfies Record<string, Shot>;
 
-const FEATURES: { id: string; eyebrow: string; title: string; body: ReactNode; shot: Shot }[] = [
+const FEATURES: { title: string; line: string; shot: Shot }[] = [
+  { title: "Live markets", line: "Phoenix perps next to CoinGecko spot.", shot: SHOTS.chart },
+  { title: "Your wallet signs", line: "Solflare, Phantom or Seed Vault.", shot: SHOTS.trade },
+  { title: "Ask Sigma", line: "Type an order, review, then sign.", shot: SHOTS.sigma },
+  { title: "Agents", line: "Every backtest shown as history.", shot: SHOTS.agents },
+  { title: "Demo Mode", line: "1,000 virtual USDC, no wallet.", shot: SHOTS.demo },
+];
+
+const TRUST: { title: string; line: ReactNode; icon: string }[] = [
+  { title: "You own your account", line: "Your wallet holds the keys. 4lpha never holds your funds.", icon: "M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6L12 3Zm-3 9 2.2 2.2L15.5 10" },
+  { title: "No seed phrase, ever", line: "We never ask for it. Anyone who does is not us.", icon: "M7 11V8a5 5 0 0 1 10 0v3M5.5 11h13v9.5h-13zM12 15v2.5" },
   {
-    id: "markets",
-    eyebrow: "Markets",
-    title: "Live Phoenix markets next to CoinGecko spot",
-    body: (
+    title: "Open source",
+    line: (
       <>
-        <p>
-          Twenty Phoenix perpetual markets with the mark price, funding and the CoinGecko spot price side by side, so
-          the basis is one glance away.
-        </p>
-        <p>SOL, BTC, ETH and HYPE add candles with the spot line and their funding history.</p>
+        Code and every APK are public on <a href={REPO_APP}>GitHub</a>.
       </>
     ),
-    shot: SHOTS.chart,
-  },
-  {
-    id: "trade",
-    eyebrow: "Trade",
-    title: "Trade from your own wallet",
-    body: (
-      <>
-        <p>
-          Connect Solflare, Phantom or the Seeker&apos;s Seed Vault Wallet through Mobile Wallet Adapter. Place market
-          and limit orders with the leverage you choose, and close them from the same screen.
-        </p>
-        <p>Your wallet signs every order on Solana mainnet. 4lpha never holds your funds.</p>
-      </>
-    ),
-    shot: SHOTS.trade,
-  },
-  {
-    id: "sigma",
-    eyebrow: "Sigma copilot",
-    title: "Type an order, review the draft",
-    body: (
-      <>
-        <p>
-          Tell Sigma what you want, for example <q>Long $100 SOL at 5x</q>. It shows how it read each number, and the
-          server computes the size, entry and liquidation price from your own words.
-        </p>
-        <p>Nothing is placed from the chat: you review the order and sign it in your wallet.</p>
-      </>
-    ),
-    shot: SHOTS.sigma,
-  },
-  {
-    id: "agents",
-    eyebrow: "Agents",
-    title: "Agents shown with their history",
-    body: (
-      <>
-        <p>
-          Browse Arbitrage, Grid, Smart Switch and Futures DCA agents. Backtests are labelled as history, and Grid shows
-          its whole range of outcomes: win rate, median and worst 10%. You can also watch agents other people run.
-        </p>
-        <p>
-          Agents you start on the phone run in Demo Mode. Real agents start on{" "}
-          <Link href="/">{SITE.replace("https://", "")}</Link>, where one signature lets an agent trade your Phoenix
-          account but never withdraw.
-        </p>
-      </>
-    ),
-    shot: SHOTS.agents,
-  },
-  {
-    id: "demo",
-    eyebrow: "Demo Mode",
-    title: "Try it all with 1,000 virtual USDC",
-    body: (
-      <>
-        <p>
-          No wallet needed. Trade, start agents and ask Sigma on live Phoenix prices with virtual USDC.
-        </p>
-        <p>A banner stays on every screen in Demo Mode, and nothing in it is traded.</p>
-      </>
-    ),
-    shot: SHOTS.demo,
+    icon: "m8.5 8-4 4 4 4m7-8 4 4-4 4m-2-10-3 12",
   },
 ];
 
-function Phone({ shot, priority = false, className = "" }: { shot: Shot; priority?: boolean; className?: string }) {
+const STEPS: { title: string; line: string }[] = [
+  { title: "Download the APK", line: "Or scan the QR code with your phone." },
+  { title: "Allow the install", line: "On Samsung, turn off Auto Blocker first." },
+  { title: "Open 4LPHA", line: "Try Demo Mode or connect your wallet." },
+];
+
+function Phone({ shot, priority = false, className = "", sizes = "280px" }: { shot: Shot; priority?: boolean; className?: string; sizes?: string }) {
   return (
     <div className={`${styles.phone} ${className}`}>
-      <Image
-        src={shot.src}
-        alt={shot.alt}
-        width={1080}
-        height={1920}
-        sizes="(max-width: 720px) 60vw, 280px"
-        priority={priority}
-        className={styles.screen}
-      />
+      <Image src={shot.src} alt={shot.alt} width={1080} height={1920} sizes={sizes} priority={priority} className={styles.screen} />
     </div>
   );
 }
 
-function Download({ qr = true }: { qr?: boolean }) {
+function Download({ center = false }: { center?: boolean }) {
   return (
-    <div className={styles.download}>
+    <div className={`${styles.download} ${center ? styles.downloadCenter : ""}`}>
       <div className={styles.downloadMain}>
         <a className={styles.primary} href={R.apkUrl}>
           <svg className={styles.primaryIcon} viewBox="0 0 20 20" aria-hidden="true">
@@ -142,20 +81,16 @@ function Download({ qr = true }: { qr?: boolean }) {
           Download APK
         </a>
         <p className={styles.meta}>
-          Version {R.version} · {SIZE} · Android {R.minAndroid} or newer
+          v{R.version} · {SIZE} · Android {R.minAndroid}+
         </p>
-        <p className={styles.store}>
-          On a Seeker, you can also install 4LPHA from the Solana dApp Store.
-        </p>
+        <p className={styles.store}>Also on the Solana dApp Store</p>
       </div>
-      {qr && (
-        <figure className={styles.qr}>
-          <div className={styles.qrTile}>
-            <Image src="/mobile/qr-download.svg" alt={`QR code for ${SITE}${DOWNLOAD_PATH}`} width={148} height={148} unoptimized />
-          </div>
-          <figcaption>Scan with your Android phone to download</figcaption>
-        </figure>
-      )}
+      <figure className={styles.qr}>
+        <div className={styles.qrTile}>
+          <Image src="/mobile/qr-download.svg" alt={`QR code for ${SITE}${DOWNLOAD_PATH}`} width={132} height={132} unoptimized />
+        </div>
+        <figcaption>Scan to download</figcaption>
+      </figure>
     </div>
   );
 }
@@ -180,120 +115,76 @@ export default function MobilePage() {
       <main>
         <section className={styles.hero} aria-labelledby="mobile-title">
           <div className={styles.heroText}>
-            <p className={styles.eyebrow}>4LPHA for Android</p>
-            <h1 id="mobile-title" className={styles.title}>
-              Trade Phoenix perps from your phone
+            <p className={`${styles.eyebrow} ${styles.enter}`}>4LPHA for Android</p>
+            <h1 id="mobile-title" className={`${styles.title} ${styles.enter}`}>
+              Phoenix perps
+              <br />
+              in your pocket
             </h1>
-            <p className={styles.lede}>
-              Live Phoenix markets with CoinGecko spot prices, orders signed in your own wallet, Sigma&apos;s order drafts
-              and 4lpha&apos;s agents, in one Android app. 4lpha never holds your funds and never asks for your seed
-              phrase.
+            <p className={`${styles.lede} ${styles.enter}`}>
+              Live markets, an AI copilot and trading agents. Your wallet stays the owner.
             </p>
-            <Download />
+            <div className={styles.enter}>
+              <Download />
+            </div>
           </div>
           <div className={styles.heroPhones}>
-            <Phone shot={SHOTS.sigma} className={styles.phoneBack} />
-            <Phone shot={SHOTS.markets} priority className={styles.phoneFront} />
+            <div className={styles.heroGlow} aria-hidden="true" />
+            <Phone shot={SHOTS.sigma} className={styles.phoneBack} sizes="(max-width: 900px) 190px, 236px" />
+            <Phone shot={SHOTS.markets} priority className={styles.phoneFront} sizes="(max-width: 900px) 216px, 268px" />
           </div>
         </section>
 
-        <section className={styles.features} aria-label="What the app does">
-          {FEATURES.map((f, i) => (
-            <article key={f.id} id={f.id} className={`${styles.feature} ${i % 2 ? styles.featureFlip : ""}`}>
-              <div className={styles.featureText}>
-                <p className={styles.eyebrow}>{f.eyebrow}</p>
-                <h2 className={styles.featureTitle}>{f.title}</h2>
-                <div className={styles.featureBody}>{f.body}</div>
+        <section className={styles.section} aria-labelledby="features-title">
+          <h2 id="features-title" className={`${styles.h2} ${styles.reveal}`}>Everything in one app</h2>
+          <div className={styles.gallery}>
+            {FEATURES.map((f) => (
+              <figure key={f.title} className={`${styles.card} ${styles.reveal}`}>
+                <Phone shot={f.shot} sizes="(max-width: 900px) 64vw, 216px" />
+                <figcaption>
+                  <strong>{f.title}</strong>
+                  <span>{f.line}</span>
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        </section>
+
+        <section className={styles.section} aria-label="Your funds">
+          <div className={styles.trust}>
+            {TRUST.map((t) => (
+              <div key={t.title} className={`${styles.trustItem} ${styles.reveal}`}>
+                <svg className={styles.trustIcon} viewBox="0 0 24 24" aria-hidden="true">
+                  <path d={t.icon} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <h3>{t.title}</h3>
+                <p>{t.line}</p>
               </div>
-              <div className={styles.featureShot}>
-                <Phone shot={f.shot} />
-              </div>
-            </article>
-          ))}
-        </section>
-
-        <section className={styles.trust} aria-label="Your funds">
-          <div className={styles.trustItem}>
-            <h3>Your wallet stays the owner</h3>
-            <p>
-              Your wallet owns your Phoenix account. If 4lpha ever went away, you would open phoenix.trade with the same
-              wallet and keep full control.
-            </p>
-          </div>
-          <div className={styles.trustItem}>
-            <h3>No seed phrase, ever</h3>
-            <p>4lpha never asks for your seed phrase or private key. Anyone who does is not us.</p>
-          </div>
-          <div className={styles.trustItem}>
-            <h3>Open source</h3>
-            <p>
-              The app&apos;s code is public on <a href={REPO_APP}>GitHub</a>, and every APK is listed on its release page
-              with its SHA-256.
-            </p>
+            ))}
           </div>
         </section>
 
-        <section className={styles.install} aria-labelledby="install-title">
-          <div className={styles.installSteps}>
-            <h2 id="install-title" className={styles.featureTitle}>Install the APK</h2>
-            <ol className={styles.steps}>
-              <li>
-                <span className={styles.stepNum}>1</span>
-                <p>
-                  Download <code>{R.apkFile}</code> on your Android phone, or scan the QR code with it.
-                </p>
+        <section className={styles.section} aria-labelledby="install-title">
+          <h2 id="install-title" className={`${styles.h2} ${styles.reveal}`}>Install in 3 steps</h2>
+          <ol className={styles.steps}>
+            {STEPS.map((s, i) => (
+              <li key={s.title} className={styles.reveal}>
+                <span className={styles.stepNum}>{i + 1}</span>
+                <strong>{s.title}</strong>
+                <span>{s.line}</span>
               </li>
-              <li>
-                <span className={styles.stepNum}>2</span>
-                <p>
-                  Open the file and allow installs from your browser when Android asks. On Samsung phones, Auto Blocker
-                  has to be off to install apps from outside the stores.
-                </p>
-              </li>
-              <li>
-                <span className={styles.stepNum}>3</span>
-                <p>Open 4LPHA, then try Demo Mode or connect your wallet.</p>
-              </li>
-            </ol>
-            <p className={styles.note}>
-              Installed the 1.0.0 test build from GitHub? Uninstall it first: it was signed with a development key.
-            </p>
-          </div>
-          <dl className={styles.details}>
-            <div>
-              <dt>Version</dt>
-              <dd>
-                {R.version} (build {R.versionCode}), released {R.released}
-              </dd>
-            </div>
-            <div>
-              <dt>Size</dt>
-              <dd>{SIZE}</dd>
-            </div>
-            <div>
-              <dt>Requires</dt>
-              <dd>Android {R.minAndroid} or newer (arm64 phones, Seeker, x86_64 emulators)</dd>
-            </div>
-            <div>
-              <dt>Package</dt>
-              <dd>{R.packageName}</dd>
-            </div>
-            <div>
-              <dt>SHA-256</dt>
-              <dd className={styles.hash}>{R.sha256}</dd>
-            </div>
-            <div>
-              <dt>Release notes</dt>
-              <dd>
-                <a href={R.releaseUrl}>GitHub release v{R.version}</a>
-              </dd>
-            </div>
-          </dl>
+            ))}
+          </ol>
+          <p className={`${styles.checksum} ${styles.reveal}`}>
+            <span>SHA-256</span> <code title={R.sha256}>{R.sha256}</code> · <a href={R.releaseUrl}>Release notes</a>
+          </p>
         </section>
 
-        <section className={styles.final} aria-labelledby="final-title">
-          <h2 id="final-title" className={styles.featureTitle}>Get 4LPHA on your phone</h2>
-          <Download />
+        <section className={`${styles.section} ${styles.final}`} aria-labelledby="final-title">
+          <h2 id="final-title" className={`${styles.h2} ${styles.reveal}`}>Get 4LPHA</h2>
+          <div className={styles.reveal}>
+            <Download center />
+          </div>
         </section>
       </main>
 
@@ -302,13 +193,12 @@ export default function MobilePage() {
           <p className={styles.attribution}>
             <Image src="/assets/coingecko.svg" alt="" width={16} height={16} unoptimized />
             <span>
-              Spot prices: data provided by <a href={COINGECKO}>CoinGecko</a>. Perpetual markets: Phoenix.
+              Spot prices: data provided by <a href={COINGECKO}>CoinGecko</a>
             </span>
           </p>
           <p className={styles.risk}>
-            Perpetual futures are risky: with leverage you can lose all the margin you put in, quickly. Nothing in 4lpha
-            is financial advice. Phoenix&apos;s terms exclude residents and citizens of the United States, Canada and the
-            United Kingdom.
+            Perpetual futures are risky: you can lose all your margin. Not financial advice. Phoenix&apos;s terms exclude
+            residents and citizens of the United States, Canada and the United Kingdom.
           </p>
           <nav className={styles.footerNav} aria-label="Legal">
             <Link href="/terms">Terms</Link>
