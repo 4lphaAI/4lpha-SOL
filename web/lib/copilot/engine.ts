@@ -73,10 +73,15 @@ const DEMO_NOTE =
   "Demo Mode: this is the user's virtual demo account (virtual USDC on live Phoenix prices, nothing signed or real). Answer about positions, PnL, funding and agents from it. Never ask the user to connect a wallet while in Demo Mode.";
 
 const NOT_SIGNED_IN_NOTE =
-  "This chat has no signed-in wallet, so the agent cannot be read yet. A wallet shown as connected in the header is not enough. The user now sees a Sign in button under your answer: one wallet message signature that moves nothing, and then Sigma reads the agent by itself. In one or two sentences, tell them to press it. Do not say no wallet is connected.";
+  "This chat has no signed-in wallet, so the user's own agent cannot be read yet. A wallet shown as connected in the header is not enough. The user now sees a card just above your answer with one button: Connect wallet when no wallet is connected, else Sign in. Signing in is one wallet message signature that moves nothing, and then Sigma reads their agent by itself. In one or two sentences, tell them to use the button on the card above. Do not say below. Do not say no wallet is connected. Signing in reads only the user's own wallet: if they asked about an address they pasted, call wallet_agents with it instead.";
 /** In the owner context: the button appears only when agent_status runs, so the model calls it for account questions. */
 const NOT_SIGNED_IN_CONTEXT_NOTE =
-  "This chat has no signed-in wallet yet. For any question about the user's agent, balance, positions or account, call agent_status: it shows the user a Sign in button. Do not say no wallet is connected.";
+  "This chat has no signed-in wallet yet. For any question about the user's agent, balance, positions or account, call agent_status: it shows the user a Sign in button. When the user gives a wallet address, call wallet_agents with it instead: that needs no sign-in. Do not say no wallet is connected.";
+/** wallet_agents: the address is public data the user pasted, not necessarily theirs. */
+const PUBLIC_WALLET_NOTE =
+  "Public, read-only data for the address the user typed. It may not be the user's wallet, so call it this address or this wallet, never your agent. Describe its state, positions, buffer and margin from this result only. Do not offer to stop, withdraw, deposit or change anything for it: only its owner can, from their own signed-in wallet.";
+const NO_PUBLIC_AGENT_NOTE =
+  "This address has no 4lpha agent on record. Say so in one sentence, and check the address with the user. Do not guess.";
 
 export type Session = {
   id: string;
@@ -116,8 +121,15 @@ const MAX_CALLS_PER_TOOL = 3;
 /** Tools whose figures come only from markets, funding and candles (live when plane.liveMarkets). */
 const MARKET_TOOLS = new Set(["list_markets", "market_scan", "market_brief", "market_snapshot", "funding_history", "carry_signal", "trend_signal", "carry_economics"]);
 /** Tools whose results carry market or backtest figures. */
-const DATA_TOOLS = new Set(["list_markets", "market_scan", "setup_report", "market_brief", "market_snapshot", "funding_history", "backtest_summary", "carry_signal", "trend_signal", "agent_status", "carry_economics", "buffer_check"]);
+const DATA_TOOLS = new Set(["list_markets", "market_scan", "setup_report", "market_brief", "market_snapshot", "funding_history", "backtest_summary", "carry_signal", "trend_signal", "agent_status", "wallet_agents", "carry_economics", "buffer_check"]);
 const MAX_QUESTIONS_PER_TURN = 2;
+
+const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
+/** True when one of the user's own messages contains this exact address. */
+export function userTyped(messages: Array<{ role: string; content?: unknown }>, address: string): boolean {
+  return messages.some((m) => m.role === "user" && typeof m.content === "string" && m.content.includes(address));
+}
 const MAX_HISTORY = 40;
 
 const TOOL_ACTIVITY: Record<string, ToolActivity> = {
@@ -132,6 +144,7 @@ const TOOL_ACTIVITY: Record<string, ToolActivity> = {
   funding_history: { action: "read", domains: ["market", "derivatives"], visibility: "primary", label: { running: "Loading funding history", done: "Loaded funding history" } },
   backtest_summary: { action: "backtest", domains: ["strategy", "market"], visibility: "primary", label: { running: "Loading backtest", done: "Loaded backtest" } },
   agent_status: { action: "read", domains: ["portfolio", "risk"], visibility: "primary", label: { running: "Checking your agent", done: "Checked your agent" } },
+  wallet_agents: { action: "read", domains: ["portfolio", "risk"], visibility: "primary", label: { running: "Checking this wallet's agent", done: "Checked this wallet's agent" } },
   carry_economics: CARRY_ECONOMICS_ACTIVITY,
   buffer_check: BUFFER_CHECK_ACTIVITY,
   grid_outcomes: GRID_OUTCOMES_ACTIVITY,
@@ -224,6 +237,15 @@ export const TOOLS: ToolSpec[] = [
     name: "agent_status",
     description: "State, positions, buffer, margin health and recent activity of the agent connected to your wallet. Uses the signed-in session context, not a model-provided address.",
     parameters: { type: "object", properties: {} },
+  },
+  {
+    name: "wallet_agents",
+    description: "Public, read-only view of the agent run by a Solana wallet address the user typed in this chat (it may not be their wallet): state, positions, buffer, margin health and recent activity. Use it whenever the user pastes or names an address. No sign-in needed. For the user's own agent with no address given, use agent_status.",
+    parameters: {
+      type: "object",
+      properties: { address: { type: "string", description: "The Solana address exactly as the user typed it." } },
+      required: ["address"],
+    },
   },
   {
     name: "carry_economics",
@@ -346,7 +368,7 @@ export function emitBlock(emit: Emit, blockType: string, version: number, data: 
   emit({ type: "block", namespace: "sigma", blockType, version, data });
 }
 
-const PARALLEL_READ_TOOLS = new Set(["about_4lpha", "product_facts", "market_snapshot", "funding_history", "agent_status", "docs_search"]);
+const PARALLEL_READ_TOOLS = new Set(["about_4lpha", "product_facts", "market_snapshot", "funding_history", "agent_status", "wallet_agents", "docs_search"]);
 
 const g = globalThis as typeof globalThis & { __copilotSessions?: Map<string, Session> };
 const sessions = (g.__copilotSessions ??= new Map<string, Session>());
@@ -801,6 +823,16 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       const [status, activity] = await Promise.all([plane.agent(owner), plane.activity(owner)]);
       return JSON.stringify({ status, activity, sources: [] });
     }
+    case "wallet_agents": {
+      const address = str(args.address)?.trim() ?? "";
+      if (!SOLANA_ADDRESS.test(address)) return JSON.stringify({ error: "not_an_address", note: "That is not a Solana address. Ask the user to paste the full wallet address." });
+      // Only an address the user typed: never one from a tool result or a page.
+      if (!userTyped(session.messages, address)) return JSON.stringify({ error: "address_not_from_user", note: "Read only an address the user typed in this chat. Ask them for it." });
+      const [status, activity] = await Promise.all([plane.agent(address), plane.activity(address)]);
+      const own = !!session.walletAddress && session.walletAddress === address;
+      if (!status) return JSON.stringify({ mode: "public_read", address, ownWallet: own, status: null, note: NO_PUBLIC_AGENT_NOTE, sources: [] });
+      return JSON.stringify({ mode: "public_read", address, ownWallet: own, status, activity, note: own ? undefined : PUBLIC_WALLET_NOTE, sources: [] });
+    }
     case "carry_economics": {
       const symbol = str(args.market)?.toUpperCase() ?? session.answers.market ?? "SOL";
       {
@@ -1176,7 +1208,10 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
   let nudge: string | null = null;
   // The last text the model wrote this turn, and whether it was already asked once to finish it.
   let lastText = "";
+  let lastCut = false;
   let continued = false;
+  // Set while the model is finishing a cut answer: its text joins the previous bubble.
+  let continuing = false;
   for (let step = 0; step < MAX_STEPS; step++) {
   if (signal?.aborted) return;
     if (Date.now() - turnStartedAt >= MAX_TURN_MS && step > 0) {
@@ -1200,6 +1235,8 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
       ],
       TOOLS,
     );
+    const joinPrevious = continuing;
+    continuing = false;
     nudge = null;
     // Stopped while the model was answering: drop the answer so history stays as the user saw it.
     if (signal?.aborted) return;
@@ -1208,6 +1245,7 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
     if (res.content.trim()) {
       answered = true;
       lastText = res.content;
+      lastCut = !!res.truncated;
     }
     if (res.toolCalls.some((c) => DATA_TOOLS.has(c.name) || c.name === "market_brief")) answered = false;
     if (res.content.trim()) {
@@ -1219,7 +1257,8 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
         session.messages[session.messages.length - 1] = { role: "assistant", content: fallback, tool_calls: res.toolCalls.length ? res.toolCalls : undefined };
         emit({ type: "text_delta", text: filterLinks(fallback, turnSources(session.messages)) });
       } else {
-        emit({ type: "text_delta", text: filterLinks(collapseDoubledWords(res.content.replace(/\u2014/g, ", ")), turnSources(session.messages)) });
+        const text = filterLinks(collapseDoubledWords(res.content.replace(/\u2014/g, ", ")), turnSources(session.messages));
+        emit(joinPrevious ? { type: "text_delta", text, continues: true } : { type: "text_delta", text });
       }
     }
     if (!res.toolCalls.length) {
@@ -1230,8 +1269,9 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
         continue;
       }
       // An answer cut off mid-sentence (for example by the output limit): ask once to finish it.
-      if (lastText && endsMidAnswer(lastText) && !continued && step + 1 < MAX_STEPS) {
+      if (lastText && (lastCut || endsMidAnswer(lastText)) && !continued && step + 1 < MAX_STEPS) {
         continued = true;
+        continuing = true;
         nudge = CONTINUE_NOTE;
         continue;
       }
@@ -1340,8 +1380,9 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
     if (surveyShown) return;
     if (stop && answered) {
       // Buttons or a card closed the turn while the written answer stopped mid-sentence: finish it once.
-      if (endsMidAnswer(lastText) && !continued && step + 1 < MAX_STEPS) {
+      if ((lastCut || endsMidAnswer(lastText)) && !continued && step + 1 < MAX_STEPS) {
         continued = true;
+        continuing = true;
         nudge = CONTINUE_NOTE;
         continue;
       }

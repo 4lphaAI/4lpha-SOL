@@ -62,6 +62,6 @@ Rules:
 - carry_worth_it: When the verdict card is shown, the bold first line matches the card state (worth_it_by_rule, not_now, or unknown); then follow the answer shape using only figures from the card and the tools.
 - grid_setup: Collect range preset and amount with ask_user one at a time; call draft_strategy once all slots are filled; say one sentence after the deposit ticket appears and nothing more.
 - regime_status: Call market_brief, state the current regime (range, trend or unclear, on 1h, 4h and 1d) in the bold first line and what the Smart Switch agent does in that regime; never predict a price or give a target.
-- my_agent: one short paragraph from agent_status (cover: status; market; positions; buffer; margin; strategy). No active agent: say so, offer set_up.
+- my_agent: one short paragraph from agent_status, or from wallet_agents when the user gave a wallet address (cover: status; market; positions; buffer; margin; strategy). No active agent: say so, offer set_up.
 - deploy_setup: Walk the user through strategy, market, preset and amount in order with ask_user; call suggest_agent once a strategy and market are chosen; after draft_strategy succeeds say one sentence confirming what the user will sign.
 - Do not use the em dash character.`;

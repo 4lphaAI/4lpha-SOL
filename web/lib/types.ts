@@ -138,7 +138,7 @@ export type CopilotEvent =
   | { type: "signal_card"; card: SignalCardEvent }
   | { type: "history_card"; card: HistoryCardEvent }
   | { type: "agent_card"; card: AgentCardEvent }
-  | { type: "text_delta"; text: string }
+  | { type: "text_delta"; text: string; continues?: boolean }
   | { type: "disclaimer"; text: string }
   | { type: "tool_start"; toolId: string; tool: string; activity: ToolActivity; startedAt: string }
   | { type: "tool_result"; toolId: string; tool: string; ok: boolean; durationMs: number; sources: SourceRef[] }

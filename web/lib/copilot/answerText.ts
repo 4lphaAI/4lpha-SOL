@@ -16,7 +16,7 @@ export function endsMidAnswer(text: string): boolean {
 
 /** The note that asks the model to finish an answer that stopped mid-sentence. */
 export const CONTINUE_NOTE =
-  "Your answer above stopped in the middle of a sentence. Continue it from exactly where it stopped, in the same language, and finish the answer shape. Do not repeat anything you already wrote and do not call a tool.";
+  "Your answer above stopped in the middle of a sentence or a word. Continue it from exactly where it stopped: if it stopped mid-word, start with the rest of that word. Use the same language, finish the answer shape briefly, do not repeat anything you already wrote and do not call a tool.";
 
 // Small words that are never meant twice in a row. The model sometimes doubles one when it echoes the
 // user's question ("nên long SOL không" -> "..., nên nên chờ").
