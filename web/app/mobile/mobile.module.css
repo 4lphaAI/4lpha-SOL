@@ -242,17 +242,6 @@
   opacity: 1;
 }
 
-.tourNum {
-  color: var(--ink-3);
-  font-family: var(--font-mono);
-  font-size: 13px;
-  letter-spacing: 0.06em;
-}
-
-.tourItemOn .tourNum {
-  color: var(--brand);
-}
-
 .tourTitle {
   margin: 0;
   font-size: clamp(32px, 3.8vw, 52px);

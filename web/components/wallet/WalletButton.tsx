@@ -138,10 +138,11 @@ export default function WalletButton() {
     );
   }
 
+  // Try demo is not a header button: it sits in the connect panel ("Try the demo") and, with a wallet
+  // connected, in the wallet menu ("Try demo (virtual USDC)").
   if (!address) {
     return (
       <>
-        <TryDemoButton />
         <button type="button" className="fl-btn fl-btn--primary" onClick={openModal}>
           {WALLET_ICON}
           {inDemo ? "Connect demo wallet" : "Connect wallet"}
@@ -152,12 +153,9 @@ export default function WalletButton() {
   }
 
   const item = { display: "flex", alignItems: "center", gap: "8px", width: "100%", height: "34px", padding: "0 10px", border: "none", borderRadius: "6px", background: "transparent", color: "var(--ink-1)", font: "500 13px/1 var(--font-sans)", textDecoration: "none", cursor: "pointer", textAlign: "left" } as const;
-  // Try demo stays reachable while a real wallet is connected (in the header, and in the wallet menu on a narrow
-  // screen): the wallet reconnects by itself a moment after the page loads, so a button shown only without a wallet
-  // would flash and then vanish.
+  // With a real wallet connected, Try demo stays reachable in the wallet menu below.
   return (
     <>
-    <TryDemoButton variant="wallet" />
     <div ref={boxRef} style={{ position: "relative", flexShrink: 0 }}>
       <button
         type="button"

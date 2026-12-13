@@ -27,7 +27,6 @@ export function ChatHeader() {
         <a href="/agent" className="fl-navlink" style={{ ...link, color: "var(--text-muted)" }}>
           Account
         </a>
-        <AppNavLink />
         <XNavLink />
         <a href="https://docs.4lpha.tech/sol" target="_blank" rel="noopener noreferrer" className="fl-navlink" style={{ ...link, gap: "6px", color: "var(--text-muted)" }}>
           Docs
@@ -38,6 +37,7 @@ export function ChatHeader() {
         </a>
       </nav>
       <div style={{ display: "flex", alignItems: "center", gap: "8px", marginLeft: "auto" }}>
+        <AppNavLink />
         <button type="button" className="fl-netbtn" aria-label="Network: Solana">
           <img src="/assets/design/coin-sol.svg" alt="" width="16" height="16" />
           <span>SOLANA</span>

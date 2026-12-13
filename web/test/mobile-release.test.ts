@@ -44,7 +44,19 @@ describe('/mobile: the Android app release', () => {
       'components/design/RegimeDetail.jsx', 'components/design/Trade.jsx', 'components/MarketplaceHeader.tsx',
       'components/copilot/ChatHeader.tsx',
     ];
-    for (const h of headers) expect(readFileSync(join(WEB, h), 'utf8'), h).toMatch(/<AppNavLink[^>]*\/>\s*<XNavLink \/>/);
+    for (const h of headers) {
+      const src = readFileSync(join(WEB, h), 'utf8');
+      // On the right of the header, out of the nav links, and next to the SOLANA button where there is one.
+      expect(src.indexOf('<AppNavLink'), h).toBeGreaterThan(src.indexOf('</nav>'));
+      if (src.includes('fl-netbtn')) expect(src, h).toMatch(/<AppNavLink[^>]*\/>\s*(\{!publicView && )?<button type="button" className="fl-netbtn/);
+    }
     expect(readFileSync(join(WEB, 'components/AppNavLink.tsx'), 'utf8')).toContain('href="/mobile"');
+  });
+
+  it('keeps Try demo in the wallet panel and menu, not as a header button', () => {
+    const src = readFileSync(join(WEB, 'components/wallet/WalletButton.tsx'), 'utf8');
+    expect(src).toContain('<TryDemoButton variant="modal" />');
+    expect(src).toContain('"Try demo (virtual USDC)"');
+    expect(src).not.toMatch(/<TryDemoButton( variant="wallet")? \/>/);
   });
 });

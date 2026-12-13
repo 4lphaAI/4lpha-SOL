@@ -47,7 +47,6 @@ export function SiteHeader({ active }: { active?: SiteSection }) {
             {label}
           </a>
         ))}
-        <AppNavLink active={active === "app"} />
         <XNavLink />
         <a href="https://docs.4lpha.tech/sol" target="_blank" rel="noopener noreferrer" className="fl-navlink" style={{ ...LINK, gap: "6px" }}>
           Docs
@@ -58,6 +57,7 @@ export function SiteHeader({ active }: { active?: SiteSection }) {
         </a>
       </nav>
       <div style={{ display: "flex", alignItems: "center", gap: "8px", marginLeft: "auto" }}>
+        <AppNavLink active={active === "app"} />
         <button type="button" className="fl-netbtn sol-hide-sm" aria-label="Network: Solana">
           <img src="/assets/design/coin-sol.svg" alt="" width="16" height="16" />
           <span>SOLANA</span>

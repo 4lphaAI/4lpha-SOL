@@ -310,7 +310,6 @@ export default class CarryDetailScreen extends DCLogic {
 <a href="/" className="fl-navlink fl-navlink--active" style={{ ...nav, color: "var(--brand)" }}>{"Marketplace"}</a>
 <a href="/trade/sol" className="fl-navlink" style={nav}>{"Trade"}</a>
 <a href="/agent" className="fl-navlink" style={nav}>{"Account"}</a>
-<AppNavLink />
 <XNavLink />
 <a href="https://docs.4lpha.tech/sol" target="_blank" rel="noopener noreferrer" className="fl-navlink" style={{ ...nav, gap: "6px" }}>
 {"Docs"}
@@ -321,6 +320,7 @@ export default class CarryDetailScreen extends DCLogic {
 </a>
 </nav>
 <div style={{ display: "flex", alignItems: "center", gap: "8px", marginLeft: "auto" }}>
+<AppNavLink />
 <button type="button" className="fl-netbtn" aria-label="Network: Solana">
 <img src="/assets/design/coin-sol.svg" alt="" width="16" height="16" />
 <span>{"SOLANA"}</span>

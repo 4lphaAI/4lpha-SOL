@@ -35,7 +35,6 @@ export function FeatureShowcase({ features }: { features: Feature[] }) {
             data-index={i}
             className={`${styles.tourItem} ${i === active ? styles.tourItemOn : ""}`}
           >
-            <span className={styles.tourNum}>{String(i + 1).padStart(2, "0")}</span>
             <h3 className={styles.tourTitle}>{f.title}</h3>
             <p className={styles.tourLine}>{f.line}</p>
             <div className={`${styles.phone} ${styles.tourPhone}`}>

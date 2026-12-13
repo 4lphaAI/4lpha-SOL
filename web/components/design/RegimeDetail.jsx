@@ -373,13 +373,13 @@ export default class RegimeDetailScreen extends DCLogic {
     <a href="/" className="fl-navlink fl-navlink--active" style={{ ...nav, color: "var(--brand)" }}>{"Marketplace"}</a>
     <a href="/trade/sol" className="fl-navlink" style={nav}>{"Trade"}</a>
     <a href="/agent" className="fl-navlink" style={nav}>{"Account"}</a>
-    <AppNavLink />
     <XNavLink />
     <a href="https://docs.4lpha.tech/sol" target="_blank" rel="noopener noreferrer" className="fl-navlink" style={{ ...nav, gap: "6px" }}>{"Docs"}
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13.6 4.6h5.8v5.8M19.4 4.6 11 13" /><path d="M18 13.6v4.4a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5V7.5A1.5 1.5 0 0 1 6 6h4.4" /></svg>
     </a>
   </nav>
   <div style={{ display: "flex", alignItems: "center", gap: "8px", marginLeft: "auto" }}>
+    <AppNavLink />
     <button type="button" className="fl-netbtn" aria-label="Network: Solana">
       <img src="/assets/design/coin-sol.svg" alt="" width="16" height="16" /><span>{"SOLANA"}</span>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg>

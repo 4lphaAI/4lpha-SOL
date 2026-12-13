@@ -519,7 +519,6 @@ export default class GridConfigureScreen extends DCLogic {
 {"Account"}
 </a>
 {" "}
-<AppNavLink />
 <XNavLink />
 <a href="https://docs.4lpha.tech/sol" target="_blank" rel="noopener noreferrer" className="fl-navlink" style={{ display: "flex", alignItems: "center", gap: "6px", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--text-muted)", textDecoration: "none" }}>
 {"Docs"}
@@ -533,6 +532,7 @@ export default class GridConfigureScreen extends DCLogic {
 {" "}
 <div style={{ display: "flex", alignItems: "center", gap: "8px", marginLeft: "auto" }}>
 {" "}
+<AppNavLink />
 <button type="button" className="fl-netbtn" aria-label="Network: Solana">
 <img src="/assets/design/coin-sol.svg" alt="" width="16" height="16" />
 <span>
