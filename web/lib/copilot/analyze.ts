@@ -188,7 +188,7 @@ async function readMarket(plane: PlaneReads, asked: string): Promise<MarketRead>
   if (!live || u.source === "fixture") throw new AnalyzeError("Live market data is not available right now. Try again in a minute.");
   const symbol = found.symbol;
   const candlesOf = (sym: string, tf: "1h" | "4h" | "1d") => (plane.candles ? plane.candles(sym, tf).catch(() => null) : Promise.resolve(null));
-  const [markets, c4h, c1h, c1d, btc, funding, strategies] = await Promise.all([
+  const [markets, c4h, c1h, c1d, btc, funding, strategies, cgSpot] = await Promise.all([
     plane.markets().then((l) => withUniverseMarkets(l, u)).catch(() => withUniverseMarkets([], u)),
     candlesOf(symbol, "4h"),
     candlesOf(symbol, "1h"),
@@ -196,9 +196,10 @@ async function readMarket(plane: PlaneReads, asked: string): Promise<MarketRead>
     symbol === "BTC" ? Promise.resolve(null) : candlesOf("BTC", "4h"),
     plane.funding(symbol, "phoenix").catch(() => null),
     plane.strategies().catch(() => [] as Strategy[]),
+    plane.spot ? plane.spot(symbol, found.price).catch(() => null) : Promise.resolve(null),
   ]);
   const carry = carryOnRegistry(strategies.find((x) => x.id === "neutral-carry"), u);
-  const brief = buildBrief({ symbol, markets, candles: c4h, candles1h: c1h, candles1d: c1d, btcCandles: btc, indexPrice: found.indexPrice ?? null, funding, carry, live: true });
+  const brief = buildBrief({ symbol, markets, candles: c4h, candles1h: c1h, candles1d: c1d, btcCandles: btc, indexPrice: found.indexPrice ?? null, cgSpot, funding, carry, live: true });
   return { symbol, mark: found.price, maxLeverage: found.maxLeverage, brief, atrPct: volatility(toBars(bars4h(c4h, symbol))).atrPct };
 }
 

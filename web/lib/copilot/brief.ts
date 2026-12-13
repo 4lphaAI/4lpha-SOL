@@ -5,6 +5,7 @@ import { formatRatePct } from "../money";
 import type { CopilotAction, Market, Strategy } from "../types";
 import { buildAction } from "./cards";
 import { readTrend, type Bar, type Trend } from "./trend";
+import type { CgSpot } from "./spot";
 import { changeOver, fundingAverages, fundingPayer, HOUR_MS, levelFrom, multiTrend, toBars, volatility, volumeChange24h, type NumBar, type VolState } from "./analysis";
 
 export type BriefTone = "profit" | "loss" | "muted";
@@ -27,7 +28,38 @@ export type BriefBlockData = {
   rule: string;
   /** Trader-grade figures, formatted by code. Missing figures are "unknown" or left out, never zero. */
   analysis?: BriefAnalysis;
+  /** CoinGecko spot and the Phoenix mark against it; left out when CoinGecko gave no fresh price. */
+  coingecko?: SpotCompare;
 };
+
+export type SpotCompare = {
+  spot: string;
+  /** Phoenix mark against CoinGecko spot, in basis points, signed. */
+  markVsSpotBps: string;
+  /** Plain words: whether the perp trades above or below spot. */
+  reading: string;
+  /** The CoinGecko series: a Solana pool's name or a coin id. */
+  source: string;
+  asOf: string | null;
+};
+
+/** Below this gap the perp and spot read as in line. */
+export const SPOT_INLINE_BPS = 10;
+
+/** The Phoenix mark against CoinGecko spot, built by code. Null without both prices. */
+export function compareToSpot(mark: number | null, spot: CgSpot | null | undefined): SpotCompare | null {
+  if (mark === null || !Number.isFinite(mark) || mark <= 0 || !spot || !Number.isFinite(spot.usd) || spot.usd <= 0) return null;
+  const bps = (mark / spot.usd - 1) * 10_000;
+  const abs = Math.abs(bps);
+  const reading = abs < SPOT_INLINE_BPS ? "in line with spot" : bps > 0 ? "above spot (the perp is rich)" : "below spot (the perp is cheap)";
+  return {
+    spot: priceText(spot.usd)!,
+    markVsSpotBps: `${bps >= 0 ? "+" : ""}${bps.toFixed(1)} bps`,
+    reading,
+    source: spot.kind === "pool" ? `CoinGecko on-chain, ${spot.label}` : `CoinGecko, ${spot.label}`,
+    asOf: spot.asOf,
+  };
+}
 
 export type BriefAnalysis = {
   trends: Array<{ timeframe: "1h" | "4h" | "1d"; trend: string; adx: string }>;
@@ -117,6 +149,8 @@ export function buildBrief(input: {
   btcCandles?: unknown;
   /** Phoenix index (oracle) price, when the public API gave one. */
   indexPrice?: number | null;
+  /** CoinGecko spot for this market (lib/copilot/spot.ts), when the server read one. */
+  cgSpot?: CgSpot | null;
 }): BriefBlockData {
   const { symbol } = input;
   const list = Array.isArray(input.markets) ? (input.markets as Market[]) : [];
@@ -170,6 +204,14 @@ export function buildBrief(input: {
     );
   }
 
+  const spotCompare = compareToSpot(price, input.cgSpot);
+  if (spotCompare) {
+    rows.push(
+      { label: "CoinGecko spot", value: spotCompare.spot },
+      { label: "Mark vs CoinGecko spot", value: `${spotCompare.markVsSpotBps}, ${spotCompare.reading.replace(/ \(.*\)$/, "")}` },
+    );
+  }
+
   const actions: CopilotAction[] = [];
   if (input.carry && carryMarket) {
     actions.push(carryState === "met" ? buildAction("set_up", input.carry.id, symbol) : { ...buildAction("history", input.carry.id, symbol), primary: true });
@@ -197,6 +239,7 @@ export function buildBrief(input: {
     actions,
     rule: "Trend: ADX(14) above 25 with EMA 20 above EMA 50 is up, below is down; under 20 is sideways (same rule on 1h, 4h and 1d). Volatility: ATR(14, 4h) against its own average; more than 15 % above is expanding, below is compressing. Carry entry: 7-day average funding at or above 5 % a year.",
     ...(analysis ? { analysis } : {}),
+    ...(spotCompare ? { coingecko: spotCompare } : {}),
   };
 }
 
@@ -284,7 +327,19 @@ export function briefForModel(b: BriefBlockData): Record<string, unknown> {
     carryEntryRule: b.carry.label,
     figures: Object.fromEntries(b.rows.map((r) => [r.label, r.value])),
     ...(b.analysis ? { analysis: b.analysis } : {}),
+    ...(b.coingecko
+      ? {
+          coingeckoSpot: {
+            spotPrice: b.coingecko.spot,
+            markVsSpot: b.coingecko.markVsSpotBps,
+            reading: b.coingecko.reading,
+            series: b.coingecko.source,
+            asOf: b.coingecko.asOf,
+            howToUse: `Say in one sentence whether the Phoenix perp trades above, below or in line with CoinGecko spot, with the gap as given. A perp above spot makes a long pay up and a short sell rich; below spot the reverse. Gaps under ${SPOT_INLINE_BPS} bps are in line. Credit it as CoinGecko data. Never compute another gap.`,
+          },
+        }
+      : {}),
     note:
-      "The user sees a card with the price chart, the trend and carry pills and the main figures. Do not repeat the card as a table. Write the analysis in the analysis answer shape: bold one-sentence read; market structure (trend on 1h, 4h, 1d, where price sits against the 24h, 7d and 30d highs and lows, volatility state); flows (funding now and its averages and who pays, volume, open interest when given); two or three scenarios tied to levels from these figures, with no probabilities, entries or targets; how to act with 4lpha's tools; the risk that would invalidate the read. Never predict a price or give a target or entry; levels are past highs and lows, not forecasts. Every number from these figures. Rates are the rate now or a past average, never an expected return.",
+      "The user sees a card with the price chart, the trend and carry pills and the main figures. Do not repeat the card as a table. Write the analysis in the analysis answer shape: bold one-sentence read; market structure (trend on 1h, 4h, 1d, where price sits against the 24h, 7d and 30d highs and lows, volatility state); flows (funding now and its averages and who pays, volume, open interest when given, and the gap to CoinGecko spot when coingeckoSpot is given); two or three scenarios tied to levels from these figures, with no probabilities, entries or targets; how to act with 4lpha's tools; the risk that would invalidate the read. Never predict a price or give a target or entry; levels are past highs and lows, not forecasts. Every number from these figures. Rates are the rate now or a past average, never an expected return.",
   };
 }
