@@ -24,7 +24,7 @@ import { loadFeePayer } from '../../src/signer/privy/fee-payer.ts';
 import { initialCheckpoint } from '../../src/store/carry.ts';
 import type { OwnerOpsStore } from '../../src/store/owner-ops.ts';
 import { initialSwapState } from '../../src/strategies/neutral-carry/swap-phase.ts';
-import { startCarryWorker, valuationReliftFromEnv } from '../../src/workers/neutral-carry-live.ts';
+import { readFailureToleranceFromEnv, startCarryWorker, valuationReliftFromEnv } from '../../src/workers/neutral-carry-live.ts';
 import { OPEN_STATUSES, createMemoryExecutionStore, type ExecutionStore } from '../../src/store/execution.ts';
 import { createPostgresExecutionStore } from '../../src/store/execution-postgres.ts';
 import { createPostgresStore } from '../../src/store/postgres.ts';
@@ -42,7 +42,8 @@ import type { Mode } from '../../src/strategies/regime/classifier.ts';
 import { StoreConflictError, SwapInFlightError, type AgentRecord, type Store } from '../../src/store/types.ts';
 import type { AgentWallet } from '../../src/signer/privy/types.ts';
 import type { VenueMarket } from '../../src/venue/phoenix/types.ts';
-import { createReadClient, createRisePhoenixReader } from '../../src/venue/phoenix/reader.ts';
+import { createReadClient, createRisePhoenixReader, WORKER_RATE_LIMIT } from '../../src/venue/phoenix/reader.ts';
+import { createSharedMarketReads } from '../../src/venue/phoenix/shared-market-reads.ts';
 import { createGridReader } from '../../src/venue/phoenix/grid-reader.ts';
 import { createGridChainReader } from '../../src/venue/phoenix/grid-chain.ts';
 import { acquireJournalLock } from './executor-smoke.ts';
@@ -367,7 +368,11 @@ export async function openCarryLeg(d: { config: PlaneConfig; store: Store; journ
   const settings = cfg.signer;
   if (!settings) throw new WorkerRefusal('Signer settings required');
   const client = createReadClient({ apiUrl: cfg.phoenixApiUrl, rpcUrl: cfg.solanaRpcUrl });
-  const phoenix = createRisePhoenixReader({ apiUrl: cfg.phoenixApiUrl }, client);
+  // The carry leg's market data and valuation reads, as in carry-worker.ts: fail fast on a 429, honour Retry-After, share
+  // each market read within a tick. Builders, fills and the signer's inspector keep the default client.
+  const readClient = createReadClient({ apiUrl: cfg.phoenixApiUrl, rpcUrl: cfg.solanaRpcUrl, rateLimit: WORKER_RATE_LIMIT });
+  const marketReads = createSharedMarketReads(readClient);
+  const phoenix = createRisePhoenixReader({ apiUrl: cfg.phoenixApiUrl }, readClient, marketReads);
   const hyper = createHyperliquidFundingReader(cfg.hyperliquidApiUrl);
   const history = createMarketDataService(phoenix, hyper);
   const marketData = { fundingHistory: history.fundingHistory, snapshots: () => createMarketDataService(phoenix, hyper).snapshots() };
@@ -389,11 +394,12 @@ export async function openCarryLeg(d: { config: PlaneConfig; store: Store; journ
       return stats;
     } }, computeUnitPrice: 100_000n, feePayer: feePayer.address, killSwitch, allowMemoryStore: false });
   const worker = await startCarryWorker({ store: d.store, journal: d.journal, executor, marketData, traders, market: builders.market,
-    value: createCarryValuation(client), fills: createCarryFillReader(client, 15_000, async sig => {
+    value: createCarryValuation(readClient, Date.now, marketReads), fills: createCarryFillReader(client, 15_000, async sig => {
       const { status } = await rpc.signatureStatus(sig, true);
       return status && !status.failed && (status.confirmationStatus === 'confirmed' || status.confirmationStatus === 'finalized') ? status.slot : null;
     }), session: null, swapPathEnabled: false, now: Date.now, killSwitch, regimeLeg: true,
     valuationRelift: valuationReliftFromEnv(process.env.CARRY_VALUATION_RELIFT_AGENTS),
+    readFailureTolerance: readFailureToleranceFromEnv(process.env.CARRY_READ_FAILURE_TICKS),
     log: (level, event, fields) => d.log(`[carry ${level}] ${event} ${JSON.stringify(fields ?? {})}`) }, d.agentId, d.deployOperationId);
   return { tick: () => worker.tick(), close: () => worker.close() };
 }

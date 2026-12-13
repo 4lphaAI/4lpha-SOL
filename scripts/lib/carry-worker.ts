@@ -12,7 +12,8 @@ import { createAgentExecutor } from '../../src/executor/executor.ts';
 import { createPostgresOwnerOps } from '../../src/store/owner-ops-postgres.ts';
 import { unavailableSwapSource } from '../../src/executor/swap.ts';
 import { createChainRpc } from '../../src/chain/sender.ts';
-import { createReadClient, createRisePhoenixReader } from '../../src/venue/phoenix/reader.ts';
+import { createReadClient, createRisePhoenixReader, WORKER_RATE_LIMIT } from '../../src/venue/phoenix/reader.ts';
+import { createSharedMarketReads } from '../../src/venue/phoenix/shared-market-reads.ts';
 import { createAccountRpc, createChainTraderReader } from '../../src/venue/phoenix/chain-trader.ts';
 import { createAgentBuilders } from '../../src/venue/phoenix/agent-builders.ts';
 import { createCarryFillReader } from '../../src/venue/phoenix/carry-fills.ts';
@@ -24,7 +25,7 @@ import { createPrivyApi } from '../../src/signer/privy/privy-client.ts';
 import { createPrivyAgentSigner } from '../../src/signer/privy/signer.ts';
 import { loadFeePayer } from '../../src/signer/privy/fee-payer.ts';
 import type { AgentSigner } from '../../src/signer/privy/types.ts';
-import { clearCarryLatch, clearStopRepair, startCarryWorker, requestPause, requestResume, requestStop, valuationReliftFromEnv } from '../../src/workers/neutral-carry-live.ts';
+import { clearCarryLatch, clearStopRepair, startCarryWorker, readFailureToleranceFromEnv, requestPause, requestResume, requestStop, valuationReliftFromEnv } from '../../src/workers/neutral-carry-live.ts';
 
 export function parseCarryArgs(args: string[]) {
   const options = new Map<string, string>();
@@ -112,7 +113,11 @@ export async function runCarry(args: ReturnType<typeof parseCarryArgs>, env: Nod
     }
     if (!cfg.solanaRpcUrl || cfg.phoenixApiUrl !== 'https://perp-api.phoenix.trade') throw new Error('Require configured RPC and official Phoenix API');
     const client = createReadClient({ apiUrl: cfg.phoenixApiUrl, rpcUrl: cfg.solanaRpcUrl });
-    const phoenix = createRisePhoenixReader({ apiUrl: cfg.phoenixApiUrl }, client);
+    // Market data and valuation reads: fail fast on a 429, honour Retry-After, and share each market read within a tick.
+    // Builders, fills and the signer's inspector keep the default client.
+    const readClient = createReadClient({ apiUrl: cfg.phoenixApiUrl, rpcUrl: cfg.solanaRpcUrl, rateLimit: WORKER_RATE_LIMIT });
+    const marketReads = createSharedMarketReads(readClient);
+    const phoenix = createRisePhoenixReader({ apiUrl: cfg.phoenixApiUrl }, readClient, marketReads);
     const hyper = createHyperliquidFundingReader(cfg.hyperliquidApiUrl);
     const history = createMarketDataService(phoenix, hyper);
     const marketData = { fundingHistory: history.fundingHistory,
@@ -148,7 +153,8 @@ export async function runCarry(args: ReturnType<typeof parseCarryArgs>, env: Nod
       } }, computeUnitPrice: 100_000n, feePayer: payerAddress, killSwitch, allowMemoryStore: !args.live }); // smoke-style dry overlay only
     const worker = await startCarryWorker({ store, journal, executor, marketData, traders, market: builders.market,
       valuationRelift: valuationReliftFromEnv(process.env.CARRY_VALUATION_RELIFT_AGENTS),
-      value: createCarryValuation(client), fills: createCarryFillReader(client, 15_000, async sig => {
+      readFailureTolerance: readFailureToleranceFromEnv(process.env.CARRY_READ_FAILURE_TICKS),
+      value: createCarryValuation(readClient, Date.now, marketReads), fills: createCarryFillReader(client, 15_000, async sig => {
         const { status } = await rpc.signatureStatus(sig, true);
         return status && !status.failed && (status.confirmationStatus === 'confirmed' || status.confirmationStatus === 'finalized') ? status.slot : null;
       }), session: null, swapPathEnabled: false, now: Date.now, killSwitch,

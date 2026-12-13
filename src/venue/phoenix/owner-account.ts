@@ -10,6 +10,7 @@ import { TtlCache } from '../../lib/ttl-cache.ts';
 import { VenueError } from './types.ts';
 import { phoenixRetryAfterMs } from './rate-limit.ts';
 import { TRADER_CAPABILITY_CAN_DEPOSIT } from './owner-ops/account.ts';
+import { directMarketReads, type MarketReads } from './shared-market-reads.ts';
 
 const MAX_MARK_AGE_MS = 5 * 60_000;
 
@@ -31,11 +32,9 @@ export function riskParams(m: ExchangeMarketConfig, mark: number, index: number)
   };
 }
 
-export async function readPrices(client: PhoenixClient, now: () => number, guarded?: { market: string; markMicro: bigint }) {
-  const markets = client.api.markets();
-  const [configs, stats, assets] = await Promise.all([
-    markets.getMarkets(), markets.getLatestMarketsStats(), client.api.collateral().getAssets(),
-  ]);
+export async function readPrices(client: PhoenixClient, now: () => number, guarded?: { market: string; markMicro: bigint },
+  reads: MarketReads = directMarketReads(client)) {
+  const [configs, stats, assets] = await Promise.all([reads.markets(), reads.stats(), reads.assets()]);
   const prices = new Map(stats.markets.map((s) => [s.symbol, s]));
   const params = configs.flatMap((m) => {
     const s = prices.get(m.symbol);
@@ -206,8 +205,11 @@ function readOwnerAccount(read: ReturnType<typeof mainTraderReader>, client: Pho
   };
 }
 
-/** Tick-start valuation. Compare balances in native units before combining API and confirmed RPC observations. */
-export function createCarryValuation(client: PhoenixClient, now: () => number = Date.now) {
+/**
+ * Tick-start valuation. Compare balances in native units before combining API and confirmed RPC observations. `reads`
+ * lets a hosted worker reuse the market reads its price snapshot already made this tick (shared-market-reads.ts).
+ */
+export function createCarryValuation(client: PhoenixClient, now: () => number = Date.now, reads: MarketReads = directMarketReads(client)) {
   return async (owner: string, chain: import('./chain-trader.ts').ChainTraderState, market: string, marketId: number, floor: bigint,
     pricing: { markMicro: bigint; index: number; decimals: number }) => {
     const snapshot = await client.api.traders().getTraderStateSnapshot(owner, { traderPdaIndex: 0 });
@@ -221,7 +223,7 @@ export function createCarryValuation(client: PhoenixClient, now: () => number = 
     if (spot.length !== chain.spotCollateral.size || spot.some(s => BigInt(s.balance) !== chain.spotCollateral.get(s.assetIndex))) throw new Error('balance mismatch');
     const pos = sub.positions.find(p => p.symbol === market);
     if (BigInt(pos?.basePositionLots ?? 0) !== (chain.positions.get(marketId) ?? 0n)) throw new Error('position mismatch');
-    const f = accountFigures(sub, await readPrices(client, now, { market, markMicro: pricing.markMicro }));
+    const f = accountFigures(sub, await readPrices(client, now, { market, markMicro: pricing.markMicro }, reads));
     const buffer = BigInt(f.quoteMicro) + BigInt(f.pnlMicro) + BigInt(f.fundingMicro);
     const atoms = chain.spotCollateral.get(pricing.index) ?? 0n;
     return { equity: buffer + atoms * pricing.markMicro / (10n ** BigInt(pricing.decimals)), buffer,
