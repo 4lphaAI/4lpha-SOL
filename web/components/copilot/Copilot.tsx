@@ -27,6 +27,7 @@ import { DeployCard, type DeployBlockData } from "./DeployCard";
 import { SigmaPet } from "./SigmaPet";
 import { OrderCard } from "./OrderCard";
 import { SetupPickCard } from "./SetupPickCard";
+import { SignInCard } from "./SignInCard";
 import type { SetupBlockData } from "@/lib/copilot/setupChat";
 import type { ComputedOrder } from "@/lib/copilot/order/compute";
 import type { OrderBlockData } from "@/lib/copilot/order/handler";
@@ -1082,6 +1083,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
                     {bkey === "brief@1" && <MarketBriefCard data={it.data as BriefBlockData} disabled={busy} onAction={act} />}
                     {bkey === "deploy@1" && <DeployCard data={it.data as DeployBlockData} />}
                     {bkey === "setup@1" && <SetupPickCard data={it.data as SetupBlockData} />}
+                    {bkey === "sign_in@1" && <SignInCard disabled={busy} onSignedIn={retry} />}
                     {bkey === "order@1" && (
                       <OrderCard
                         data={it.data as OrderBlockData}

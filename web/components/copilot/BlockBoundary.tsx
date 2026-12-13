@@ -21,6 +21,7 @@ export const KNOWN_BLOCK_KEYS = new Set<string>([
   "brief@1",
   "scan@1",
   "setup@1",
+  "sign_in@1",
 ]);
 
 /** True when this app knows how to render the block. */
