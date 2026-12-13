@@ -187,6 +187,8 @@ class CarryTick {
   chain!: ChainTraderState;
   v!: CarryValuation;
   valuationError: unknown;
+  /** The tick's reads (price snapshot, chain, valuation) are done; only an error before this is a read failure. */
+  readsDone = false;
   mark = 0n;
   atomLot = 0n;
   q = 0n;
@@ -389,8 +391,10 @@ class CarryTick {
         accountMicro: String(this.v.equity), slot: String(this.chain.slot!), at: new Date(this.d.now()).toISOString(), terminal: false,
       } : null;
       await this.save();
-      // Every read of this tick succeeded (price snapshot, chain, valuation): the failure streak ends.
+      // Every read of this tick succeeded (price snapshot, chain, valuation): the failure streak ends. From here on an
+      // error is not a failed read (except the valuation's own, rethrown by act) and holds at once, as before.
       if (!this.valuationError) this.readFailures.count = 0;
+      this.readsDone = true;
       if (this.ownerSwap) await this.actOwner(this.ownerSwap);
       else await this.act();
       await this.periodicRefresh();
@@ -399,9 +403,13 @@ class CarryTick {
       if (err instanceof StoreConflictError || err instanceof AgentGone || err instanceof PersistenceFailure || String(err).includes('carry_lock_lost')) throw err;
       if (String(err).includes('slot_behind')) return;
       const tolerance = Math.max(1, Math.floor(this.d.readFailureTolerance ?? 1));
-      const failures = ++this.readFailures.count;
-      const tolerated = !this.c.intent && failures < tolerance;
-      this.d.log?.(tolerated ? 'info' : 'warn', 'carry_tick_failed', { agentId: this.a.agentId, failures, tolerance,
+      // Only a failed read is tolerated: an error before the reads were done, or the valuation's error rethrown by act.
+      // Any other error after the reads (in act, the executor, the store) holds at once: the streak was just reset, so
+      // tolerating it would let the same error repeat every tick without ever holding.
+      const readFailure = !this.readsDone || (this.valuationError !== undefined && err === this.valuationError);
+      const failures = readFailure ? ++this.readFailures.count : this.readFailures.count;
+      const tolerated = readFailure && !this.c.intent && failures < tolerance;
+      this.d.log?.(tolerated ? 'info' : 'warn', 'carry_tick_failed', { agentId: this.a.agentId, readFailure, failures, tolerance,
         error: describeTickFailure(err) });
       // Below the limit: keep the checkpoint (as a hold would) and change no state; the next tick reads everything again.
       if (tolerated) { await this.save(); return; }

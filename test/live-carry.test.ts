@@ -1295,3 +1295,33 @@ it('describes a failed tick with its causes, marks a Phoenix 429 and masks URL k
   const masked = describeTickFailure(new Error('fetch https://rpc.example/?api-key=abc123&x=1 failed'));
   assert.ok(!masked.includes('abc123')); assert.match(masked, /api-key=\*\*\*&x=1/);
 });
+it('with a read failure tolerance, an error after the reads (inside act) still holds at once', async () => {
+  const h = await setup('1000000000', 0n, {}, { readFailureTolerance: 3 });
+  const logs: { level: string; fields?: Record<string, unknown> | undefined }[] = [];
+  h.deps.log = (level, event, fields) => { if (event === 'carry_tick_failed') logs.push({ level, fields }); };
+  const journal = h.deps.journal;
+  let thrown = 0;
+  h.deps.journal = Object.assign(Object.create(Object.getPrototypeOf(journal) as object) as typeof journal, journal, {
+    listAttempts: async (q: Parameters<typeof journal.listAttempts>[0]) => {
+      if (q.statuses?.length === 1 && q.statuses[0] === 'confirmed') { thrown++; throw new Error('journal read down'); }
+      return journal.listAttempts(q);
+    },
+  });
+  await h.tick();
+  assert.equal(thrown, 1);
+  assert.equal((await h.a()).heldReason, 'venue_unavailable');
+  assert.deepEqual(logs.map(l => [l.level, l.fields?.readFailure, l.fields?.failures]), [['warn', false, 0]]);
+  assert.deepEqual(h.calls, []);
+});
+it('with a read failure tolerance, a failed valuation is a failed read: held only on the third tick', async () => {
+  const h = await setup('1000000000', 0n, {}, { readFailureTolerance: 3 });
+  const levels: string[] = [];
+  h.deps.log = (level, event, fields) => { if (event === 'carry_tick_failed') levels.push(level + ':' + String(fields?.readFailure)); };
+  h.deps.value = async () => { throw new Error('phoenix 429'); };
+  await h.tick(); await h.tick();
+  assert.equal((await h.a()).state, 'running'); assert.equal((await h.a()).heldReason, null);
+  await h.tick();
+  assert.equal((await h.a()).heldReason, 'venue_unavailable');
+  assert.deepEqual(levels, ['info:true', 'info:true', 'warn:true']);
+  assert.deepEqual(h.calls, []);
+});
