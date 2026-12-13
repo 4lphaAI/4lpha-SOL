@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 const MAX_INPUT = 2000;
 
 export async function POST(req: Request) {
-  let body: { page?: unknown; surface?: unknown; sessionId?: unknown; text?: unknown; select?: unknown; live?: unknown };
+  let body: { page?: unknown; surface?: unknown; signInCard?: unknown; sessionId?: unknown; text?: unknown; select?: unknown; live?: unknown };
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -32,6 +32,8 @@ export async function POST(req: Request) {
   // The screen the user asked from (checked by code); used for this run only.
   session.page = readPageContext(body.page);
   session.surface = readSurface(body.surface);
+  // Only the web chat draws the Sign in card (sigma.sign_in@1); the Seeker app does not, so Sigma must not promise it there.
+  session.signInCard = body.signInCard === true;
   const blocked = await guardLlmRun(req, session, { text, sessionPerMinute: 100 });
   if (blocked) return blocked;
   // Live full access (ruling 12): only when the server allows it; the plane still checks the delegation.

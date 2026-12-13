@@ -18,7 +18,7 @@ import { filterLinks } from "./links";
 import { collapseDoubledWords, CONTINUE_NOTE, endsMidAnswer } from "./answerText";
 import { walkToolResult } from "./sources";
 import { resolvePlaybook } from "./playbooks";
-import { briefForModel, buildBrief } from "./brief";
+import { briefForModel, buildBrief, compareToSpot, spotForModel } from "./brief";
 import type { CgSpot } from "./spot";
 import { describePage, surfaceInstruction, type PageContext, type Surface } from "./page";
 import { scanFromBriefs, surveyDone, surveyQuestions } from "./survey";
@@ -74,9 +74,12 @@ const DEMO_NOTE =
 
 const NOT_SIGNED_IN_NOTE =
   "This chat has no signed-in wallet, so the agent cannot be read yet. A wallet shown as connected in the header is not enough. The user now sees a Sign in button under your answer: one wallet message signature that moves nothing, and then Sigma reads the agent by itself. In one or two sentences, tell them to press it. Do not say no wallet is connected.";
+/** For a chat that draws no Sign in card (the Seeker app): the sign-in happens where that app asks for it. */
+const NOT_SIGNED_IN_APP_NOTE =
+  "This chat has no signed-in wallet, so the agent cannot be read yet. A connected wallet is not enough: the user signs in once with it where the app asks (a message signature that moves nothing, asked when they open their account or trade), then asks again. In one or two sentences, say so. There is no Sign in button under your answer: do not mention one. Do not say no wallet is connected.";
 /** In the owner context: the button appears only when agent_status runs, so the model calls it for account questions. */
 const NOT_SIGNED_IN_CONTEXT_NOTE =
-  "This chat has no signed-in wallet yet. For any question about the user's agent, balance, positions or account, call agent_status: it shows the user a Sign in button. Do not say no wallet is connected.";
+  "This chat has no signed-in wallet yet. For any question about the user's agent, balance, positions or account, call agent_status: it says how the user signs in. Do not say no wallet is connected.";
 
 export type Session = {
   id: string;
@@ -84,6 +87,8 @@ export type Session = {
   walletAddress?: string | null;
   /** Demo Mode only (lib/demo/copilot.ts): the browser's virtual account, set by code before each run, never stored. */
   demo?: DemoContext | null;
+  /** Set by each run route from the request: true only from the web chat, which draws the Sign in card. Never stored. */
+  signInCard?: boolean;
   messages: ChatMessage[];
   answers: { strategyId?: string; market?: string; preset?: string; amountMicro?: string };
   pending: Map<string, Pending>;
@@ -110,6 +115,8 @@ export type Session = {
 };
 
 const MAX_STEPS = 12;
+/** market_snapshot adds CoinGecko spot only when the user named at most this many markets (one CoinGecko read each). */
+const SNAPSHOT_SPOT_MAX = 4;
 const MAX_TURN_MS = 90_000;
 /** Calls of one tool per turn. Small models can loop on a tool whose answer they do not like. */
 const MAX_CALLS_PER_TOOL = 3;
@@ -203,7 +210,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: "market_snapshot",
-    description: "Current mark price, funding labelled 'now', volume and collateral room per market.",
+    description: "Current Phoenix mark price, funding labelled 'now', volume and collateral room per market, plus CoinGecko's spot price when you name 1 to 4 symbols. Call it with the symbols for a plain price question.",
     parameters: { type: "object", properties: { symbols: { type: "array", items: { type: "string" } } } },
   },
   {
@@ -701,7 +708,27 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       const wanted = (Array.isArray(args.symbols) ? args.symbols : []).map((x) => (typeof x === "string" ? findMarket(u, x.trim())?.symbol : undefined)).filter((x): x is string => !!x);
       const keep = new Set(wanted.length ? wanted : scanSymbols(u));
       const data = withUniverseMarkets(await plane.markets().catch(() => []), u).filter((m) => keep.has(m.symbol));
-      return JSON.stringify({ note: "fundingApr and fundingRate1h are the rate now, not an expected return. Rates are already in percent.", markets: percentify(data), sources: [sourceRef("phoenix", "Phoenix market data", data)] });
+      // CoinGecko spot next to the Phoenix mark, for the few markets the user named (a scan of every market reads none).
+      const spots =
+        plane.spot && wanted.length > 0 && wanted.length <= SNAPSHOT_SPOT_MAX
+          ? (
+              await Promise.all(
+                data.map(async (m) => {
+                  const mark = Number(m.markPrice);
+                  if (!Number.isFinite(mark) || mark <= 0) return null;
+                  const c = compareToSpot(mark, await plane.spot!(m.symbol, mark).catch(() => null));
+                  return c ? { symbol: m.symbol, ...spotForModel(c) } : null;
+                }),
+              )
+            ).filter((s): s is NonNullable<typeof s> => s !== null)
+          : [];
+      const spotSources: SourceRef[] = spots.map((s) => ({ provider: "coingecko", label: `CoinGecko spot (${s.series.replace(/^CoinGecko(?: on-chain)?, /, "")})`, ...(s.asOf ? { asOf: s.asOf } : {}) }));
+      return JSON.stringify({
+        note: "fundingApr and fundingRate1h are the rate now, not an expected return. Rates are already in percent." + (spots.length ? " coingeckoSpot holds CoinGecko's spot price per market: follow its howToUse." : ""),
+        markets: percentify(data),
+        ...(spots.length ? { coingeckoSpot: spots } : {}),
+        sources: [sourceRef("phoenix", "Phoenix market data", data), ...spotSources],
+      });
     }
     case "funding_history": {
       const symbol = str(args.symbol)?.toUpperCase() ?? "SOL";
@@ -792,6 +819,8 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       if (session.demo) return JSON.stringify({ mode: "demo", note: DEMO_NOTE, account: session.demo, sources: [] });
       const owner = session.walletAddress;
       if (!owner || !/^[1-9A-HJ-NP-Za-km-z.]{4,44}$/.test(owner)) {
+        // The Seeker app draws no Sign in card, so it gets no block and a note that promises no button.
+        if (!session.signInCard) return JSON.stringify({ error: "not_signed_in", note: NOT_SIGNED_IN_APP_NOTE });
         if (!session.shownCards.has("sign_in")) {
           session.shownCards.add("sign_in");
           emitBlock(emit, "sign_in", 1, {});

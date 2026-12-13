@@ -46,6 +46,17 @@ export type SpotCompare = {
 /** Below this gap the perp and spot read as in line. */
 export const SPOT_INLINE_BPS = 10;
 
+/**
+ * How Sigma must use a CoinGecko spot comparison. The answer itself names CoinGecko and its price, because
+ * some chats (the Seeker app) show Sigma's text without the brief card and its CoinGecko credit line.
+ */
+export const SPOT_HOW_TO_USE = `Always write one sentence that names CoinGecko, gives spotPrice as CoinGecko's spot price next to the Phoenix mark, and says whether the Phoenix perp trades above, below or in line with it, with markVsSpot as given (for example: "CoinGecko spot is <spotPrice>; the Phoenix mark is <markVsSpot> against it, <reading>."). A perp above spot makes a long pay up and a short sell rich; below spot the reverse. Gaps under ${SPOT_INLINE_BPS} bps are in line. Never compute another gap or another spot price.`;
+
+/** The CoinGecko spot comparison as Sigma's tools return it. */
+export function spotForModel(c: SpotCompare) {
+  return { spotPrice: c.spot, markVsSpot: c.markVsSpotBps, reading: c.reading, series: c.source, asOf: c.asOf, howToUse: SPOT_HOW_TO_USE };
+}
+
 /** The Phoenix mark against CoinGecko spot, built by code. Null without both prices. */
 export function compareToSpot(mark: number | null, spot: CgSpot | null | undefined): SpotCompare | null {
   if (mark === null || !Number.isFinite(mark) || mark <= 0 || !spot || !Number.isFinite(spot.usd) || spot.usd <= 0) return null;
@@ -327,19 +338,8 @@ export function briefForModel(b: BriefBlockData): Record<string, unknown> {
     carryEntryRule: b.carry.label,
     figures: Object.fromEntries(b.rows.map((r) => [r.label, r.value])),
     ...(b.analysis ? { analysis: b.analysis } : {}),
-    ...(b.coingecko
-      ? {
-          coingeckoSpot: {
-            spotPrice: b.coingecko.spot,
-            markVsSpot: b.coingecko.markVsSpotBps,
-            reading: b.coingecko.reading,
-            series: b.coingecko.source,
-            asOf: b.coingecko.asOf,
-            howToUse: `Say in one sentence whether the Phoenix perp trades above, below or in line with CoinGecko spot, with the gap as given. A perp above spot makes a long pay up and a short sell rich; below spot the reverse. Gaps under ${SPOT_INLINE_BPS} bps are in line. Credit it as CoinGecko data. Never compute another gap.`,
-          },
-        }
-      : {}),
+    ...(b.coingecko ? { coingeckoSpot: spotForModel(b.coingecko) } : {}),
     note:
-      "The user sees a card with the price chart, the trend and carry pills and the main figures. Do not repeat the card as a table. Write the analysis in the analysis answer shape: bold one-sentence read; market structure (trend on 1h, 4h, 1d, where price sits against the 24h, 7d and 30d highs and lows, volatility state); flows (funding now and its averages and who pays, volume, open interest when given, and the gap to CoinGecko spot when coingeckoSpot is given); two or three scenarios tied to levels from these figures, with no probabilities, entries or targets; how to act with 4lpha's tools; the risk that would invalidate the read. Never predict a price or give a target or entry; levels are past highs and lows, not forecasts. Every number from these figures. Rates are the rate now or a past average, never an expected return.",
+      "The user sees a card with the price chart, the trend and carry pills and the main figures. Do not repeat the card as a table. Write the analysis in the analysis answer shape: bold one-sentence read; market structure (trend on 1h, 4h, 1d, where price sits against the 24h, 7d and 30d highs and lows, volatility state); flows (funding now and its averages and who pays, volume, open interest when given, and, when coingeckoSpot is given, the CoinGecko spot price and the gap to it as its howToUse says); two or three scenarios tied to levels from these figures, with no probabilities, entries or targets; how to act with 4lpha's tools; the risk that would invalidate the read. Never predict a price or give a target or entry; levels are past highs and lows, not forecasts. Every number from these figures. Rates are the rate now or a past average, never an expected return.",
   };
 }

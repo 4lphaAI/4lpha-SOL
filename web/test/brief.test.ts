@@ -124,8 +124,10 @@ describe("CoinGecko spot in the market brief", () => {
     expect(b.rows.find((r) => r.label === "CoinGecko spot")?.value).toBe("60.00");
     expect(b.rows.find((r) => r.label === "Mark vs CoinGecko spot")?.value).toBe("+83.3 bps, above spot");
     expect(b.coingecko?.markVsSpotBps).toBe("+83.3 bps");
-    const m = briefForModel(b) as { coingeckoSpot?: { markVsSpot: string; spotPrice: string } };
+    const m = briefForModel(b) as { coingeckoSpot?: { markVsSpot: string; spotPrice: string; howToUse: string } };
     expect(m.coingeckoSpot).toMatchObject({ markVsSpot: "+83.3 bps", spotPrice: "60.00" });
+    // The answer names CoinGecko and its price: the Seeker app shows Sigma's text without the card's credit line.
+    expect(m.coingeckoSpot?.howToUse).toMatch(/names CoinGecko, gives spotPrice/);
 
     const none = buildBrief({ symbol: "SOL", markets: [market], candles, funding: null, carry, live: true });
     expect(none.coingecko).toBeUndefined();

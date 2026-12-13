@@ -11,7 +11,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
-  let body: { page?: unknown; surface?: unknown; sessionId?: unknown };
+  let body: { page?: unknown; surface?: unknown; signInCard?: unknown; sessionId?: unknown };
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -22,6 +22,8 @@ export async function POST(req: Request) {
   // The screen the user asked from (checked by code); used for this run only.
   session.page = readPageContext(body.page);
   session.surface = readSurface(body.surface);
+  // Only the web chat draws the Sign in card (sigma.sign_in@1); the Seeker app does not, so Sigma must not promise it there.
+  session.signInCard = body.signInCard === true;
   // Demo Mode: never a live chat order; drafts check the demo account.
   await demoCopilotRun(req, session);
   // The wallet Sigma reads for: the signed-in owner of this browser's 4lpha session, if any.

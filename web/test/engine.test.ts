@@ -59,6 +59,7 @@ describe("copilot loop", () => {
   it("shows a Sign in card when the agent cannot be read without a signed-in wallet", async () => {
     const s = await getSession("test-sign-in-card");
     s.walletAddress = null;
+    s.signInCard = true;
     let n = 0;
     const client: LlmClient = {
       async chat() {
@@ -73,6 +74,61 @@ describe("copilot loop", () => {
     expect(signIn).toHaveLength(1);
     const result = s.messages.find((m) => m.role === "tool");
     expect(result && result.role === "tool" ? result.content : "").toContain("not_signed_in");
+  });
+
+  it("a chat that draws no Sign in card (the Seeker app) gets no card and a note that promises no button", async () => {
+    const s = await getSession("test-sign-in-app");
+    s.walletAddress = null;
+    s.signInCard = false;
+    let n = 0;
+    const client: LlmClient = {
+      async chat() {
+        n++;
+        if (n === 1) return { content: "", toolCalls: [{ id: "status-1", name: "agent_status", arguments: "{}" }] };
+        return { content: "Sign in once with your wallet where the app asks, then ask again.", toolCalls: [] };
+      },
+    };
+    const out = collect();
+    await userTurn(s, "How is my agent doing?", client, plane, out.emit);
+    expect(out.events.filter((e) => e.type === "block" && e.blockType === "sign_in")).toHaveLength(0);
+    const result = s.messages.find((m) => m.role === "tool");
+    const content = result && result.role === "tool" ? result.content : "";
+    expect(content).toContain("not_signed_in");
+    expect(content).toContain("There is no Sign in button under your answer");
+  });
+
+  it("market_snapshot gives CoinGecko spot next to the Phoenix mark for named markets", async () => {
+    const markets = (await plane.markets()) as Array<{ symbol: string; markPrice: string }>;
+    const sol = markets.find((m) => m.symbol === "SOL")!;
+    const spotCalls: string[] = [];
+    const withSpot: PlaneReads = {
+      ...plane,
+      spot: async (symbol) => {
+        spotCalls.push(symbol);
+        return { usd: Number(sol.markPrice) / 1.01, kind: "pool", label: "Orca SOL/USDC", asOf: "2026-12-13T10:00:00.000Z" };
+      },
+    };
+    const s = await getSession("test-snapshot-spot");
+    const client: LlmClient = { async chat() { return { content: "", toolCalls: [{ id: "snap-1", name: "market_snapshot", arguments: '{"symbols":["SOL"]}' }] }; } };
+    await userTurn(s, "giá SOL bao nhiêu", client, withSpot, collect().emit);
+    const result = s.messages.find((m) => m.role === "tool");
+    const out = (JSON.parse(result && result.role === "tool" ? result.content : "{}") as { untrusted_data: unknown }).untrusted_data as { coingeckoSpot?: Array<{ symbol: string; markVsSpot: string; series: string; howToUse: string }>; sources: Array<{ provider: string }> };
+    expect(spotCalls).toEqual(["SOL"]);
+    expect(out.coingeckoSpot).toHaveLength(1);
+    expect(out.coingeckoSpot![0]).toMatchObject({ symbol: "SOL", markVsSpot: "+100.0 bps", series: "CoinGecko on-chain, Orca SOL/USDC" });
+    expect(out.coingeckoSpot![0]!.howToUse).toContain("names CoinGecko");
+    expect(out.sources.some((x) => x.provider === "coingecko")).toBe(true);
+  });
+
+  it("market_snapshot of every market reads no CoinGecko spot", async () => {
+    let spotCalls = 0;
+    const withSpot: PlaneReads = { ...plane, spot: async () => { spotCalls++; return null; } };
+    const s = await getSession("test-snapshot-all");
+    const client: LlmClient = { async chat() { return { content: "", toolCalls: [{ id: "snap-1", name: "market_snapshot", arguments: "{}" }] }; } };
+    await userTurn(s, "show me the markets", client, withSpot, collect().emit);
+    const result = s.messages.find((m) => m.role === "tool");
+    expect(spotCalls).toBe(0);
+    expect(result && result.role === "tool" ? result.content : "").not.toContain("coingeckoSpot");
   });
 
   it("registers and runs buffer_check with fixture agent status", async () => {

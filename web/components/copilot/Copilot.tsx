@@ -466,7 +466,8 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
       turnSourcesRef.current = [];
       setBusy(true);
       try {
-        await streamCopilot(path, { ...(body as object), surface: surfaceRef.current, ...(pageRef.current ? { page: pageRef.current } : {}) }, handlers(), ac.signal);
+        // signInCard: this chat draws the Sign in card (SignInCard.tsx), so Sigma may point to it.
+        await streamCopilot(path, { ...(body as object), surface: surfaceRef.current, signInCard: true, ...(pageRef.current ? { page: pageRef.current } : {}) }, handlers(), ac.signal);
         flushTurn(false);
       } catch {
         if (!ac.signal.aborted) handlers().error("The connection dropped. Try again.");
