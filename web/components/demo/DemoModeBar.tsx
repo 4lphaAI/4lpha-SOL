@@ -107,10 +107,6 @@ export function TryDemoButton({ variant = "header" }: { variant?: "header" | "wa
   }
   return (
     <button type="button" className={"demo-try-header" + (variant === "wallet" ? " demo-try-header--wallet" : "")} disabled={busy} onClick={() => void start()} title="Virtual USDC, live prices, no wallet needed">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="9" />
-        <path d="M10 8.8v6.4l5-3.2-5-3.2Z" fill="currentColor" stroke="none" />
-      </svg>
       {"Try demo"}
     </button>
   );

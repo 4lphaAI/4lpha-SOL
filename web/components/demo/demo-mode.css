@@ -118,7 +118,6 @@ html.demo-bar-on [style*="min-height: 100vh"] {
 .demo-try-header {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
   height: 34px;
   padding: 0 12px;
   flex-shrink: 0;
@@ -143,16 +142,10 @@ html.demo-bar-on [style*="min-height: 100vh"] {
   opacity: 0.5;
   cursor: default;
 }
-.demo-try-header svg {
-  color: var(--brand);
-}
-/* A 360px phone header holds the 4l mark, App, Try demo and Connect wallet only with the text alone. */
+/* A 360px phone header holds the 4l mark, App, Try demo and Connect wallet with a tighter Try demo. */
 @media (max-width: 480px) {
   .demo-try-header {
     padding: 0 10px;
-  }
-  .demo-try-header svg {
-    display: none;
   }
 }
 /* Beside a connected wallet on a narrow header there is no room: the wallet menu offers Try demo instead. */
