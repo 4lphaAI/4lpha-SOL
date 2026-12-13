@@ -4,7 +4,7 @@
 // The estimated liquidation price comes from the owner's main Phoenix account, where the one agent trades (ruling 7),
 // so it belongs to the active agent of that market. The same account read feeds the Open orders tab.
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
-import { amount, money } from '../account/format';
+import { money, percent } from '../account/format';
 import '../../components/manual/manual.css';
 import '../../components/design/grid-ticket.css';
 import { shortAddress } from '../wallet/WalletProvider';
@@ -77,12 +77,11 @@ const STATE: Record<string, [string, string]> = {
   error: ['Error', 'The agent stopped on an error'],
 };
 
-const two = (n: number) => String(n).padStart(2, '0');
-/** "06/12 20:15" in local time. */
+/** "Dec 6, 20:15" in local time. */
 export function shortTime(iso: string | null): string {
   if (!iso) return '--';
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '--' : two(d.getDate()) + '/' + two(d.getMonth() + 1) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes());
+  return Number.isNaN(d.getTime()) ? '--' : d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 }
 /** A Futures DCA agent's rounds, newest first, under its row (operator, 2026-12-07). Display only, from the plane. */
 export function DcaRounds({ rows }: { rows: readonly DcaRoundLine[] }) {
@@ -123,7 +122,7 @@ export function pnlOf(a: Pick<AgentView, 'depositedMicro' | 'equityMicro' | 'pnl
   if (a.pnlMicro !== undefined) {
     if (a.pnlMicro === null || !/^-?\d+$/.test(a.pnlMicro)) return null;
     const diff = Number(a.pnlMicro), base = Number(a.depositedMicro);
-    return { text: money(diff / 1e6, true), pct: base > 0 ? amount(diff / base * 100, true) + '%' : '--',
+    return { text: money(diff / 1e6, true), pct: base > 0 ? percent(diff / base * 100) + '%' : '--',
       tone: diff < 0 ? 'down' : diff > 0 ? 'up' : 'flat' };
   }
   if (a.equityMicro === null || !/^-?\d+$/.test(a.equityMicro) || !/^\d+$/.test(a.depositedMicro)) return null;

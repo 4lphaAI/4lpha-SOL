@@ -5,6 +5,8 @@ import { createPortal } from 'react-dom';
 import type { Draft, Quote } from '../../lib/manual/client';
 import { usdc } from '../../lib/manual/client';
 import { price, qty, usd } from './AccountTables';
+import { useDemo } from '../../lib/demo/client';
+import { networkFeeText, signButtonText } from '../../lib/demo/copy';
 
 const micro = (v: string | null | undefined) => (v == null ? NaN : Number(v) / 1e6);
 const dollars = (v: string | null | undefined) => (v == null ? '--' : '$' + price(v));
@@ -19,6 +21,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export function OrderReview({ quote, draft }: { quote: Quote; draft: Draft | undefined }) {
+  const demo = useDemo().status === 'on';
   const t = quote.ticket;
   const order = t.action === 'order';
   const sideLabel = t.action === 'close' ? 'Close' : t.action === 'order' ? (t.side === 'buy' ? 'Long' : 'Short') : 'Cancel';
@@ -87,8 +90,8 @@ export function OrderReview({ quote, draft }: { quote: Quote; draft: Draft | und
             {quote.feeRateBps != null ? <span className="order-review-dim"> · max {(quote.feeRateBps / 100).toFixed(3)}%</span> : null}
           </Row>
         )}
-        <Row label="Network fee">Paid in SOL by your wallet</Row>
-        {quote.walletAssertions === true && <Row label="Wallet safety check">up to +0.000002 SOL</Row>}
+        <Row label="Network fee">{networkFeeText(demo)}</Row>
+        {!demo && quote.walletAssertions === true && <Row label="Wallet safety check">up to +0.000002 SOL</Row>}
       </dl>
       {t.action === 'cancelTrigger' && <p className="order-review-note">Both triggers in this group will be cancelled.</p>}
       {!quote.enabled && <p className="order-review-note warn">Order placement is disabled.</p>}
@@ -114,6 +117,7 @@ export function OrderReviewModal({ quote, draft, busy, canSign, error, onRetry, 
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [busy, onClose]);
+  const demo = useDemo().status === 'on';
   if (typeof document === 'undefined') return null;
   const action = quote?.ticket.action ?? draft?.action ?? 'order';
   return createPortal(
@@ -142,10 +146,11 @@ export function OrderReviewModal({ quote, draft, busy, canSign, error, onRetry, 
         )}
         <button type="button" className="fl-btn fl-btn--primary fl-btn--block order-modal-sign" disabled={!quote || !canSign || busy}
           onClick={onSign} autoFocus>
-          {busy ? 'Working…' : 'Sign with wallet'}
+          {busy ? 'Working…' : signButtonText(demo)}
         </button>
         <p className="order-modal-foot">
-          {busy ? 'Your wallet opens in a few seconds. Approve there to place the order.' : 'Nothing is placed until you sign in your wallet.'}
+          {demo ? 'Demo mode: virtual USDC, nothing is signed or sent.'
+            : busy ? 'Your wallet opens in a few seconds. Approve there to place the order.' : 'Nothing is placed until you sign in your wallet.'}
         </p>
       </div>
     </div>,

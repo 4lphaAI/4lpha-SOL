@@ -182,7 +182,7 @@ export function OrderPreview({
         </tbody>
       </table>
       <div className="ticket-rate">
-        <span>{estimates.some(Boolean) ? 'Fee rate (max.)' : 'Taker fee rate'}</span>
+        <span>{'Fee rate (max.)'}</span>
         <strong>{rate != null ? feePercent(rate) : '--'}</strong>
       </div>
       {budget && (

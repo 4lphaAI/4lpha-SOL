@@ -5,6 +5,8 @@
 // twice (browser and web server) before the wallet is asked; the signed bytes must equal the reviewed ones.
 import { createContext, useContext, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useWallet } from '../wallet/WalletProvider';
+import { useDemo } from '../demo/client';
+import { signButtonText, signFootText } from '../demo/copy';
 import { walletLogin } from '../manual/client';
 import { AgentApiError, createAgentClient, serverIntent, signInWallet, WalletChangedTransaction, type AgentClient } from './client';
 import { pctText, usdcText } from './draft';
@@ -89,8 +91,9 @@ export function errorText(e: unknown): string {
   return text || 'Something went wrong. Nothing was sent.';
 }
 
-export function stepText(s: FlowStep | null): string {
+export function stepText(s: FlowStep | null, demo = false): string {
   if (!s) return '';
+  if (demo) return s.step === 'confirming' && s.status === 'confirmed' ? 'Done in demo mode.' : 'Working in demo mode...';
   if (s.step === 'preparing') return 'Preparing the transaction...';
   if (s.step === 'checking') return 'Checking the transaction independently...';
   if (s.step === 'wallet') return 'Approve in your wallet. Nothing is sent until you sign.';
@@ -272,6 +275,7 @@ export function GridDeployPanel(props: DeployPanelProps<GridDraftInput>) {
 export function DeployPanel<V extends { readonly ok: boolean }>({ adapter, draft, formHint, formHintShown = false, rows = [], fields, onStatus, depositHref = '/trade/sol/manual', accountAction, setupAction }:
   DeployPanelProps<unknown> & { adapter: DeployAdapter<V> }) {
   const wallet = useWallet();
+  const demo = useDemo().status === 'on';
   const owner = wallet.address;
   const { account, balances, needLogin, issue, refresh } = useOwnerAccount(owner);
   usePendingVersion();
@@ -538,7 +542,7 @@ export function DeployPanel<V extends { readonly ok: boolean }>({ adapter, draft
           {actionNote ? <small className="grid-note">{actionNote}</small> : null}
           {adapter.phoenixSession && sessionIssue ? <small className="grid-error">{sessionIssue}</small> : null}
           {action}
-          {step && pending && !open ? <small className="grid-note" role="status">{stepText(step)}</small> : null}
+          {step && pending && !open ? <small className="grid-note" role="status">{stepText(step, demo)}</small> : null}
           {pending && !step ? <small className="grid-note" role="status">{'An earlier action is still being checked on Solana.'}</small> : null}
           {message ? <small className={message.tone === 'ok' ? 'grid-ok' : 'grid-error'} role="status">{message.text}</small> : null}
           {owner && issue ? <small className="grid-error">{issue}</small> : null}
@@ -559,11 +563,11 @@ export function DeployPanel<V extends { readonly ok: boolean }>({ adapter, draft
             <button type="button" className="fl-btn fl-btn--primary fl-btn--block order-modal-sign" disabled={busy} onClick={prepare}>{'Review again'}</button>
           ) : (
             <button type="button" className="fl-btn fl-btn--primary fl-btn--block order-modal-sign" disabled={!review || !ok || busy || !!pending} onClick={() => void approve()} autoFocus>
-              {signing ? 'Working…' : 'Sign with wallet'}
+              {signing ? 'Working…' : signButtonText(demo)}
             </button>
           )}
-          foot={step ? stepText(step) : review && expired ? 'This review expired. Review again for a fresh transaction.'
-            : review ? 'Nothing is sent until you sign in your wallet. Valid ' + secondsLeft + ' s.' : 'Nothing is sent until you sign in your wallet.'}>
+          foot={step ? stepText(step, demo) : review && expired ? 'This review expired. Review again for a fresh transaction.'
+            : review ? signFootText(demo) + ' Valid ' + secondsLeft + ' s.' : signFootText(demo)}>
           {review && ok ? adapter.review(ok, review) : null}
         </ReviewModal>
       ) : null}
@@ -635,6 +639,7 @@ export function GridAgentsPanel({ tab, empty, onRunning, market = null, onPickMa
   strategyId?: string;
 }) {
   const wallet = useWallet();
+  const demo = useDemo().status === 'on';
   const owner = wallet.address;
   usePendingVersion();
   const pending = owner ? localPending(owner).load() : null;
@@ -762,6 +767,8 @@ export function GridAgentsPanel({ tab, empty, onRunning, market = null, onPickMa
   };
   const act = async (a: AgentView, action: AgentAction, auto?: AutoSwap) => {
     if (!owner) return;
+    // Stop cancels the agent's orders and closes it to USDC, and a stopped run cannot be resumed: ask once.
+    if (action === 'stop' && !auto && !window.confirm('Stop the ' + a.market + '-PERP agent? It cancels its orders and closes to USDC. A stopped agent cannot be resumed.')) return;
     setBusy(a.agentId + action);
     setMessage(auto ? { text: action === 'swap_out' ? 'Preparing the swap back for your signature…' : 'Preparing the swap for your signature…', tone: 'ok' } : null);
     let opened: { agent: AgentView; prepared: PreparedOperation } | null = null;
@@ -856,15 +863,15 @@ export function GridAgentsPanel({ tab, empty, onRunning, market = null, onPickMa
           onClose={() => setReview(null)}
           action={
             <button type="button" className="fl-btn fl-btn--primary fl-btn--block order-modal-sign" disabled={busy === 'approve' || !!pending} onClick={() => void approve()} autoFocus>
-              {busy === 'approve' ? 'Working…' : 'Sign with wallet'}
+              {busy === 'approve' ? 'Working…' : signButtonText(demo)}
             </button>
           }
-          foot={step ? stepText(step) : 'Nothing is sent until you sign in your wallet.'}>
+          foot={step ? stepText(step, demo) : signFootText(demo)}>
           {isSwapKind(review.prepared.kind) ? <SwapReview agent={review.agent} prepared={review.prepared} />
             : <OwnerOpReview agent={review.agent} prepared={review.prepared} />}
         </ReviewModal>
       ) : null}
-      {step && pending && !review ? <span className="grid-agents-status" role="status">{stepText(step)}</span> : null}
+      {step && pending && !review ? <span className="grid-agents-status" role="status">{stepText(step, demo)}</span> : null}
       {message ? <span className={'grid-agents-status ' + (message.tone === 'ok' ? 'ok' : 'error')} role="status">{message.text}</span> : null}
       {settled ? <span className="grid-agents-status" role="status">{resultText(settled.kind, settled.view)}</span> : null}
       {issue && !accountLayout ? <span style={{ ...errorStyle, padding: '0 16px 8px' }}>{issue}</span> : null}

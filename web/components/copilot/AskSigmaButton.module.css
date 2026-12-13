@@ -2,7 +2,8 @@
 .dock {
   position: fixed;
   right: 20px;
-  bottom: 28px;
+  /* Above the 34px market-prices bar at the foot of every page. */
+  bottom: 46px;
   z-index: 210;
   display: flex;
   align-items: center;
@@ -11,7 +12,7 @@
 }
 
 @media (max-width: 640px) {
-  .dock { right: 12px; bottom: 16px; }
+  .dock { right: 12px; bottom: calc(42px + env(safe-area-inset-bottom)); }
 }
 
 /* When drag positions the dock on the left half, reverse so tooltip shows to the right */

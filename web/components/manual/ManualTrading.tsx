@@ -498,15 +498,17 @@ export function FundingControl({ accountEntry = false, setupEntry = false }: { a
     </>
   );
 }
+/** A wallet is there and signed in, but its Phoenix account has not been read yet (first render, demo included). */
+const accountLoading = (m: ReturnType<typeof useManual>) => !!m.wallet.address && !m.needLogin && !m.account && !m.accountIssue;
 export function ManualStatus() {
-  const { account } = useManual();
+  const m = useManual(), account = m.account;
   return (
     <span className="fl-status">
       {account
         ? account.manualLocked
           ? 'Manual trading locked'
           : 'Owner-controlled account'
-        : 'Account not verified'}
+        : accountLoading(m) ? 'Checking account…' : 'Account not verified'}
     </span>
   );
 }
@@ -753,7 +755,7 @@ export function PhoenixAccountCard() {
 export function ManualActivity({ tab, onReview }: { tab: string; onReview: () => void }) {
   const m = useManual(),
     a = m.account;
-  if (!a) return <div className="manual-activity">Connect and sign in to view your Phoenix account.</div>;
+  if (!a) return <div className="manual-activity">{accountLoading(m) ? 'Loading your Phoenix account…' : 'Connect and sign in to view your Phoenix account.'}</div>;
   const act = (symbol: string, action: Draft['action'], id: string | null = null) => {
     onReview();
     void m.review({ ...blank(symbol), action, id });

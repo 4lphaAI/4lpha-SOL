@@ -4,7 +4,7 @@ import { usePart } from './usePart';
 import type { Point, Range, Snapshot } from '../../lib/account/phoenix';
 import { GridAgentsPanel } from '../../lib/agent/GridAgent';
 import { AccountAgents, PublicAgentPanel, type AccountTab } from './AccountAgents';
-import { amount, money, tone } from '../../lib/account/format';
+import { amount, axisDecimals, axisLabel, money, percent, tone } from '../../lib/account/format';
 import './account.css';
 
 const DAY = 86_400_000;
@@ -52,7 +52,7 @@ function PnlChart({ series, range, setRange, status }: { series: Point[]; range:
       <button key={r} className={'sol-pill' + (r === range ? ' sol-pill--on' : '')} aria-pressed={r === range} onClick={() => setRange(r)}>{r === 'all' ? 'All' : r.toUpperCase()}</button>)}</div>
     <div className="account-delta"><strong style={{ color }}>{money(delta, true)}</strong> {range === 'all' ? 'all time' : range === '7d' ? 'last 7 days' : 'last 30 days'}</div>
     <div className="account-plot">{series.length > 1 ? <>
-      {[0, 1, 2, 3].map(i => <div className="account-gridline" key={i} style={{ top: (i / 3 * 100) + '%' }}><span>{amount(top - span * i / 3, true)}</span></div>)}
+      {[0, 1, 2, 3].map(i => <div className="account-gridline" key={i} style={{ top: (i / 3 * 100) + '%' }}><span>{axisLabel(top - span * i / 3, axisDecimals(span / 3))}</span></div>)}
       <svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label={'PnL ' + money(delta, true)}>
         <polygon points={'0,' + y(0) + ' ' + line + ' 1000,' + y(0)} fill={color} opacity="0.09"/>
         <polyline points={line} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke"/>
@@ -94,7 +94,7 @@ export function AccountContent({ owner, readOnly = false }: { owner: string | nu
         <span className="sol-dotted" title={view?.failed ? 'Phoenix account unavailable' : 'Main Phoenix account equity'}>Total equity</span>
         <strong>{amount(view?.data?.equity)} <small>USDC</small></strong>
         <div className="account-alltime" title="Perpetual PnL including funding and fees">All-time PnL <b style={{ color: tone(latest?.pnl) }}>{money(latest?.pnl, true)}
-          {latest && deposited != null && deposited > 0 ? ' (' + amount(100 * latest.pnl / deposited, true) + '%)' : ''}</b></div>
+          {latest && deposited != null && deposited > 0 ? ' (' + percent(100 * latest.pnl / deposited) + '%)' : ''}</b></div>
         <div className="account-stats">{stats.map(s => <div key={s.label} title={s.title}><small>{s.label}</small><b style={{ color: s.signed ? tone(s.n) : undefined }}>{money(s.n, s.signed)}</b></div>)}</div>
       </div>
       <PnlChart range={range} setRange={setRange} series={chartWindow(points ?? [], range, now)}

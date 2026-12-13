@@ -25,6 +25,7 @@ import type { PageContext, Surface } from "@/lib/copilot/page";
 import type { VerdictBlockData } from "@/lib/copilot/verdict";
 import { DeployCard, type DeployBlockData } from "./DeployCard";
 import { SigmaPet } from "./SigmaPet";
+import { useDemo } from "@/lib/demo/client";
 import { OrderCard } from "./OrderCard";
 import { SetupPickCard } from "./SetupPickCard";
 import { SignInCard } from "./SignInCard";
@@ -247,6 +248,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
   // reporting the owner's account delegated to their Sigma key; otherwise orders stay on paper.
   const [liveStatus, setLiveStatus] = useState<{ enabled: boolean; delegated: boolean }>({ enabled: false, delegated: false });
   const liveOn = access === "full-access" && liveStatus.enabled && liveStatus.delegated;
+  const demoOn = useDemo().status === "on";
   const autoStepsRef = useRef(0);
   const autoHandledRef = useRef<Set<string>>(new Set());
 
@@ -1266,9 +1268,11 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
       </form>
       {inline || empty ? null : (
         <p className="cp__fine">
-          {liveOn
-            ? "Live full access: orders you type are placed on Phoenix with real funds, within the caps. Sigma cannot deposit or withdraw."
-            : "Sigma explains and prepares. You sign every transaction in your wallet."}
+          {demoOn
+            ? "Demo mode: Sigma explains and prepares. Actions use virtual USDC and nothing is signed."
+            : liveOn
+              ? "Live full access: orders you type are placed on Phoenix with real funds, within the caps. Sigma cannot deposit or withdraw."
+              : "Sigma explains and prepares. You sign every transaction in your wallet."}
         </p>
       )}
     </section>

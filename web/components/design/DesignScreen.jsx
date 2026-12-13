@@ -8,20 +8,29 @@ import { useEffect } from "react";
 import { useWallet } from "../../lib/wallet/WalletProvider";
 import { useAvailableUsdc } from "../../lib/wallet/useAvailableUsdc";
 
+/** Shown while a screen's code loads, so the first visit is not a blank page. */
+function ScreenLoading() {
+  return (
+    <div role="status" style={{ display: "grid", placeItems: "center", minHeight: "60vh", color: "var(--ink-3)", fontSize: "13px" }}>
+      Loading…
+    </div>
+  );
+}
+
 const SCREENS = {
-  Main: dynamic(() => import("./Main"), { ssr: false }),
-  CarryDetail: dynamic(() => import("./CarryDetail"), { ssr: false }),
-  GridConfigure: dynamic(() => import("./GridConfigure"), { ssr: false }),
-  DcaDetail: dynamic(() => import("./DcaDetail"), { ssr: false }),
-  RegimeDetail: dynamic(() => import("./RegimeDetail"), { ssr: false }),
-  HireFund: dynamic(() => import("./HireFund"), { ssr: false }),
-  HirePermissions: dynamic(() => import("./HirePermissions"), { ssr: false }),
-  HireConfirm: dynamic(() => import("./HireConfirm"), { ssr: false }),
-  Dashboard: dynamic(() => import("./Dashboard"), { ssr: false }),
-  StopWithdraw: dynamic(() => import("./StopWithdraw"), { ssr: false }),
-  Copilot: dynamic(() => import("./Copilot"), { ssr: false }),
-  Trade: dynamic(() => import("./Trade"), { ssr: false }),
-  Chat: dynamic(() => import("./Chat"), { ssr: false }),
+  Main: dynamic(() => import("./Main"), { ssr: false, loading: ScreenLoading }),
+  CarryDetail: dynamic(() => import("./CarryDetail"), { ssr: false, loading: ScreenLoading }),
+  GridConfigure: dynamic(() => import("./GridConfigure"), { ssr: false, loading: ScreenLoading }),
+  DcaDetail: dynamic(() => import("./DcaDetail"), { ssr: false, loading: ScreenLoading }),
+  RegimeDetail: dynamic(() => import("./RegimeDetail"), { ssr: false, loading: ScreenLoading }),
+  HireFund: dynamic(() => import("./HireFund"), { ssr: false, loading: ScreenLoading }),
+  HirePermissions: dynamic(() => import("./HirePermissions"), { ssr: false, loading: ScreenLoading }),
+  HireConfirm: dynamic(() => import("./HireConfirm"), { ssr: false, loading: ScreenLoading }),
+  Dashboard: dynamic(() => import("./Dashboard"), { ssr: false, loading: ScreenLoading }),
+  StopWithdraw: dynamic(() => import("./StopWithdraw"), { ssr: false, loading: ScreenLoading }),
+  Copilot: dynamic(() => import("./Copilot"), { ssr: false, loading: ScreenLoading }),
+  Trade: dynamic(() => import("./Trade"), { ssr: false, loading: ScreenLoading }),
+  Chat: dynamic(() => import("./Chat"), { ssr: false, loading: ScreenLoading }),
 };
 
 /** @param {{ name: keyof typeof SCREENS, market?: string, initialSettings?: object }} props */

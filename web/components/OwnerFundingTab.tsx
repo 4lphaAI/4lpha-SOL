@@ -9,7 +9,7 @@ import { strategyName } from '../lib/agent/strategyName';
 import type { AgentView } from '../lib/agent/types';
 import './run-funding.css';
 
-const started = (t?: string | null) => t ? 'since ' + new Date(t).toLocaleString(undefined, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+const started = (t?: string | null) => t ? 'since ' + new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '';
 
 export function OwnerFundingTab({ strategyId, market = null }: { strategyId: string; market?: string | null }) {
   const { address, openModal } = useWallet();

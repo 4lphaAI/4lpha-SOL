@@ -24,7 +24,7 @@ function timeLabel(value: Row['time']) {
   if (value == null) return '--';
   const d = new Date(typeof value === 'number' && value < 1e12 ? value * 1000 : value);
   if (Number.isNaN(+d)) return '--';
-  return d.toLocaleString(undefined, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 }
 const num = (v: Fields[string]) => (v == null || v === '' ? NaN : Number(v));
 const str = (v: Fields[string]) => (v == null ? '' : String(v));
