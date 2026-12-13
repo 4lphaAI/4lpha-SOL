@@ -1,5 +1,5 @@
 // PhoenixReader backed by the Rise SDK's public HTTP routes. Read-only: no wallet, no auth, no websocket.
-import { createPhoenixClient, type PhoenixClient } from '@ellipsis-labs/rise';
+import { createPhoenixClient, type PhoenixClient, type PhoenixClientConfig } from '@ellipsis-labs/rise';
 import {
   mapCandle,
   mapTrade,
@@ -26,7 +26,7 @@ export interface RiseReaderOptions {
   /** Per-attempt timeout in ms. */
   readonly timeoutMs?: number;
   /** The SDK's handling of Phoenix 429s; the SDK defaults when absent. */
-  readonly rateLimit?: Pick<Parameters<typeof createPhoenixClient>[0], 'rateLimitRetry' | 'rateLimitCooldown'>;
+  readonly rateLimit?: Pick<PhoenixClientConfig, 'rateLimitRetry' | 'rateLimitCooldown'>;
 }
 
 /**

@@ -1255,7 +1255,7 @@ it('Smart Switch leg: Pause in the swap-in window, then the deadline: Resume ret
 
 it('with a read failure tolerance, holds venue_unavailable only after that many failed ticks in a row', async () => {
   const h = await setup('1000000000', 0n, {}, { readFailureTolerance: 3 });
-  const logs: { level: string; event: string; fields?: Record<string, unknown> }[] = [];
+  const logs: { level: string; event: string; fields?: Record<string, unknown> | undefined }[] = [];
   h.deps.log = (level, event, fields) => { logs.push({ level, event, fields }); };
   const read = h.deps.traders.read;
   let broken = true;
