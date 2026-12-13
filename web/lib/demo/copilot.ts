@@ -4,7 +4,7 @@
 import { computeOrder } from "../copilot/order/compute";
 import type { OrderBlockData, PaperSummary } from "../copilot/order/handler";
 import type { PaperAccount } from "../copilot/order/paper";
-import type { Session } from "../copilot/engine";
+import type { DemoContext, Session } from "../copilot/engine";
 import { closePosition, isSymbol, placeOrder, position, valuation, ExchangeError, type Quotes, type Symbol } from "./exchange";
 import { dec, price as fmtPrice } from "./format";
 import { readQuotes } from "./plane";
@@ -43,18 +43,42 @@ export function demoSummary(s: DemoState, q: Quotes): PaperSummary {
   };
 }
 
-/** Every copilot run route in a demo browser: never a live chat order, and drafts check the demo account. */
+/**
+ * Every copilot run route in a demo browser: never a live chat order, drafts check the demo account, and Sigma reads
+ * the demo account (positions, PnL, agents) where it would read a wallet. Sessions live in memory across requests,
+ * so the demo context is cleared first: a browser that left Demo Mode never sees an old demo account.
+ */
 export async function demoCopilotRun(req: Request, session: Session) {
+  session.demo = null;
   if (!hasDemoCookie(req)) return;
   session.liveOrders = false;
   const s = demoFrom(req);
   if (s) await mirrorPaper(s, session);
 }
 
-/** Before a copilot turn: the paper account the drafts check is the demo account. */
+/** Before a copilot turn: the paper account the drafts check is the demo account, and Sigma's account view is it too. */
 export async function mirrorPaper(s: DemoState, session: Session) {
   const q = await readQuotes(s.account.positions.map((p) => p.symbol)).catch(() => ({}) as Quotes);
   session.orderState.paper = demoPaper(s, q);
+  session.demo = demoContext(s, q);
+}
+
+/** What Sigma may read of a demo account: code-selected figures only. */
+export function demoContext(s: DemoState, q: Quotes): DemoContext {
+  const v = valuation(s.account, q);
+  const summary = demoSummary(s, q);
+  return {
+    owner: s.owner,
+    equityUsdc: dec(v.equity, 6),
+    availableUsdc: dec(Math.max(0, v.available), 6),
+    unrealizedPnlUsdc: dec(v.upnl, 6),
+    realizedPnlUsdc: dec(s.account.realizedUsdc, 6),
+    fundingUsdc: dec(s.account.fundingUsdc, 6),
+    positions: summary.positions.map((p) => ({ symbol: p.symbol, side: p.side, sizeBase: p.sizeBase, entryPrice: p.entryPrice, markPrice: p.markPrice, unrealizedUsdc: p.unrealizedUsdc, stopPrice: p.stopPrice, takeProfitPrice: p.takeProfitPrice })),
+    agents: s.agents
+      .filter((a) => a.state !== "stopped")
+      .map((a) => ({ strategyId: a.strategyId, market: a.market, state: a.state, amountUsdc: dec(a.amountUsdc, 6), equityUsdc: a.equityUsdc === null ? null : dec(a.equityUsdc, 6) })),
+  };
 }
 
 export async function demoChatExecute(s: DemoState, session: Session, orderId: string): Promise<OrderBlockData | null> {

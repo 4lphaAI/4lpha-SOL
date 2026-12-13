@@ -267,9 +267,49 @@ export function parseOrderText(text: string, symbols: readonly string[] = knownS
   if (side) fields.side = side;
 
   // A question about trading ("should I long SOL?", "có nên long SOL không") is not an order.
-  const question = /\?|\b(should|would|could|is it|is now|why|what|how|when|worth|có nên|nên không|nên\s+\w+\s+không|không nhỉ|thế nào|tại sao)\b/i.test(text);
+  const question = /\?|\b(should|would|could|is it|is now|why|what|how|when|worth)\b/i.test(text) || isVietnameseQuestion(text);
   const isOrder = !question && !!fields.side && (!!fields.symbol || !!sym.unsupported || !!fields.size);
   return { fields, unsupportedSymbol: sym.unsupported, isOrder };
+}
+
+/**
+ * Vietnamese questions, often typed with no "?": "nên long SOL $100 không", "long SOL $100 được không",
+ * "short BTC 5x ổn không", "mua SOL à". JavaScript's \b does not see Vietnamese letters as word letters,
+ * so word edges here are written with Unicode lookarounds. A question is never an order (and never a live order).
+ */
+const VI_EDGE_BEFORE = String.raw`(?<![\p{L}\p{N}])`;
+const VI_EDGE_AFTER = String.raw`(?![\p{L}\p{N}])`;
+const VI_QUESTION_ANYWHERE = new RegExp(
+  VI_EDGE_BEFORE +
+    String.raw`(?:có\s+nên|nên\s+(?:.+\s+)?(?:không|ko|hông|chưa|nhỉ)|được\s+(?:không|ko|hông|chưa)|ổn\s+(?:không|ko|hông)|có\s+ổn|liệu|bao\s+nhiêu|có\s+phải|là\s+gì|thế\s+nào|ra\s+sao|tại\s+sao|vì\s+sao|không\s+nhỉ)` +
+    VI_EDGE_AFTER,
+  "iu",
+);
+/** A question particle as the last word: "... không", "... ko", "... chưa", "... nhỉ", "... hả", "... à", "... sao". */
+const VI_QUESTION_END = new RegExp(VI_EDGE_BEFORE + String.raw`(?:không|ko|hông|hok|chưa|nhỉ|hả|hở|à|chăng|sao)[\s.!…]*$`, "iu");
+
+export function isVietnameseQuestion(text: string): boolean {
+  const t = text.normalize("NFC").trim();
+  return VI_QUESTION_ANYWHERE.test(t) || VI_QUESTION_END.test(t);
+}
+
+/**
+ * Amounts written the Vietnamese way, with dots as thousands separators ("1.000", "1.500", "2.000.000").
+ * "1.000 USDC" may mean one thousand or one, so when such a number is the order's size the card asks
+ * instead of guessing. Returns each such number the user wrote, as written.
+ */
+export function ambiguousThousands(fields: OrderFields, userText: string): string[] {
+  const size = fields.size?.value;
+  if (!size) return [];
+  const sizeNum = Number(normalizeNumber(size) ?? NaN);
+  const out: string[] = [];
+  for (const m of userText.matchAll(/(?<![\d.,])([1-9]\d{0,2}(?:\.\d{3})+)(?![\d,]|\.\d)/g)) {
+    const tok = m[1]!;
+    const groups = tok.split(".").length - 1;
+    // "2.000.000" cannot be a decimal; "1.000" is the size read as 1.
+    if (groups > 1 || Number(tok) === sizeNum) out.push(tok);
+  }
+  return out;
 }
 
 /** Each number the user wrote, in order, one entry per occurrence, with its equal forms ("10.0" and "10"). */

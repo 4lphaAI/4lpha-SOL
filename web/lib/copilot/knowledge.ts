@@ -18,7 +18,7 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     title: "What 4lpha is",
     patterns: [/what\s+is\s+4lpha|who\s+(are|is)\s+(you|4lpha)|about\s+4lpha|tell\s+me\s+about\s+(4lpha|this\s+app)|what\s+does\s+(4lpha|this\s+app)\s+do|4lpha\s+là\s+gì|giới\s+thiệu/i],
     answer:
-      "4lpha on Solana is a marketplace of trading agents for perpetual futures on Phoenix. You connect your Solflare wallet, pick a strategy (Arbitrage, Grid, Smart Switch or Futures DCA), deposit USDC and approve one start transaction. The agent then trades around the clock inside the limits you reviewed, while your wallet stays the owner of the Phoenix account: the agent can trade, it cannot withdraw. You can also trade by hand, or type an order in chat. Sigma is the copilot that explains, prepares and hands off; you sign. The goal is automation with boundaries, not unrestricted trading.",
+      "4lpha on Solana is a marketplace of trading agents for perpetual futures on Phoenix. You connect your Solflare or Phantom wallet, pick a strategy (Arbitrage, Grid, Smart Switch or Futures DCA), deposit USDC and approve one start transaction. The agent then trades around the clock inside the limits you reviewed, while your wallet stays the owner of the Phoenix account: the agent can trade, it cannot withdraw. You can also trade by hand, or type an order in chat. Sigma is the copilot that explains, prepares and hands off; you sign. The goal is automation with boundaries, not unrestricted trading.",
     links: [SITE, DOCS_LINK],
   },
   {
@@ -26,7 +26,7 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     title: "How 4lpha works",
     patterns: [/how\s+(does\s+)?(4lpha|it|this|the\s+app)\s+work|how\s+do(es)?\s+(the\s+)?agents?\s+work|hoạt\s+động\s+(thế|như)\s+nào/i],
     answer:
-      "Choose a strategy that fits your goal, review its settings and limits, then start it with your Solflare wallet. Starting registers your Phoenix account if needed, deposits USDC and delegates trading to a per-user agent key (Phoenix's position authority). From then on the agent places, refills and closes orders for that strategy without asking you for every routine action, but it cannot widen its own scope because a model or a market signal suggests it. The dashboard shows equity, positions, fees and every action with a Solscan link. Stop and withdraw ends it: the agent closes positions, you sign the withdrawal, and the delegation returns to your wallet.",
+      "Choose a strategy that fits your goal, review its settings and limits, then start it with your wallet (Solflare or Phantom). Starting registers your Phoenix account if needed, deposits USDC and delegates trading to a per-user agent key (Phoenix's position authority). From then on the agent places, refills and closes orders for that strategy without asking you for every routine action, but it cannot widen its own scope because a model or a market signal suggests it. The dashboard shows equity, positions, fees and every action with a Solscan link. Stop and withdraw ends it: the agent closes positions, you sign the withdrawal, and the delegation returns to your wallet.",
     links: [DOCS_LINK],
   },
   {
@@ -34,7 +34,7 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     title: "Custody and safety",
     patterns: [/is\s+(my\s+)?(money|fund|funds|deposit)\s+safe|safe\s+to\s+use|custod|who\s+(holds|controls|owns)|private\s+key|seed\s+phrase|trust|can\s+4lpha\s+(take|steal|move)|an\s+toàn|giữ\s+tiền/i],
     answer:
-      "Your Solflare wallet owns your Phoenix account, always. 4lpha never asks for or holds your seed phrase or private key. The agent trades with its own key, which your wallet authorizes with Phoenix's DelegateTrader: that key can place and cancel orders and, for Arbitrage, swap collateral inside your account, but it cannot withdraw or transfer funds out. Revoke is one button at any time, and withdrawing returns the authority to your wallet. Automation is not a guarantee: prices, funding, liquidity and execution timing still decide the outcome, and the agent can lose money within its limits.",
+      "Your wallet (Solflare or Phantom) owns your Phoenix account, always. 4lpha never asks for or holds your seed phrase or private key. The agent trades with its own key, which your wallet authorizes with Phoenix's DelegateTrader: that key can place and cancel orders and, for Arbitrage, swap collateral inside your account, but it cannot withdraw or transfer funds out. Revoke is one button at any time, and withdrawing returns the authority to your wallet. Automation is not a guarantee: prices, funding, liquidity and execution timing still decide the outcome, and the agent can lose money within its limits.",
     links: [DOCS_LINK],
   },
   {
@@ -42,7 +42,7 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     title: "Can the agent or 4lpha withdraw my funds?",
     patterns: [/withdraw|rút\s+tiền|take\s+my\s+(money|funds)|move\s+my\s+(money|funds)|send\s+(my\s+)?(money|funds)/i],
     answer:
-      "No. Only your Solflare wallet can withdraw from your Phoenix account. The agent's key is a position authority: it can trade inside your account and cannot withdraw, transfer or send funds anywhere. Sigma, the copilot, never moves money on its own either; deposits and withdrawals are transactions you sign. To take your money out, use Stop and withdraw: the agent closes its positions back to USDC, then you sign the withdrawal, which by default also returns the trading authority to your wallet. If 4lpha ever disappeared, you could open phoenix.trade with the same wallet and keep full control.",
+      "No. Only your own wallet (Solflare or Phantom) can withdraw from your Phoenix account. The agent's key is a position authority: it can trade inside your account and cannot withdraw, transfer or send funds anywhere. Sigma, the copilot, never moves money on its own either; deposits and withdrawals are transactions you sign. To take your money out, use Stop and withdraw: the agent closes its positions back to USDC, then you sign the withdrawal, which by default also returns the trading authority to your wallet. If 4lpha ever disappeared, you could open phoenix.trade with the same wallet and keep full control.",
     links: [DOCS_LINK, { label: "Phoenix", url: "https://phoenix.trade" }],
   },
   {
@@ -56,9 +56,9 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
   {
     id: "how_to_start",
     title: "How to start",
-    patterns: [/how\s+(do|can|should)\s+i\s+(start|begin|get\s+started|sign\s+up|use\s+(it|this|4lpha))|get(ting)?\s+started|first\s+steps?|connect\s+(my\s+)?(wallet|solflare)|solflare|bắt\s+đầu|kết\s+nối\s+ví/i],
+    patterns: [/how\s+(do|can|should)\s+i\s+(start|begin|get\s+started|sign\s+up|use\s+(it|this|4lpha))|get(ting)?\s+started|first\s+steps?|connect\s+(my\s+)?(wallet|solflare|phantom)|solflare|phantom|bắt\s+đầu|kết\s+nối\s+ví/i],
     answer:
-      "1. Install Solflare and hold USDC on Solana. 2. Connect Solflare on sol.4lpha.tech and sign in with a message (it moves nothing). 3. Pick a strategy in the marketplace and read its permissions, limits and history. 4. Choose the market, amount and preset, then approve the start transaction in Solflare: it registers your Phoenix account if needed, deposits USDC and delegates trading to your agent key. 5. Watch the dashboard; Pause, Stop and withdraw, and Revoke are always visible. Prefer to trade yourself? Use the Trade screen, or type an order such as \"long $50 SOL with 10% stop loss\" in chat and review it before you sign.",
+      "1. Install Solflare or Phantom and hold USDC on Solana. 2. Connect that wallet on sol.4lpha.tech and sign in with a message (it moves nothing). 3. Pick a strategy in the marketplace and read its permissions, limits and history. 4. Choose the market, amount and preset, then approve the start transaction in your wallet: it registers your Phoenix account if needed, deposits USDC and delegates trading to your agent key. 5. Watch the dashboard; Pause, Stop and withdraw, and Revoke are always visible. Prefer to trade yourself? Use the Trade screen, or type an order such as \"long $50 SOL with 10% stop loss\" in chat and review it before you sign.",
     links: [SITE],
   },
   {
@@ -82,7 +82,7 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     title: "Pause, stop, revoke",
     patterns: [/\bpause\b|\bstop\b.*\b(agent|bot)\b|turn\s+off|revoke|cancel\s+(my\s+)?agent|dừng|tạm\s+dừng/i],
     answer:
-      "Pause: 4lpha stops sending new actions for the agent; open positions stay exposed. Stop and withdraw: the agent closes its positions back to USDC, then you sign the withdrawal, which also returns the trading authority to your wallet. Revoke: one Solflare transaction that removes the agent key's authority on Phoenix, available at any time, separate from closing positions. A submitted action is not automatically a completed one: the activity list shows pending, done, failed or being checked, and a timeout is never treated as a failure without checking the chain first.",
+      "Pause: 4lpha stops sending new actions for the agent; open positions stay exposed. Stop and withdraw: the agent closes its positions back to USDC, then you sign the withdrawal, which also returns the trading authority to your wallet. Revoke: one wallet transaction that removes the agent key's authority on Phoenix, available at any time, separate from closing positions. A submitted action is not automatically a completed one: the activity list shows pending, done, failed or being checked, and a timeout is never treated as a failure without checking the chain first.",
     links: [DOCS_LINK],
   },
   {
@@ -98,7 +98,7 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     title: "Which chain",
     patterns: [/\bchains?\b|blockchain|network|which\s+(network|chain)|solana\s+only|evm|ethereum\s+network|mạng\s+nào|chuỗi/i],
     answer:
-      "This edition of 4lpha runs on Solana. Everything in this app happens there: your Solflare wallet, USDC deposits and withdrawals, the agents, and every order, all on Phoenix perpetual futures. To use it you need a Solflare wallet and USDC on Solana, nothing else. Network fees for the agent's own transactions are paid by 4lpha, and the deposit and withdrawal you sign are ordinary Solana transactions.",
+      "This edition of 4lpha runs on Solana. Everything in this app happens there: your Solflare or Phantom wallet, USDC deposits and withdrawals, the agents, and every order, all on Phoenix perpetual futures. To use it you need a Solflare or Phantom wallet and USDC on Solana, nothing else. Network fees for the agent's own transactions are paid by 4lpha, and the deposit and withdrawal you sign are ordinary Solana transactions.",
     links: [SITE],
   },
   {
@@ -114,7 +114,7 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     title: "Who can use it",
     patterns: [/who\s+can\s+use|available\s+in|my\s+country|\b(us|usa|uk|canada)\b\s+(users?|residents?|citizens?)|restricted|kyc/i],
     answer:
-      "You need a Solflare wallet and USDC on Solana; signing in is a wallet message that moves nothing. The app has no sign-up form or identity check of its own. Trading happens on Phoenix, and Phoenix's terms of service exclude residents and citizens of the United States, Canada and the United Kingdom. Check those terms for your own situation before you deposit or trade.",
+      "You need a Solflare or Phantom wallet and USDC on Solana; signing in is a wallet message that moves nothing. The app has no sign-up form or identity check of its own. Trading happens on Phoenix, and Phoenix's terms of service exclude residents and citizens of the United States, Canada and the United Kingdom. Check those terms for your own situation before you deposit or trade.",
     links: [{ label: "Phoenix terms", url: "https://phoenix.trade/terms-of-service" }],
   },
 ];
