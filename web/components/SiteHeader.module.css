@@ -12,6 +12,13 @@
   height: 24px;
 }
 
+.right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
 @media (max-width: 480px) {
   .logoMark {
     display: block;
@@ -19,5 +26,9 @@
 
   .logoFull {
     display: none;
+  }
+
+  .right {
+    gap: 6px;
   }
 }

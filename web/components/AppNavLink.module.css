@@ -1,0 +1,10 @@
+/* On a narrow phone the App control keeps its icon only, so Try demo and Connect wallet fit beside it. */
+@media (max-width: 480px) {
+  .label {
+    display: none;
+  }
+
+  .link {
+    padding: 0 10px;
+  }
+}

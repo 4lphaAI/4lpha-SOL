@@ -1,11 +1,14 @@
+import styles from "./AppNavLink.module.css";
+
 /** The header's link to the Android app page (/mobile): a control in the SOLANA button's style, placed just
- *  before it on the right of the header. Stays visible on phones, where it matters most. */
+ *  before it on the right of the header. Stays visible on phones (icon only under 480px). */
 export function AppNavLink({ active = false }: { active?: boolean }) {
   return (
     <a
-      className="fl-netbtn"
+      className={`fl-netbtn ${styles.link}`}
       href="/mobile"
       title="4LPHA for Android"
+      aria-label="App: 4LPHA for Android"
       aria-current={active ? "page" : undefined}
       style={{
         gap: "6px",
@@ -19,7 +22,7 @@ export function AppNavLink({ active = false }: { active?: boolean }) {
         <rect x="6" y="2.5" width="12" height="19" rx="2.5" />
         <path d="M10.5 18h3" />
       </svg>
-      App
+      <span className={styles.label}>App</span>
     </a>
   );
 }

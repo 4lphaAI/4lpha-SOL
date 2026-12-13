@@ -56,7 +56,7 @@ export function SiteHeader({ active }: { active?: SiteSection }) {
           </svg>
         </a>
       </nav>
-      <div style={{ display: "flex", alignItems: "center", gap: "8px", marginLeft: "auto" }}>
+      <div className={styles.right}>
         <AppNavLink active={active === "app"} />
         <button type="button" className="fl-netbtn sol-hide-sm" aria-label="Network: Solana">
           <img src="/assets/design/coin-sol.svg" alt="" width="16" height="16" />

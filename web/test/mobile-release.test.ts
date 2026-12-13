@@ -53,10 +53,12 @@ describe('/mobile: the Android app release', () => {
     expect(readFileSync(join(WEB, 'components/AppNavLink.tsx'), 'utf8')).toContain('href="/mobile"');
   });
 
-  it('keeps Try demo in the wallet panel and menu, not as a header button', () => {
+  it('keeps Try demo as a boxed header button, beside the connect panel and wallet menu entries', () => {
     const src = readFileSync(join(WEB, 'components/wallet/WalletButton.tsx'), 'utf8');
+    expect(src).toContain('<TryDemoButton />');
+    expect(src).toContain('<TryDemoButton variant="wallet" />');
     expect(src).toContain('<TryDemoButton variant="modal" />');
-    expect(src).toContain('"Try demo (virtual USDC)"');
-    expect(src).not.toMatch(/<TryDemoButton( variant="wallet")? \/>/);
+    const css = readFileSync(join(WEB, 'components/demo/demo-mode.css'), 'utf8');
+    expect(css).toMatch(/\.demo-try-header \{[^}]*border: 1px solid var\(--line-2\)/);
   });
 });
