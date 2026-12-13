@@ -1,0 +1,604 @@
+/* /mobile landing on the design system's tokens: flat surfaces, 1px hairlines, the brand green only on
+   the Download APK button and links. The phone frames are the one floating element (shadow-pop). */
+.page {
+  min-height: 100vh;
+  background: var(--void);
+  color: var(--ink-1);
+  font-family: var(--font-sans);
+}
+
+.page a {
+  color: var(--brand);
+  text-decoration: none;
+}
+
+.page a:hover {
+  color: var(--brand-hover);
+}
+
+/* Header */
+.top {
+  position: sticky;
+  /* Below the app's fixed Demo Mode bar when a demo session is on (demo-mode.css sets --demo-bar-h). */
+  top: var(--demo-bar-h, 0px);
+  z-index: 5;
+  border-bottom: 1px solid var(--line-1);
+  background: rgb(21 25 29 / 0.88);
+  backdrop-filter: blur(12px);
+}
+
+.topInner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 1160px;
+  height: 60px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand img {
+  display: block;
+  height: 25px;
+  width: auto;
+}
+
+.brandTag {
+  padding-left: 12px;
+  border-left: 1px solid var(--line-2);
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.topNav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.page .topLink {
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.page .topLink:hover {
+  color: var(--ink-1);
+  background: var(--raised);
+}
+
+.page .topCta {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  margin-left: 8px;
+  padding: 0 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--raised-2);
+  color: var(--ink-1);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.page .topCta:hover {
+  color: var(--ink-1);
+  background: var(--raised-3);
+  border-color: var(--line-3);
+}
+
+/* Shared type */
+.eyebrow {
+  margin: 0;
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.title {
+  margin: 14px 0 18px;
+  font-size: clamp(32px, 4.2vw, 46px);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+}
+
+.lede {
+  max-width: 34em;
+  margin: 0 0 32px;
+  color: var(--ink-2);
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+/* Hero */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 48px;
+  align-items: center;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 72px 24px 64px;
+}
+
+.heroPhones {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  min-height: 540px;
+}
+
+/* Phone frame */
+.phone {
+  width: 260px;
+  padding: 7px;
+  border: 1px solid var(--line-2);
+  border-radius: 30px;
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+}
+
+.screen {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 23px;
+}
+
+.phoneFront {
+  position: relative;
+  z-index: 2;
+  width: 264px;
+  margin-left: 120px;
+}
+
+.phoneBack {
+  position: absolute;
+  z-index: 1;
+  top: 44px;
+  left: calc(50% - 214px);
+  width: 232px;
+}
+
+/* Download block */
+.download {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 28px;
+}
+
+.downloadMain {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.page .primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  padding: 0 24px;
+  border-radius: var(--radius-sm);
+  background: var(--brand);
+  color: var(--ink-inverse);
+  font-size: 16px;
+  font-weight: 600;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    transform var(--dur-instant) var(--ease-out);
+}
+
+.page .primary:hover {
+  background: var(--brand-hover);
+  color: var(--ink-inverse);
+}
+
+.page .primary:active {
+  background: var(--brand-press);
+  transform: scale(0.98);
+}
+
+.page .primary:focus-visible,
+.page .topCta:focus-visible,
+.page .topLink:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--void), 0 0 0 3px var(--brand);
+}
+
+.primaryIcon {
+  width: 20px;
+  height: 20px;
+}
+
+.meta {
+  margin: 0;
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.store {
+  max-width: 26em;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.qr {
+  margin: 0;
+  width: 168px;
+}
+
+.qrTile {
+  padding: 10px;
+  border-radius: var(--radius-md);
+  background: #fff;
+}
+
+.qrTile img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.qr figcaption {
+  margin-top: 8px;
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+/* Features */
+.features {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.feature {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 64px;
+  align-items: center;
+  padding: 72px 0;
+  border-top: 1px solid var(--line-1);
+}
+
+.featureFlip .featureText {
+  order: 2;
+}
+
+.featureShot {
+  display: flex;
+  justify-content: center;
+}
+
+.featureTitle {
+  margin: 10px 0 16px;
+  font-size: clamp(24px, 2.6vw, 32px);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.featureBody p {
+  max-width: 32em;
+  margin: 0 0 12px;
+  color: var(--ink-2);
+  font-size: 16px;
+  line-height: 1.65;
+}
+
+.featureBody q {
+  color: var(--ink-1);
+}
+
+/* Trust */
+.trust {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 72px 24px;
+  border-top: 1px solid var(--line-1);
+}
+
+.trustItem {
+  padding: 20px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-md);
+  background: var(--raised);
+}
+
+.trustItem h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.trustItem p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* Install */
+.install {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 48px;
+  align-items: start;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 72px 24px;
+  border-top: 1px solid var(--line-1);
+}
+
+.installSteps .featureTitle {
+  margin-top: 0;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  display: flex;
+  gap: 14px;
+}
+
+.stepNum {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-pill);
+  color: var(--ink-1);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.steps p {
+  margin: 3px 0 0;
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.steps code {
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--raised-2);
+  color: var(--ink-1);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.note {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.details {
+  margin: 0;
+  padding: 4px 20px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-md);
+  background: var(--base);
+}
+
+.details > div {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line-1);
+}
+
+.details > div:last-child {
+  border-bottom: none;
+}
+
+.details dt {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+.details dd {
+  margin: 0;
+  color: var(--ink-1);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.hash {
+  overflow-wrap: anywhere;
+}
+
+/* Final call */
+.final {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 72px 24px 88px;
+  border-top: 1px solid var(--line-1);
+  text-align: center;
+}
+
+.final .featureTitle {
+  margin: 0;
+}
+
+.final .download {
+  justify-content: center;
+}
+
+.final .downloadMain {
+  align-items: center;
+}
+
+/* Footer */
+.footer {
+  border-top: 1px solid var(--line-1);
+}
+
+.footerInner {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 28px 24px 40px;
+}
+
+.attribution {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.risk {
+  max-width: 62em;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.footerNav {
+  display: flex;
+  gap: 16px;
+  font-size: 13px;
+}
+
+.page .footerNav a {
+  color: var(--ink-2);
+}
+
+.page .footerNav a:hover {
+  color: var(--ink-1);
+}
+
+/* The QR code is for a desktop visitor's phone: on a phone, the button is the download. */
+@media (max-width: 720px), (hover: none) and (pointer: coarse) {
+  .qr {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+    padding: 48px 16px 40px;
+  }
+
+  .heroPhones {
+    min-height: 440px;
+  }
+
+  .phoneFront {
+    width: 214px;
+    margin-left: 96px;
+  }
+
+  .phoneBack {
+    top: 36px;
+    left: calc(50% - 172px);
+    width: 188px;
+  }
+
+  .features,
+  .trust,
+  .install,
+  .final {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .feature {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+    padding: 56px 0;
+  }
+
+  .featureFlip .featureText {
+    order: 0;
+  }
+
+  .featureShot .phone {
+    width: 232px;
+  }
+
+  .trust,
+  .install {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 56px;
+    padding-bottom: 56px;
+  }
+}
+
+@media (max-width: 560px) {
+  .topInner {
+    padding: 0 16px;
+  }
+
+  .page .topLink {
+    display: none;
+  }
+
+  .brandTag {
+    display: none;
+  }
+
+  .details > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page .primary {
+    transition: none;
+  }
+
+  .page .primary:active {
+    transform: none;
+  }
+}

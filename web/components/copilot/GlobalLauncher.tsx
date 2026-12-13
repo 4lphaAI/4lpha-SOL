@@ -20,6 +20,6 @@ export function GlobalLauncher() {
   const pathname = usePathname();
   if (pathname === "/chat" || pathname === "/copilot" || pathname.startsWith("/screens")) return null;
   // Legal pages stay a plain document: nothing floats over the text.
-  if (pathname === "/terms" || pathname === "/privacy") return null;
+  if (pathname === "/terms" || pathname === "/privacy" || pathname === "/mobile") return null;
   return <AskSigmaButton context={contextForPath(pathname)} />;
 }
