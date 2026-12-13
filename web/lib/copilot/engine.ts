@@ -15,6 +15,7 @@ import { gridOutcomes, GRID_OUTCOMES_ACTIVITY } from "./calc/gridOutcomes";
 import { docsSearch, DOCS_SEARCH_ACTIVITY } from "./docsSearch";
 import { outputViolation } from "./security";
 import { filterLinks } from "./links";
+import { collapseDoubledWords, CONTINUE_NOTE, endsMidAnswer } from "./answerText";
 import { walkToolResult } from "./sources";
 import { resolvePlaybook } from "./playbooks";
 import { briefForModel, buildBrief } from "./brief";
@@ -72,7 +73,10 @@ const DEMO_NOTE =
   "Demo Mode: this is the user's virtual demo account (virtual USDC on live Phoenix prices, nothing signed or real). Answer about positions, PnL, funding and agents from it. Never ask the user to connect a wallet while in Demo Mode.";
 
 const NOT_SIGNED_IN_NOTE =
-  "This chat has no signed-in wallet, so the agent cannot be read. A wallet shown as connected in the header is not enough: the user signs in once with it (a message signature that moves nothing; the app asks for it when they manage their agent or trade), then asks again. Do not say no wallet is connected.";
+  "This chat has no signed-in wallet, so the agent cannot be read yet. A wallet shown as connected in the header is not enough. The user now sees a Sign in button under your answer: one wallet message signature that moves nothing, and then Sigma reads the agent by itself. In one or two sentences, tell them to press it. Do not say no wallet is connected.";
+/** In the owner context: the button appears only when agent_status runs, so the model calls it for account questions. */
+const NOT_SIGNED_IN_CONTEXT_NOTE =
+  "This chat has no signed-in wallet yet. For any question about the user's agent, balance, positions or account, call agent_status: it shows the user a Sign in button. Do not say no wallet is connected.";
 
 export type Session = {
   id: string;
@@ -773,7 +777,7 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       // The button catalog covers Arbitrage, Grid and Smart Switch; on a Futures DCA page none fits.
       if (session.page?.strategy === "futures-dca") return JSON.stringify({ skipped: "No buttons for this page.", note: "End your turn now. Write nothing more." });
       if ([...session.shownCards].some((c) => c.startsWith("n_") || c.startsWith("s_") || c.startsWith("a_") || c.startsWith("b_")))
-        return JSON.stringify({ skipped: "Buttons already on screen.", note: "End your turn now. Write nothing more." });
+        return JSON.stringify({ skipped: "Buttons already on screen.", note: "End your turn now. Write nothing more, unless your answer above stops mid-sentence: then finish it, with no tool call." });
       const ids = (Array.isArray(args.actions) ? args.actions : []).filter((x): x is NextStepId => (NEXT_STEP_IDS as readonly string[]).includes(String(x)));
       if (!ids.length) return JSON.stringify({ error: "Pick at least one action id." });
       const list = await plane.strategies();
@@ -787,7 +791,13 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
     case "agent_status": {
       if (session.demo) return JSON.stringify({ mode: "demo", note: DEMO_NOTE, account: session.demo, sources: [] });
       const owner = session.walletAddress;
-      if (!owner || !/^[1-9A-HJ-NP-Za-km-z.]{4,44}$/.test(owner)) return JSON.stringify({ error: "not_signed_in", note: NOT_SIGNED_IN_NOTE });
+      if (!owner || !/^[1-9A-HJ-NP-Za-km-z.]{4,44}$/.test(owner)) {
+        if (!session.shownCards.has("sign_in")) {
+          session.shownCards.add("sign_in");
+          emitBlock(emit, "sign_in", 1, {});
+        }
+        return JSON.stringify({ error: "not_signed_in", note: NOT_SIGNED_IN_NOTE });
+      }
       const [status, activity] = await Promise.all([plane.agent(owner), plane.activity(owner)]);
       return JSON.stringify({ status, activity, sources: [] });
     }
@@ -1015,7 +1025,7 @@ async function ownerContext(session: Session, plane: PlaneReads): Promise<{ wall
   if (session.demo) return { wallet: session.demo.owner, usdcBalance: null, agentStatus: null, demo: { note: DEMO_NOTE, account: session.demo } };
   const wallet = session.walletAddress ?? null;
   if (!wallet || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wallet)) {
-    return { wallet: null, usdcBalance: null, agentStatus: null, note: NOT_SIGNED_IN_NOTE };
+    return { wallet: null, usdcBalance: null, agentStatus: null, note: NOT_SIGNED_IN_CONTEXT_NOTE };
   }
   const [balance, agentStatus] = await Promise.all([
     plane.balances?.(wallet).catch(() => null) ?? Promise.resolve(null),
@@ -1164,6 +1174,9 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
   // One reminder when a step ends with no text and no tool call before anything was answered.
   let nudged = false;
   let nudge: string | null = null;
+  // The last text the model wrote this turn, and whether it was already asked once to finish it.
+  let lastText = "";
+  let continued = false;
   for (let step = 0; step < MAX_STEPS; step++) {
   if (signal?.aborted) return;
     if (Date.now() - turnStartedAt >= MAX_TURN_MS && step > 0) {
@@ -1192,7 +1205,10 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
     if (signal?.aborted) return;
     session.messages.push({ role: "assistant", content: res.content || null, tool_calls: res.toolCalls.length ? res.toolCalls : undefined });
     await persistSession(session);
-    if (res.content.trim()) answered = true;
+    if (res.content.trim()) {
+      answered = true;
+      lastText = res.content;
+    }
     if (res.toolCalls.some((c) => DATA_TOOLS.has(c.name) || c.name === "market_brief")) answered = false;
     if (res.content.trim()) {
       const toolText = session.messages.flatMap((m) => (m.role === "tool" ? [m.content] : [])).join(" ");
@@ -1203,7 +1219,7 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
         session.messages[session.messages.length - 1] = { role: "assistant", content: fallback, tool_calls: res.toolCalls.length ? res.toolCalls : undefined };
         emit({ type: "text_delta", text: filterLinks(fallback, turnSources(session.messages)) });
       } else {
-        emit({ type: "text_delta", text: filterLinks(res.content.replace(/\u2014/g, ", "), turnSources(session.messages)) });
+        emit({ type: "text_delta", text: filterLinks(collapseDoubledWords(res.content.replace(/\u2014/g, ", ")), turnSources(session.messages)) });
       }
     }
     if (!res.toolCalls.length) {
@@ -1211,6 +1227,12 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
       if (!res.content.trim() && !answered && !nudged && !session.pending.size) {
         nudged = true;
         nudge = "You have not written the answer yet. Write it now for the user, in their language, from the tool results above, following the answer shape. Do not call a tool you already called.";
+        continue;
+      }
+      // An answer cut off mid-sentence (for example by the output limit): ask once to finish it.
+      if (lastText && endsMidAnswer(lastText) && !continued && step + 1 < MAX_STEPS) {
+        continued = true;
+        nudge = CONTINUE_NOTE;
         continue;
       }
       return;
@@ -1316,7 +1338,15 @@ async function loopSteps(session: Session, client: LlmClient, plane: PlaneReads,
     if (signal?.aborted) return;
     // The survey waits for the user's answers: no more model text this turn.
     if (surveyShown) return;
-    if (stop && answered) return;
+    if (stop && answered) {
+      // Buttons or a card closed the turn while the written answer stopped mid-sentence: finish it once.
+      if (endsMidAnswer(lastText) && !continued && step + 1 < MAX_STEPS) {
+        continued = true;
+        nudge = CONTINUE_NOTE;
+        continue;
+      }
+      return;
+    }
     if (session.pending.size) return; // wait for the user's answers
   }
 }

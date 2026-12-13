@@ -6,6 +6,7 @@ import { mockClient, type LlmClient } from "@/lib/llm";
 import type { CopilotEvent, QuestionEvent, Strategy } from "@/lib/types";
 import { vi } from "vitest";
 import * as docsSearchModule from "@/lib/copilot/docsSearch";
+import { CONTINUE_NOTE } from "@/lib/copilot/answerText";
 
 const plane: PlaneReads = {
   strategies: async () => fixtureGet<Strategy[]>("/v1/strategies"),
@@ -25,6 +26,55 @@ function collect() {
 const questions = (ev: CopilotEvent[]) => ev.flatMap((e) => (e.type === "question" ? [e.question] : []));
 
 describe("copilot loop", () => {
+  it("asks once to finish an answer that stopped mid-sentence when buttons closed the turn", async () => {
+    const s = await getSession("test-finish-cut-answer");
+    const prompts: Array<Array<{ role: string; content: string | null }>> = [];
+    const client: LlmClient = {
+      async chat(messages) {
+        prompts.push(messages);
+        if (prompts.length === 1)
+          return { content: "### Cách hành động với 4lpha\n- Lệnh long thường trên màn hình Trade:", toolCalls: [{ id: "next-1", name: "offer_next_steps", arguments: '{"actions":["set_up"]}' }] };
+        return { content: "bạn tự ký lệnh, phù hợp nếu bạn đã có quan điểm riêng.", toolCalls: [] };
+      },
+    };
+    const out = collect();
+    await userTurn(s, "nên long SOL $100 không", client, plane, out.emit);
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]!.some((m) => m.role === "system" && m.content === CONTINUE_NOTE)).toBe(true);
+    const texts = out.events.flatMap((e) => (e.type === "text_delta" ? [e.text] : []));
+    expect(texts.at(-1)).toContain("bạn tự ký lệnh");
+  });
+
+  it("does not ask to continue a finished answer", async () => {
+    const s = await getSession("test-finished-answer");
+    let calls = 0;
+    const client: LlmClient = { async chat() { calls++; return { content: "SOL đang giảm, nên nên chờ thêm.", toolCalls: [] }; } };
+    const out = collect();
+    await userTurn(s, "nên long SOL không", client, plane, out.emit);
+    expect(calls).toBe(1);
+    const texts = out.events.flatMap((e) => (e.type === "text_delta" ? [e.text] : []));
+    expect(texts).toEqual(["SOL đang giảm, nên chờ thêm."]);
+  });
+
+  it("shows a Sign in card when the agent cannot be read without a signed-in wallet", async () => {
+    const s = await getSession("test-sign-in-card");
+    s.walletAddress = null;
+    let n = 0;
+    const client: LlmClient = {
+      async chat() {
+        n++;
+        if (n === 1) return { content: "", toolCalls: [{ id: "status-1", name: "agent_status", arguments: "{}" }] };
+        return { content: "Press Sign in under this answer.", toolCalls: [] };
+      },
+    };
+    const out = collect();
+    await userTurn(s, "How is my agent doing?", client, plane, out.emit);
+    const signIn = out.events.filter((e) => e.type === "block" && e.blockType === "sign_in");
+    expect(signIn).toHaveLength(1);
+    const result = s.messages.find((m) => m.role === "tool");
+    expect(result && result.role === "tool" ? result.content : "").toContain("not_signed_in");
+  });
+
   it("registers and runs buffer_check with fixture agent status", async () => {
     expect(TOOLS.some((tool) => tool.name === "buffer_check")).toBe(true);
     expect(toolActivity("buffer_check")).toMatchObject({ action: "analyze", visibility: "primary" });
