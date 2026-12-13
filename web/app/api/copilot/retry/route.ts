@@ -5,6 +5,7 @@ import { guardLlmRun, safeErrorMessage, quotaEvent } from "@/lib/copilot/llm-gua
 import { llmClient } from "@/lib/llm";
 import { plane } from "@/lib/plane";
 import { demoCopilotRun } from "@/lib/demo/copilot";
+import { bindCopilotOwner } from "@/lib/copilot/owner";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,6 +24,8 @@ export async function POST(req: Request) {
   session.surface = readSurface(body.surface);
   // Demo Mode: never a live chat order; drafts check the demo account.
   await demoCopilotRun(req, session);
+  // The wallet Sigma reads for: the signed-in owner of this browser's 4lpha session, if any.
+  await bindCopilotOwner(req, session);
   if (session.activeTurn) return jsonError(409, "Wait for the current turn to finish before retrying.");
   const pending = retryableUserText(session);
   if (pending === null) return jsonError(409, "There is no assistant turn to retry.");

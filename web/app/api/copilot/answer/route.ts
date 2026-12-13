@@ -5,6 +5,7 @@ import { guardLlmRun, quotaEvent } from "@/lib/copilot/llm-guard";
 import { llmClient } from "@/lib/llm";
 import { plane } from "@/lib/plane";
 import { demoCopilotRun } from "@/lib/demo/copilot";
+import { bindCopilotOwner } from "@/lib/copilot/owner";
 import { scrub } from "@/lib/scrub";
 
 export const runtime = "nodejs";
@@ -24,6 +25,8 @@ export async function POST(req: Request) {
   session.surface = readSurface(body.surface);
   // Demo Mode: never a live chat order; drafts check the demo account.
   await demoCopilotRun(req, session);
+  // The wallet Sigma reads for: the signed-in owner of this browser's 4lpha session, if any.
+  await bindCopilotOwner(req, session);
   // The last open answer restarts the model, so it counts against the quota like a new message.
   const startsRun = session.pending.has(body.questionId) && session.pending.size === 1 && !session.activeTurn;
   const blocked = await guardLlmRun(req, session, { startsRun });

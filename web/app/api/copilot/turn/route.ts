@@ -7,6 +7,7 @@ import { plane } from "@/lib/plane";
 import { scrub } from "@/lib/scrub";
 import { liveOrdersEnabled } from "@/lib/copilot/order/live";
 import { demoCopilotRun } from "@/lib/demo/copilot";
+import { bindCopilotOwner } from "@/lib/copilot/owner";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,6 +38,8 @@ export async function POST(req: Request) {
   session.liveOrders = body.live === true && liveOrdersEnabled();
   // Demo Mode: never a live chat order; drafts check the demo account's free margin.
   await demoCopilotRun(req, session);
+  // The wallet Sigma reads for: the signed-in owner of this browser's 4lpha session, if any.
+  await bindCopilotOwner(req, session);
 
   // A choice made on an agent card. Code checks it against the strategy list before keeping it.
   const sel = body.select as { strategyId?: unknown; market?: unknown } | undefined;

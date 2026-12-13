@@ -71,6 +71,9 @@ export type DemoContext = {
 const DEMO_NOTE =
   "Demo Mode: this is the user's virtual demo account (virtual USDC on live Phoenix prices, nothing signed or real). Answer about positions, PnL, funding and agents from it. Never ask the user to connect a wallet while in Demo Mode.";
 
+const NOT_SIGNED_IN_NOTE =
+  "This chat has no signed-in wallet, so the agent cannot be read. A wallet shown as connected in the header is not enough: the user signs in once with it (a message signature that moves nothing; the app asks for it when they manage their agent or trade), then asks again. Do not say no wallet is connected.";
+
 export type Session = {
   id: string;
   ownerSession: boolean;
@@ -784,7 +787,7 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
     case "agent_status": {
       if (session.demo) return JSON.stringify({ mode: "demo", note: DEMO_NOTE, account: session.demo, sources: [] });
       const owner = session.walletAddress;
-      if (!owner || !/^[1-9A-HJ-NP-Za-km-z.]{4,44}$/.test(owner)) return JSON.stringify({ error: "A wallet address is needed." });
+      if (!owner || !/^[1-9A-HJ-NP-Za-km-z.]{4,44}$/.test(owner)) return JSON.stringify({ error: "not_signed_in", note: NOT_SIGNED_IN_NOTE });
       const [status, activity] = await Promise.all([plane.agent(owner), plane.activity(owner)]);
       return JSON.stringify({ status, activity, sources: [] });
     }
@@ -1008,11 +1011,11 @@ function turnSources(messages: ChatMessage[]): SourceRef[] {
   });
 }
 
-async function ownerContext(session: Session, plane: PlaneReads): Promise<{ wallet: string | null; usdcBalance: string | null; agentStatus: unknown | null; demo?: { note: string; account: DemoContext } }> {
+async function ownerContext(session: Session, plane: PlaneReads): Promise<{ wallet: string | null; usdcBalance: string | null; agentStatus: unknown | null; note?: string; demo?: { note: string; account: DemoContext } }> {
   if (session.demo) return { wallet: session.demo.owner, usdcBalance: null, agentStatus: null, demo: { note: DEMO_NOTE, account: session.demo } };
   const wallet = session.walletAddress ?? null;
   if (!wallet || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wallet)) {
-    return { wallet: null, usdcBalance: null, agentStatus: null };
+    return { wallet: null, usdcBalance: null, agentStatus: null, note: NOT_SIGNED_IN_NOTE };
   }
   const [balance, agentStatus] = await Promise.all([
     plane.balances?.(wallet).catch(() => null) ?? Promise.resolve(null),
