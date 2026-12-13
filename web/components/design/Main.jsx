@@ -11,10 +11,7 @@ import { marketplaceCardPages } from "../../lib/backtestCards";
 import { readRunningCounts, runningDirectory } from "../../lib/marketplaceRunning";
 import { marketplacePageSize } from "../../lib/marketplacePages";
 import { PublicRunCard } from "../PublicRunCard";
-import { WallpaperButton } from "../wallpaper/Wallpaper";
-import { XNavLink } from "../XNavLink";
-import { AppNavLink } from "../AppNavLink";
-import WalletButton from "../wallet/WalletButton";
+import { SiteHeader } from "../SiteHeader";
 import TickerScreen from "./Ticker";
 
 export default class MainScreen extends DCLogic {
@@ -91,60 +88,7 @@ export default class MainScreen extends DCLogic {
 {" "}
 <div className="wallpaper-page" style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "var(--void)", color: "var(--ink-1)", fontFamily: "var(--font-sans)" }}>
 {" "}
-<header className="fl-header">
-{" "}
-<a href="/" aria-label="4lpha home" style={{ display: "flex", alignItems: "center", textDecoration: "none" }}>
-<img src="/assets/design/logo-wordmark.png" alt="4lpha" style={{ height: "24px", width: "auto", display: "block" }} />
-</a>
-{" "}
-<nav className="sol-hide-sm" style={{ display: "flex", alignItems: "center", gap: "2px" }}>
-{" "}
-<a href="/chat" className="fl-navlink" style={{ display: "flex", alignItems: "center", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--text-muted)", textDecoration: "none" }}>
-{"Chat"}
-</a>
-{" "}
-<a href="/" className="fl-navlink fl-navlink--active" style={{ display: "flex", alignItems: "center", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--brand)", textDecoration: "none" }}>
-{"Marketplace"}
-</a>
-{" "}
-<a href="/trade/sol" className="fl-navlink" style={{ display: "flex", alignItems: "center", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--text-muted)", textDecoration: "none" }}>
-{"Trade"}
-</a>
-{" "}
-<a href="/agent" className="fl-navlink" style={{ display: "flex", alignItems: "center", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--text-muted)", textDecoration: "none" }}>
-{"Account"}
-</a>
-{" "}
-<AppNavLink />
-<XNavLink />
-<a href="https://docs.4lpha.tech/sol" target="_blank" rel="noopener noreferrer" className="fl-navlink" style={{ display: "flex", alignItems: "center", gap: "6px", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--text-muted)", textDecoration: "none" }}>
-{"Docs"}
-<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-<path d="M13.6 4.6h5.8v5.8M19.4 4.6 11 13" />
-<path d="M18 13.6v4.4a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5V7.5A1.5 1.5 0 0 1 6 6h4.4" />
-</svg>
-</a>
-{" "}
-</nav>
-{" "}
-<div style={{ display: "flex", alignItems: "center", gap: "8px", marginLeft: "auto" }}>
-{" "}
-<button type="button" className="fl-netbtn" aria-label="Network: Solana">
-<img src="/assets/design/coin-sol.svg" alt="" width="16" height="16" />
-<span>
-{"SOLANA"}
-</span>
-<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-<path d="M7 10l5 5 5-5" />
-</svg>
-</button>
-{" "}
-<WallpaperButton />
-<WalletButton />
-{" "}
-</div>
-{" "}
-</header>
+<SiteHeader active="marketplace" />
 {" "}
 <main style={{ flex: "1" }}>
 {" "}

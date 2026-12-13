@@ -1,6 +1,7 @@
 /* /mobile landing on the design system's tokens: flat surfaces, 1px hairlines, the brand green on the
-   Download APK button and links. Motion is CSS only: a short entrance for the hero, scroll-driven reveals
-   where the browser supports them (nothing is hidden where it does not), none with reduced motion.
+   Download APK button and links. The header is the home page's SiteHeader. Motion: a short entrance for
+   the hero, scroll-driven reveals where the browser supports them (nothing is hidden where it does not),
+   the feature tour's crossfade, and none of it with reduced motion.
    Do not put overflow: hidden/auto on an ancestor of a .reveal: it would become the scroll timeline. */
 .page {
   min-height: 100vh;
@@ -10,124 +11,37 @@
   overflow-x: clip;
 }
 
-.page a {
+.page main a,
+.page footer a {
   color: var(--brand);
   text-decoration: none;
 }
 
-.page a:hover {
+.page main a:hover,
+.page footer a:hover {
   color: var(--brand-hover);
 }
 
-/* Header */
-.top {
-  position: sticky;
-  /* Below the app's fixed Demo Mode bar when a demo session is on (demo-mode.css sets --demo-bar-h). */
-  top: var(--demo-bar-h, 0px);
-  z-index: 5;
-  border-bottom: 1px solid var(--line-1);
-  background: rgb(21 25 29 / 0.86);
-  backdrop-filter: saturate(1.1) blur(12px);
-}
-
-.topInner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  max-width: 1160px;
-  height: 60px;
-  margin: 0 auto;
-  padding: 0 24px;
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.brand img {
-  display: block;
-  height: 25px;
-  width: auto;
-}
-
-.brandTag {
-  padding-left: 12px;
-  border-left: 1px solid var(--line-2);
-  color: var(--ink-2);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.topNav {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.page .topLink {
-  padding: 6px 10px;
-  border-radius: var(--radius-sm);
-  color: var(--ink-2);
-  font-size: 14px;
-}
-
-.page .topLink:hover {
-  color: var(--ink-1);
-  background: var(--raised);
-}
-
-.page .topCta {
-  display: inline-flex;
-  align-items: center;
-  height: 34px;
-  margin-left: 8px;
-  padding: 0 14px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius-sm);
-  background: var(--raised-2);
-  color: var(--ink-1);
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.page .topCta:hover {
-  color: var(--ink-1);
-  background: var(--raised-3);
-  border-color: var(--line-3);
-}
-
 /* Type */
-.eyebrow {
-  margin: 0;
-  color: var(--ink-3);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-}
-
 .title {
-  margin: 16px 0 18px;
-  font-size: clamp(40px, 5.6vw, 64px);
+  margin: 0 0 20px;
+  font-size: clamp(42px, 5.8vw, 68px);
   font-weight: 600;
   line-height: 1.02;
   letter-spacing: -0.03em;
 }
 
 .lede {
-  max-width: 26em;
+  max-width: 24em;
   margin: 0 0 36px;
   color: var(--ink-2);
-  font-size: 18px;
-  line-height: 1.55;
+  font-size: 19px;
+  line-height: 1.5;
 }
 
 .h2 {
-  margin: 0 0 40px;
-  font-size: clamp(28px, 3.4vw, 40px);
+  margin: 0 0 24px;
+  font-size: clamp(30px, 3.6vw, 44px);
   font-weight: 600;
   line-height: 1.1;
   letter-spacing: -0.02em;
@@ -137,12 +51,12 @@
 /* Hero */
 .hero {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 40px;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 32px;
   align-items: center;
-  max-width: 1160px;
+  max-width: 1200px;
   margin: 0 auto;
-  padding: 64px 24px 72px;
+  padding: 56px 24px 72px;
 }
 
 .heroPhones {
@@ -150,26 +64,26 @@
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  height: 560px;
+  height: 640px;
   animation: rise 800ms var(--ease-out) 200ms both;
 }
 
 .heroGlow {
   position: absolute;
-  inset: 12% 8% 8%;
+  inset: 8% 6% 4%;
   border-radius: 50%;
   background: radial-gradient(closest-side, rgb(134 220 87 / 0.16), rgb(134 220 87 / 0) 100%);
   pointer-events: none;
 }
 
-/* Phone frame: the screenshot sets the height (1080 x 1920), so the frame never stretches. */
+/* Phone frame: the screenshot sets the height, so the frame never stretches. */
 .phone {
   flex: none;
   align-self: flex-start;
-  width: 260px;
+  width: 300px;
   padding: 6px;
   border: 1px solid var(--line-2);
-  border-radius: 30px;
+  border-radius: 34px;
   background: #0d1013;
   box-shadow: var(--shadow-modal);
 }
@@ -178,22 +92,22 @@
   display: block;
   width: 100%;
   height: auto;
-  border-radius: 24px;
+  border-radius: 28px;
 }
 
 .phoneFront {
   position: relative;
   z-index: 2;
-  width: 268px;
-  margin-left: 132px;
+  width: 340px;
+  margin-left: 170px;
 }
 
 .phoneBack {
   position: absolute;
   z-index: 1;
-  top: 64px;
-  left: calc(50% - 214px);
-  width: 236px;
+  top: 72px;
+  left: calc(50% - 270px);
+  width: 300px;
 }
 
 /* Download block */
@@ -245,9 +159,7 @@
   transform: scale(0.98);
 }
 
-.page .primary:focus-visible,
-.page .topCta:focus-visible,
-.page .topLink:focus-visible {
+.page .primary:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px var(--void), 0 0 0 3px var(--brand);
 }
@@ -296,58 +208,184 @@
 
 /* Sections */
 .section {
-  max-width: 1160px;
+  max-width: 1200px;
   margin: 0 auto;
   padding: 96px 24px;
   border-top: 1px solid var(--line-1);
 }
 
-/* Feature gallery */
-.gallery {
+/* Feature tour */
+.showcase {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 48px;
+  align-items: start;
 }
 
-.card {
+.tour {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tourItem {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  min-height: 72vh;
+  opacity: 0.28;
+  transition: opacity var(--dur-slow) var(--ease-out);
+}
+
+.tourItemOn {
+  opacity: 1;
+}
+
+.tourNum {
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 0.06em;
+}
+
+.tourItemOn .tourNum {
+  color: var(--brand);
+}
+
+.tourTitle {
+  margin: 0;
+  font-size: clamp(32px, 3.8vw, 52px);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+}
+
+.tourLine {
+  max-width: 22em;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 19px;
+  line-height: 1.5;
+}
+
+.tourPhone {
+  display: none;
+}
+
+.stage {
+  position: sticky;
+  top: max(88px, calc(50vh - 340px));
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 18px;
-  margin: 0;
+  gap: 20px;
 }
 
-.card .phone {
-  width: 100%;
-  max-width: 216px;
-  align-self: center;
-  box-shadow: var(--shadow-pop);
+.stagePhone {
+  width: 380px;
+}
+
+.stageScreens {
+  position: relative;
+  aspect-ratio: 1080 / 1836;
+  overflow: hidden;
+  border-radius: 28px;
+}
+
+.stageScreen {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: scale(1.02);
   transition:
-    transform var(--dur-base) var(--ease-out),
-    border-color var(--dur-base) var(--ease-out);
+    opacity 450ms var(--ease-out),
+    transform 450ms var(--ease-out);
 }
 
-.card:hover .phone {
-  transform: translateY(-6px);
-  border-color: var(--line-3);
+.stageScreenOn {
+  opacity: 1;
+  transform: none;
 }
 
-.card figcaption {
+.stageDots {
+  display: flex;
+  gap: 8px;
+}
+
+.stageDots span {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--line-3);
+  transition:
+    width var(--dur-base) var(--ease-out),
+    background var(--dur-base) var(--ease-out);
+}
+
+.stageDots .dotOn {
+  width: 20px;
+  background: var(--brand);
+}
+
+/* Demo Mode */
+.demo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 48px;
+  align-items: center;
+}
+
+.demoText {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  text-align: center;
+  align-items: flex-start;
+  gap: 18px;
 }
 
-.card strong {
-  font-size: 16px;
+.demoChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border: 1px solid rgb(240 145 58 / 0.35);
+  border-radius: var(--radius-pill);
+  background: var(--warn-tint);
+  color: var(--warn);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.demoDot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--warn);
+}
+
+.demoTitle {
+  margin: 0;
+  font-size: clamp(32px, 3.8vw, 52px);
   font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
 }
 
-.card span {
+.demoLine {
+  max-width: 22em;
+  margin: 0;
   color: var(--ink-2);
-  font-size: 14px;
-  line-height: 1.45;
+  font-size: 19px;
+  line-height: 1.5;
+}
+
+.demoShot {
+  display: flex;
+  justify-content: center;
+}
+
+.demoShot .phone {
+  width: 340px;
 }
 
 /* Trust */
@@ -392,7 +430,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
-  margin: 0;
+  margin: 16px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -431,22 +469,13 @@
   line-height: 1.5;
 }
 
-.checksum {
-  margin: 24px 0 0;
-  color: var(--ink-3);
-  font-size: 12px;
-  line-height: 1.6;
-  text-align: center;
-}
-
-.checksum code {
-  font-family: var(--font-mono);
-  overflow-wrap: anywhere;
-}
-
 /* Final call */
 .final {
   padding-bottom: 112px;
+}
+
+.final .h2 {
+  margin-bottom: 32px;
 }
 
 /* Footer */
@@ -458,7 +487,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-width: 1160px;
+  max-width: 1200px;
   margin: 0 auto;
   padding: 28px 24px 40px;
 }
@@ -504,13 +533,13 @@
 
 @keyframes drift {
   to {
-    transform: translateY(-56px);
+    transform: translateY(-64px);
   }
 }
 
 @keyframes driftSlow {
   to {
-    transform: translateY(-20px);
+    transform: translateY(-24px);
   }
 }
 
@@ -519,15 +548,11 @@
 }
 
 .heroText > .enter:nth-child(2) {
-  animation-delay: 80ms;
+  animation-delay: 90ms;
 }
 
 .heroText > .enter:nth-child(3) {
-  animation-delay: 160ms;
-}
-
-.heroText > .enter:nth-child(4) {
-  animation-delay: 240ms;
+  animation-delay: 180ms;
 }
 
 @supports (animation-timeline: view()) {
@@ -537,33 +562,27 @@
     animation-range: entry 0% cover 28%;
   }
 
-  .gallery .card:nth-child(2) {
+  .trust .trustItem:nth-child(2),
+  .steps li:nth-child(2) {
     animation-range: entry 8% cover 32%;
   }
 
-  .gallery .card:nth-child(3) {
+  .trust .trustItem:nth-child(3),
+  .steps li:nth-child(3) {
     animation-range: entry 16% cover 36%;
   }
 
-  .gallery .card:nth-child(4) {
-    animation-range: entry 24% cover 40%;
-  }
-
-  .gallery .card:nth-child(5) {
-    animation-range: entry 32% cover 44%;
-  }
-
-  /* Parallax: the phones drift up at two speeds while the hero scrolls away. */
+  /* Parallax: the hero phones drift up at two speeds while the hero scrolls away. */
   .phoneBack {
     animation: drift linear both;
     animation-timeline: scroll(root);
-    animation-range: 0 640px;
+    animation-range: 0 700px;
   }
 
   .phoneFront {
     animation: driftSlow linear both;
     animation-timeline: scroll(root);
-    animation-range: 0 640px;
+    animation-range: 0 700px;
   }
 }
 
@@ -574,27 +593,23 @@
   }
 }
 
-@media (max-width: 1000px) {
-  /* The gallery becomes a swipeable row; its cards skip the reveal (the row is their scroll container). */
-  .gallery {
-    grid-template-columns: none;
-    grid-auto-columns: min(64vw, 240px);
-    grid-auto-flow: column;
-    gap: 16px;
-    margin: 0 -24px;
-    padding: 0 24px 8px;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    scrollbar-width: none;
+@media (max-width: 1080px) {
+  .phoneFront {
+    width: 300px;
+    margin-left: 140px;
   }
 
-  .gallery::-webkit-scrollbar {
-    display: none;
+  .phoneBack {
+    left: calc(50% - 230px);
+    width: 260px;
   }
 
-  .gallery .card {
-    animation: none;
-    scroll-snap-align: center;
+  .heroPhones {
+    height: 580px;
+  }
+
+  .stagePhone {
+    width: 330px;
   }
 }
 
@@ -602,53 +617,77 @@
   .hero {
     grid-template-columns: minmax(0, 1fr);
     gap: 32px;
-    padding: 44px 16px 40px;
+    padding: 40px 16px 32px;
   }
 
   .heroPhones {
-    height: 440px;
+    height: 470px;
   }
 
   .phoneFront {
-    width: 216px;
-    margin-left: 104px;
+    width: 240px;
+    margin-left: 110px;
   }
 
   .phoneBack {
-    top: 48px;
-    left: calc(50% - 170px);
-    width: 190px;
+    top: 52px;
+    left: calc(50% - 180px);
+    width: 210px;
   }
 
   .section {
     padding: 64px 16px;
   }
 
-  .gallery {
-    margin: 0 -16px;
-    padding: 0 16px 8px;
+  .showcase,
+  .demo {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+
+  .stage {
+    display: none;
+  }
+
+  .tour {
+    display: flex;
+    flex-direction: column;
+    gap: 64px;
+  }
+
+  .tourItem {
+    min-height: 0;
+    opacity: 1;
+    align-items: flex-start;
+  }
+
+  .tourTitle,
+  .demoTitle {
+    font-size: 32px;
+  }
+
+  .tourLine,
+  .demoLine {
+    font-size: 17px;
+  }
+
+  .tourPhone {
+    display: block;
+    width: min(78vw, 320px);
+    margin: 14px auto 0;
+  }
+
+  .demoShot .phone {
+    width: min(78vw, 320px);
   }
 
   .trust,
   .steps {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .h2 {
-    margin-bottom: 28px;
-  }
 }
 
 @media (max-width: 560px) {
-  .topInner {
-    padding: 0 16px;
-  }
-
-  .page .topLink,
-  .brandTag {
-    display: none;
-  }
-
   .lede {
     font-size: 17px;
   }
@@ -664,12 +703,13 @@
   }
 
   .page .primary,
-  .card .phone {
+  .tourItem,
+  .stageScreen,
+  .stageDots span {
     transition: none;
   }
 
-  .page .primary:active,
-  .card:hover .phone {
+  .page .primary:active {
     transform: none;
   }
 }

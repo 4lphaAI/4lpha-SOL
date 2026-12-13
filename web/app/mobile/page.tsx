@@ -1,10 +1,13 @@
-// /mobile: the landing page for the 4LPHA Android app, with the APK download, a QR code for desktop
-// visitors and the app's own screenshots. A server component; the motion is CSS only (mobile.module.css).
+// /mobile: the landing page for the 4LPHA Android app, with the APK download (the Solana dApp Store's
+// file), a QR code for desktop visitors and the app's own screenshots. The header is the home page's.
+// The screenshots have the Demo Mode banner cut out; the Demo section shows it once, on demo.png.
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { SiteHeader } from "../../components/SiteHeader";
 import { DOWNLOAD_PATH, MOBILE_RELEASE, SITE, formatSize } from "../../lib/mobile-release";
+import { FeatureShowcase, type Feature } from "./FeatureShowcase";
 import styles from "./mobile.module.css";
 
 const DESCRIPTION =
@@ -23,23 +26,23 @@ const SIZE = formatSize(R.sizeBytes);
 const REPO_APP = "https://github.com/4lphaAI/4lpha-SOL/tree/main/mobile";
 const COINGECKO = "https://www.coingecko.com";
 
-type Shot = { src: string; alt: string };
+type Shot = { src: string; alt: string; width: number; height: number };
 
+/** From mobile/store/screenshots 1-6: 1080 x 1836 with the Demo Mode banner cut out; demo.png keeps it (1080 x 1920). */
 const SHOTS = {
-  markets: { src: "/mobile/screens/1-markets.png", alt: "Markets: Phoenix mark prices next to CoinGecko spot prices" },
-  chart: { src: "/mobile/screens/2-market-chart.png", alt: "SOL-PERP candles with the CoinGecko spot line" },
-  trade: { src: "/mobile/screens/3-trade.png", alt: "Order ticket and an open position" },
-  sigma: { src: "/mobile/screens/4-sigma-order-draft.png", alt: "Sigma turns a sentence into an order draft" },
-  agents: { src: "/mobile/screens/5-agents-grid.png", alt: "Grid agents with win rate, median and worst 10% from backtests" },
-  demo: { src: "/mobile/screens/6-demo-mode.png", alt: "Demo Mode with 1,000 virtual USDC" },
+  markets: { src: "/mobile/screens/markets.png", alt: "Markets: Phoenix mark prices next to CoinGecko spot prices", width: 1080, height: 1836 },
+  chart: { src: "/mobile/screens/chart.png", alt: "SOL-PERP candles with the CoinGecko spot line", width: 1080, height: 1836 },
+  trade: { src: "/mobile/screens/trade.png", alt: "Order ticket and an open position", width: 1080, height: 1836 },
+  sigma: { src: "/mobile/screens/sigma.png", alt: "Sigma turns a sentence into an order draft", width: 1080, height: 1836 },
+  agents: { src: "/mobile/screens/agents.png", alt: "Grid agents with win rate, median and worst 10% from backtests", width: 1080, height: 1836 },
+  demo: { src: "/mobile/screens/demo.png", alt: "Demo Mode with 1,000 virtual USDC", width: 1080, height: 1920 },
 } satisfies Record<string, Shot>;
 
-const FEATURES: { title: string; line: string; shot: Shot }[] = [
-  { title: "Live markets", line: "Phoenix perps next to CoinGecko spot.", shot: SHOTS.chart },
-  { title: "Your wallet signs", line: "Solflare, Phantom or Seed Vault.", shot: SHOTS.trade },
-  { title: "Ask Sigma", line: "Type an order, review, then sign.", shot: SHOTS.sigma },
-  { title: "Agents", line: "Every backtest shown as history.", shot: SHOTS.agents },
-  { title: "Demo Mode", line: "1,000 virtual USDC, no wallet.", shot: SHOTS.demo },
+const FEATURES: Feature[] = [
+  { title: "Live markets", line: "Every Phoenix perp, next to its CoinGecko spot price.", ...SHOTS.chart },
+  { title: "Your wallet signs", line: "Trade from Solflare, Phantom or Seed Vault. We never hold your funds.", ...SHOTS.trade },
+  { title: "Ask Sigma", line: "Type an order in plain words. Review it, then sign.", ...SHOTS.sigma },
+  { title: "Agents", line: "Pick a strategy by its backtest, shown as history.", ...SHOTS.agents },
 ];
 
 const TRUST: { title: string; line: ReactNode; icon: string }[] = [
@@ -49,7 +52,7 @@ const TRUST: { title: string; line: ReactNode; icon: string }[] = [
     title: "Open source",
     line: (
       <>
-        Code and every APK are public on <a href={REPO_APP}>GitHub</a>.
+        The app&apos;s code is public on <a href={REPO_APP}>GitHub</a>.
       </>
     ),
     icon: "m8.5 8-4 4 4 4m7-8 4 4-4 4m-2-10-3 12",
@@ -58,14 +61,14 @@ const TRUST: { title: string; line: ReactNode; icon: string }[] = [
 
 const STEPS: { title: string; line: string }[] = [
   { title: "Download the APK", line: "Or scan the QR code with your phone." },
-  { title: "Allow the install", line: "On Samsung, turn off Auto Blocker first." },
+  { title: "Allow the install", line: "On your Android phone, allow installs from your browser." },
   { title: "Open 4LPHA", line: "Try Demo Mode or connect your wallet." },
 ];
 
-function Phone({ shot, priority = false, className = "", sizes = "280px" }: { shot: Shot; priority?: boolean; className?: string; sizes?: string }) {
+function Phone({ shot, priority = false, className = "", sizes }: { shot: Shot; priority?: boolean; className?: string; sizes: string }) {
   return (
     <div className={`${styles.phone} ${className}`}>
-      <Image src={shot.src} alt={shot.alt} width={1080} height={1920} sizes={sizes} priority={priority} className={styles.screen} />
+      <Image src={shot.src} alt={shot.alt} width={shot.width} height={shot.height} sizes={sizes} priority={priority} className={styles.screen} />
     </div>
   );
 }
@@ -98,24 +101,11 @@ function Download({ center = false }: { center?: boolean }) {
 export default function MobilePage() {
   return (
     <div className={styles.page}>
-      <header className={styles.top}>
-        <div className={styles.topInner}>
-          <Link href="/" className={styles.brand} aria-label="4lpha home">
-            <Image src="/assets/logo-wordmark-transparent.png" alt="4lpha" width={107} height={25} priority />
-            <span className={styles.brandTag}>Android app</span>
-          </Link>
-          <nav className={styles.topNav} aria-label="Site">
-            <Link href="/trade/sol" className={styles.topLink}>Trade</Link>
-            <Link href="/" className={styles.topLink}>Marketplace</Link>
-            <Link href="/" className={styles.topCta}>Open web app</Link>
-          </nav>
-        </div>
-      </header>
+      <SiteHeader active="app" />
 
       <main>
         <section className={styles.hero} aria-labelledby="mobile-title">
           <div className={styles.heroText}>
-            <p className={`${styles.eyebrow} ${styles.enter}`}>4LPHA for Android</p>
             <h1 id="mobile-title" className={`${styles.title} ${styles.enter}`}>
               Phoenix perps
               <br />
@@ -130,23 +120,27 @@ export default function MobilePage() {
           </div>
           <div className={styles.heroPhones}>
             <div className={styles.heroGlow} aria-hidden="true" />
-            <Phone shot={SHOTS.sigma} className={styles.phoneBack} sizes="(max-width: 900px) 190px, 236px" />
-            <Phone shot={SHOTS.markets} priority className={styles.phoneFront} sizes="(max-width: 900px) 216px, 268px" />
+            <Phone shot={SHOTS.sigma} className={styles.phoneBack} sizes="(max-width: 900px) 210px, 300px" />
+            <Phone shot={SHOTS.markets} priority className={styles.phoneFront} sizes="(max-width: 900px) 240px, 340px" />
           </div>
         </section>
 
         <section className={styles.section} aria-labelledby="features-title">
           <h2 id="features-title" className={`${styles.h2} ${styles.reveal}`}>Everything in one app</h2>
-          <div className={styles.gallery}>
-            {FEATURES.map((f) => (
-              <figure key={f.title} className={`${styles.card} ${styles.reveal}`}>
-                <Phone shot={f.shot} sizes="(max-width: 900px) 64vw, 216px" />
-                <figcaption>
-                  <strong>{f.title}</strong>
-                  <span>{f.line}</span>
-                </figcaption>
-              </figure>
-            ))}
+          <FeatureShowcase features={FEATURES} />
+        </section>
+
+        <section className={`${styles.section} ${styles.demo}`} aria-labelledby="demo-title">
+          <div className={`${styles.demoText} ${styles.reveal}`}>
+            <span className={styles.demoChip}>
+              <span className={styles.demoDot} />
+              Demo, virtual USDC. Not real results.
+            </span>
+            <h2 id="demo-title" className={styles.demoTitle}>Try it with 1,000 virtual USDC</h2>
+            <p className={styles.demoLine}>Trade, run agents and ask Sigma on live prices. No wallet needed, nothing is traded.</p>
+          </div>
+          <div className={`${styles.demoShot} ${styles.reveal}`}>
+            <Phone shot={SHOTS.demo} sizes="(max-width: 900px) 78vw, 340px" />
           </div>
         </section>
 
@@ -175,9 +169,6 @@ export default function MobilePage() {
               </li>
             ))}
           </ol>
-          <p className={`${styles.checksum} ${styles.reveal}`}>
-            <span>SHA-256</span> <code title={R.sha256}>{R.sha256}</code> · <a href={R.releaseUrl}>Release notes</a>
-          </p>
         </section>
 
         <section className={`${styles.section} ${styles.final}`} aria-labelledby="final-title">
@@ -203,7 +194,6 @@ export default function MobilePage() {
           <nav className={styles.footerNav} aria-label="Legal">
             <Link href="/terms">Terms</Link>
             <Link href="/privacy">Privacy</Link>
-            <a href={R.releaseUrl}>Release notes</a>
           </nav>
         </div>
       </footer>

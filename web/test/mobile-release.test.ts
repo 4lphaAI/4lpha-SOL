@@ -7,17 +7,16 @@ import { GET } from '../app/mobile/download/route';
 const WEB = join(__dirname, '..');
 
 describe('/mobile: the Android app release', () => {
-  it('points every link at the same GitHub release and version', () => {
+  it('downloads the Solana dApp Store file named by its SHA-256', () => {
     const r = MOBILE_RELEASE;
-    expect(r.apkFile).toBe(`4lpha-${r.version}.apk`);
-    expect(r.apkUrl).toBe(`https://github.com/4lphaAI/4lpha-SOL/releases/download/v${r.version}/${r.apkFile}`);
-    expect(r.releaseUrl).toBe(`https://github.com/4lphaAI/4lpha-SOL/releases/tag/v${r.version}`);
     expect(r.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(r.apkUrl).toBe(`https://r2.solanaappstore.com/a/${r.sha256}.apk`);
     expect(r.packageName).toBe('tech.alpha4.sol');
+    expect(r.version).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
   it('shows the size in decimal megabytes', () => {
-    expect(formatSize(93_629_172)).toBe('93.6 MB');
+    expect(formatSize(56_530_802)).toBe('56.5 MB');
   });
 
   it('redirects the QR code link to the current APK, temporarily', () => {
@@ -35,17 +34,17 @@ describe('/mobile: the Android app release', () => {
     for (const s of shots) expect(existsSync(join(WEB, 'public', s)), s).toBe(true);
   });
 
-  it('links the app page from every header that has the X link', () => {
+  it('uses the home page header, which links the app page', () => {
+    for (const f of ['components/design/Main.jsx', 'app/mobile/page.tsx']) {
+      expect(readFileSync(join(WEB, f), 'utf8'), f).toMatch(/<SiteHeader active="(marketplace|app)" \/>/);
+    }
     const headers = [
-      'components/design/CarryDetail.jsx', 'components/design/Chat.jsx', 'components/design/Dashboard.jsx',
-      'components/design/DcaDetail.jsx', 'components/design/GridConfigure.jsx', 'components/design/Main.jsx',
+      'components/SiteHeader.tsx', 'components/design/CarryDetail.jsx', 'components/design/Chat.jsx',
+      'components/design/Dashboard.jsx', 'components/design/DcaDetail.jsx', 'components/design/GridConfigure.jsx',
       'components/design/RegimeDetail.jsx', 'components/design/Trade.jsx', 'components/MarketplaceHeader.tsx',
       'components/copilot/ChatHeader.tsx',
     ];
-    for (const h of headers) {
-      const src = readFileSync(join(WEB, h), 'utf8');
-      expect(src, h).toMatch(/<AppNavLink \/>\s*<XNavLink \/>/);
-    }
+    for (const h of headers) expect(readFileSync(join(WEB, h), 'utf8'), h).toMatch(/<AppNavLink[^>]*\/>\s*<XNavLink \/>/);
     expect(readFileSync(join(WEB, 'components/AppNavLink.tsx'), 'utf8')).toContain('href="/mobile"');
   });
 });

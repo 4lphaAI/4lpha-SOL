@@ -1,0 +1,23 @@
+/* On a narrow phone the wordmark gives way to the compact 4l mark (design system, "Logo"), so the
+   wallet controls fit beside it. */
+.logoMark {
+  display: none;
+  width: 28px;
+  height: 28px;
+}
+
+.logoFull {
+  display: block;
+  width: auto;
+  height: 24px;
+}
+
+@media (max-width: 480px) {
+  .logoMark {
+    display: block;
+  }
+
+  .logoFull {
+    display: none;
+  }
+}
