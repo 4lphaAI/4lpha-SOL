@@ -4,7 +4,8 @@ import type { AgentCardEvent, HistoryCardEvent, NextStepsEvent, QuestionEvent, S
 const pendingToolLabels = new WeakMap<Handlers, Map<string, string>>();
 
 export type Handlers = {
-  text: (t: string) => void;
+  /** continues: the text finishes the previous answer, so it joins that bubble. */
+  text: (t: string, continues?: boolean) => void;
   toolStart: (label: string) => void;
   toolResult: (label: string) => void;
   toolStartEvent?: (event: { toolId: string; tool: string; activity: ToolActivity; startedAt: string }) => void;
@@ -85,7 +86,7 @@ export function dispatch(chunk: string, h: Handlers) {
   }
   switch (event) {
     case "text_delta":
-      h.text(String(payload.text ?? ""));
+      h.text(String(payload.text ?? ""), payload.continues === true);
       break;
     case "tool_start":
       if (typeof payload.toolId === "string" && typeof payload.activity === "object" && payload.activity !== null) {

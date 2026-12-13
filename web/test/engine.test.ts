@@ -75,6 +75,66 @@ describe("copilot loop", () => {
     expect(result && result.role === "tool" ? result.content : "").toContain("not_signed_in");
   });
 
+  it("finishes an answer the output limit cut mid-word, in the same bubble", async () => {
+    const s = await getSession("test-finish-truncated");
+    const prompts: Array<Array<{ role: string; content: string | null }>> = [];
+    const client: LlmClient = {
+      async chat(messages) {
+        prompts.push(messages);
+        if (prompts.length === 1) return { content: "- Nếu giá thủng 56.00, xu hướng gi", toolCalls: [], truncated: true };
+        return { content: "ảm có thể tiếp tục.", toolCalls: [] };
+      },
+    };
+    const out = collect();
+    await userTurn(s, "nên long SOL $100 không", client, plane, out.emit);
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]!.some((m) => m.role === "system" && m.content === CONTINUE_NOTE)).toBe(true);
+    const deltas = out.events.filter((e) => e.type === "text_delta");
+    expect(deltas.at(-1)).toMatchObject({ text: "ảm có thể tiếp tục.", continues: true });
+  });
+
+  it("reads the agent of a wallet address the user pasted, without a sign-in", async () => {
+    const s = await getSession("test-wallet-agents");
+    s.walletAddress = null;
+    const address = "5YfJrjufC6u8kUUgoJZmK2gydZiPHvZKhLHyYsXAQsiY";
+    const asked: string[] = [];
+    const publicPlane: PlaneReads = { ...plane, agent: async (o) => (asked.push(o), { agentId: "ag_1", state: "running" }), activity: async () => ({ data: [] }) };
+    let n = 0;
+    const client: LlmClient = {
+      async chat() {
+        n++;
+        if (n === 1) return { content: "", toolCalls: [{ id: "w-1", name: "wallet_agents", arguments: JSON.stringify({ address }) }] };
+        return { content: "This wallet's agent is running.", toolCalls: [] };
+      },
+    };
+    const out = collect();
+    await userTurn(s, `check agent của ví ${address}`, client, publicPlane, out.emit);
+    expect(asked).toContain(address);
+    const result = s.messages.find((m) => m.role === "tool");
+    const content = result && result.role === "tool" ? result.content : "";
+    expect(content).toContain('"mode":"public_read"');
+    expect(content).toContain('"state":"running"');
+    expect(out.events.some((e) => e.type === "block" && e.blockType === "sign_in")).toBe(false);
+  });
+
+  it("refuses a wallet address the user did not type", async () => {
+    const s = await getSession("test-wallet-agents-not-typed");
+    const asked: string[] = [];
+    const publicPlane: PlaneReads = { ...plane, agent: async (o) => (asked.push(o), null), activity: async () => null };
+    let n = 0;
+    const client: LlmClient = {
+      async chat() {
+        n++;
+        if (n === 1) return { content: "", toolCalls: [{ id: "w-2", name: "wallet_agents", arguments: '{"address":"5YfJrjufC6u8kUUgoJZmK2gydZiPHvZKhLHyYsXAQsiY"}' }] };
+        return { content: "Paste the address.", toolCalls: [] };
+      },
+    };
+    await userTurn(s, "check some wallet", client, publicPlane, collect().emit);
+    expect(asked).toHaveLength(0);
+    const result = s.messages.find((m) => m.role === "tool");
+    expect(result && result.role === "tool" ? result.content : "").toContain("address_not_from_user");
+  });
+
   it("registers and runs buffer_check with fixture agent status", async () => {
     expect(TOOLS.some((tool) => tool.name === "buffer_check")).toBe(true);
     expect(toolActivity("buffer_check")).toMatchObject({ action: "analyze", visibility: "primary" });

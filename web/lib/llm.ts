@@ -10,7 +10,8 @@ export type ChatMessage =
   | { role: "tool"; tool_call_id: string; content: string };
 
 export type ToolSpec = { name: string; description: string; parameters: Record<string, unknown> };
-export type ChatResult = { content: string; toolCalls: ToolCall[] };
+/** truncated: the model stopped at the output limit (finish_reason "length"), so the text may end mid-word. */
+export type ChatResult = { content: string; toolCalls: ToolCall[]; truncated?: boolean };
 
 export interface LlmClient {
   chat(messages: ChatMessage[], tools: ToolSpec[]): Promise<ChatResult>;
@@ -67,7 +68,8 @@ async function callModel(model: AllowedModel, key: string, baseUrl: string, mess
       headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
       body: JSON.stringify({
         model,
-        max_tokens: 2500,
+        // Vietnamese answers take about twice the tokens of English ones; 2500 cut some mid-word.
+        max_tokens: 4000,
         temperature: 0.3,
         messages: messages.map(toWire),
         tools: tools.map((t) => ({ type: "function", function: t })),
@@ -108,6 +110,7 @@ async function callModel(model: AllowedModel, key: string, baseUrl: string, mess
     result: {
       content: msg.content ?? "",
       toolCalls: (msg.tool_calls ?? []).map((t) => ({ id: t.id, name: t.function.name, arguments: t.function.arguments || "{}" })),
+      truncated: choice?.finish_reason === "length" || choice?.finish_reason === "max_tokens",
     },
   };
 }

@@ -344,7 +344,12 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
 
   const handlers = useCallback((): Handlers => {
     return {
-      text: (t) => setItems((xs) => [...xs, { id: nextId(), kind: "assistant", text: t }]),
+      text: (t, continues) =>
+        setItems((xs) => {
+          const last = xs[xs.length - 1];
+          if (continues && last?.kind === "assistant") return [...xs.slice(0, -1), { ...last, text: last.text + t }];
+          return [...xs, { id: nextId(), kind: "assistant", text: t }];
+        }),
 
       toolStart: (label) => {
         const startedAt = Date.now();
