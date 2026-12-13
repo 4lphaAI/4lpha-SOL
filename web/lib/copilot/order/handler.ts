@@ -2,7 +2,7 @@
 // by the colleague on 2026-12-05). Builds the sigma.order@1 block; nothing here signs or sends.
 import type { Market, Strategy } from "@/lib/types";
 import { computeOrder, type ComputedOrder, type MarketTerms, type OrderError } from "./compute";
-import { coerceFields, numbersNotFromUser, parseOrderText, unusedUserNumbers, type OrderFields } from "./parse";
+import { ambiguousThousands, coerceFields, numbersNotFromUser, parseOrderText, unusedUserNumbers, type OrderFields } from "./parse";
 import { liveCapErrors, withDefaultStop } from "./live";
 import { alternativesFor, symbolsOf, universeFromPlaneMarkets, type MarketUniverse } from "../markets";
 import { availableUsdc, closePaper, executePaper, isPaperAccount, newPaperAccount, unrealizedUsdc, type PaperAccount, type PaperFill } from "./paper";
@@ -122,6 +122,16 @@ export function draftOrder(input: {
       field: "order",
       message: `I could not tell what ${unused.map((n) => `"${n}"`).join(", ")} means in this order, so nothing was placed.`,
       hint: "Write it as \"long $50 SOL at 3x leverage\", \"stop loss 10%\" or \"take profit 8%\".",
+    });
+  }
+  const dotted = foreign.length ? [] : ambiguousThousands(fields, input.userText);
+  if (dotted.length) {
+    const tok = dotted[0]!;
+    errors.push({
+      code: "number_not_understood",
+      field: "size",
+      message: `I could not tell whether "${tok}" means ${tok.replace(/\./g, "")} or ${Number(tok)}, so nothing was placed.`,
+      hint: `Write ${tok.replace(/\./g, "")} or ${Number(tok.replace(/\./g, "")).toLocaleString("en-US")} for the larger amount, or ${Number(tok)} for the smaller one.`,
     });
   }
   // A live draft is placed with no click (ruling 12), so its side and market are never the model's guess

@@ -56,10 +56,30 @@ export type Emit = (e: CopilotEvent) => void;
 
 type Pending = { toolCallId: string; slot: Slot; question: QuestionEvent };
 
+/** The Demo Mode account Sigma reads instead of a wallet (virtual USDC on live Phoenix prices). */
+export type DemoContext = {
+  owner: string;
+  equityUsdc: string;
+  availableUsdc: string;
+  unrealizedPnlUsdc: string;
+  realizedPnlUsdc: string;
+  fundingUsdc: string;
+  positions: Array<{ symbol: string; side: "long" | "short"; sizeBase: string; entryPrice: string; markPrice: string | null; unrealizedUsdc: string | null; stopPrice: string | null; takeProfitPrice: string | null }>;
+  agents: Array<{ strategyId: string; market: string; state: string; amountUsdc: string; equityUsdc: string | null }>;
+};
+
+const DEMO_NOTE =
+  "Demo Mode: this is the user's virtual demo account (virtual USDC on live Phoenix prices, nothing signed or real). Answer about positions, PnL, funding and agents from it. Never ask the user to connect a wallet while in Demo Mode.";
+
+const NOT_SIGNED_IN_NOTE =
+  "This chat has no signed-in wallet, so the agent cannot be read. A wallet shown as connected in the header is not enough: the user signs in once with it (a message signature that moves nothing; the app asks for it when they manage their agent or trade), then asks again. Do not say no wallet is connected.";
+
 export type Session = {
   id: string;
   ownerSession: boolean;
   walletAddress?: string | null;
+  /** Demo Mode only (lib/demo/copilot.ts): the browser's virtual account, set by code before each run, never stored. */
+  demo?: DemoContext | null;
   messages: ChatMessage[];
   answers: { strategyId?: string; market?: string; preset?: string; amountMicro?: string };
   pending: Map<string, Pending>;
@@ -130,7 +150,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: "about_4lpha",
     description:
-      "The 4lpha knowledge library (Solana edition): what 4lpha is, how it works, custody and safety, whether anyone can withdraw your funds, fees, how to start with Solflare, strategies, agent permissions, pause/stop/revoke, risks, which chain, what is live, who can use it. Pass the user's question; optionally topic ids. Answer from the returned entries.",
+      "The 4lpha knowledge library (Solana edition): what 4lpha is, how it works, custody and safety, whether anyone can withdraw your funds, fees, how to start with Solflare or Phantom, strategies, agent permissions, pause/stop/revoke, risks, which chain, what is live, who can use it. Pass the user's question; optionally topic ids. Answer from the returned entries.",
     parameters: {
       type: "object",
       properties: {
@@ -501,7 +521,7 @@ export function strategyIdOf(v: unknown): string | undefined {
 
 /** Canonical product wording, returned by product_facts so an answer may quote it (tool text, not instructions). */
 export const ABOUT_4LPHA =
-  "4lpha runs hosted agents that trade perpetual futures on Phoenix for you, around the clock. Your Solflare wallet stays the owner of your Phoenix account: you deposit USDC and approve one start transaction, the agent trades within its permissions, and only you can withdraw. Sigma is 4lpha's copilot: it explains, prepares and hands off; you sign every transaction.";
+  "4lpha runs hosted agents that trade perpetual futures on Phoenix for you, around the clock. Your wallet (Solflare or Phantom) stays the owner of your Phoenix account: you deposit USDC and approve one start transaction, the agent trades within its permissions, and only you can withdraw. Sigma is 4lpha's copilot: it explains, prepares and hands off; you sign every transaction.";
 export const CARRY_DEFINITION =
   "Arbitrage (delta-neutral funding arbitrage, also called cash-and-carry): hold spot, short the same size on the perp, collect funding while it is positive. Price moves roughly cancel out; the return is funding, which changes every hour and can turn negative. It is not risk-free. On Phoenix the spot leg must be an asset in Phoenix's spot collateral registry.";
 
@@ -532,7 +552,7 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       // Ruling 11: numbers only from the user's own words of this turn, not older messages or code-added notes.
       const data = await buildOrderDraft(session, turnUserText(session), plane, args);
       emitBlock(emit, "order", 1, data);
-      return JSON.stringify({ status: data.status, errors: data.errors.map((e) => ({ code: e.code, message: e.message })), note: "The user sees the order card with code-computed numbers. Do not repeat its numbers. Nothing is placed from chat text." + (session.page?.screen === "trade" ? " On this screen the card's Review order button fills the Manual ticket and the user signs it in Solflare; never call it a paper order." : "") });
+      return JSON.stringify({ status: data.status, errors: data.errors.map((e) => ({ code: e.code, message: e.message })), note: "The user sees the order card with code-computed numbers. Do not repeat its numbers. Nothing is placed from chat text." + (session.page?.screen === "trade" ? " On this screen the card's Review order button fills the Manual ticket and the user signs it in their wallet; never call it a paper order." : "") });
     }
     case "product_facts": {
       const list = await plane.strategies();
@@ -765,8 +785,9 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       return JSON.stringify({ shown: true, note: "The buttons appear under your answer. If you have not written the answer for the data yet, write it now (no more tool calls). Otherwise end your turn with no text." });
     }
     case "agent_status": {
+      if (session.demo) return JSON.stringify({ mode: "demo", note: DEMO_NOTE, account: session.demo, sources: [] });
       const owner = session.walletAddress;
-      if (!owner || !/^[1-9A-HJ-NP-Za-km-z.]{4,44}$/.test(owner)) return JSON.stringify({ error: "A wallet address is needed." });
+      if (!owner || !/^[1-9A-HJ-NP-Za-km-z.]{4,44}$/.test(owner)) return JSON.stringify({ error: "not_signed_in", note: NOT_SIGNED_IN_NOTE });
       const [status, activity] = await Promise.all([plane.agent(owner), plane.activity(owner)]);
       return JSON.stringify({ status, activity, sources: [] });
     }
@@ -990,10 +1011,11 @@ function turnSources(messages: ChatMessage[]): SourceRef[] {
   });
 }
 
-async function ownerContext(session: Session, plane: PlaneReads): Promise<{ wallet: string | null; usdcBalance: string | null; agentStatus: unknown | null }> {
+async function ownerContext(session: Session, plane: PlaneReads): Promise<{ wallet: string | null; usdcBalance: string | null; agentStatus: unknown | null; note?: string; demo?: { note: string; account: DemoContext } }> {
+  if (session.demo) return { wallet: session.demo.owner, usdcBalance: null, agentStatus: null, demo: { note: DEMO_NOTE, account: session.demo } };
   const wallet = session.walletAddress ?? null;
   if (!wallet || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wallet)) {
-    return { wallet: null, usdcBalance: null, agentStatus: null };
+    return { wallet: null, usdcBalance: null, agentStatus: null, note: NOT_SIGNED_IN_NOTE };
   }
   const [balance, agentStatus] = await Promise.all([
     plane.balances?.(wallet).catch(() => null) ?? Promise.resolve(null),
