@@ -12,16 +12,16 @@ export const SITE = "https://sol.4lpha.tech";
 /** Short, stable link in the QR code; app/mobile/download/route.ts redirects it to the current APK. */
 export const DOWNLOAD_PATH = "/mobile/download";
 
-const SHA256 = "aabba738808e5142cbf1ea48ac0be336ae457f008ebce92a46257406dde79beb";
+const SHA256 = "70f6926329612455d0d3ad2fe1f7e5701904365884d3770b3017d5eaab5230c9";
 
 export const MOBILE_RELEASE = {
   appName: "4LPHA",
-  version: "1.0.2",
-  versionCode: 3,
+  version: "1.0.3",
+  versionCode: 4,
   packageName: "tech.alpha4.sol",
   sha256: SHA256,
   apkUrl: `https://r2.solanaappstore.com/a/${SHA256}.apk`,
-  sizeBytes: 56_530_802,
+  sizeBytes: 56_628_622,
   minAndroid: "7",
 } as const;
 
