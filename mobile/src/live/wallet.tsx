@@ -84,6 +84,13 @@ function isCanceled(error: unknown): boolean {
   return code === 'ERROR_ASSOCIATION_CANCELLED' || message.includes('CancellationException') || message.includes('Local association cancelled by user')
 }
 
+function noAnswer(error: unknown): boolean {
+  // the native module rejects with the reason as the code or inside the message
+  const code = error !== null && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : ''
+  const text = code + ' ' + (error instanceof Error ? error.message : '')
+  return text.includes('Timed out waiting for local association') || text.includes('Scenario closed while connecting')
+}
+
 function errorText(error: unknown): string {
   if (error instanceof Error && error.message) return error.message
   if (error && typeof error === 'object' && 'message' in error) return String((error as { message: unknown }).message)
@@ -229,7 +236,9 @@ async function withOwner<T>(owner: string, run: (mw: MobileWallet, account: stri
     return await withOwnerSession(owner, token, stored, run)
   } catch (e) {
     // The wallet closed before it answered, or the user declined there (MWA -3, ERROR_NOT_SIGNED): nothing was signed.
-    if (isCanceled(e)) throw new Error('The wallet was closed before it signed. Nothing was sent.')
+    if (isCanceled(e)) throw new Error('The wallet was closed before it signed. Nothing was sent. If it keeps closing, open the wallet app once, then try again.')
+    // The wallet never answered: Android 17's Battery Saver cut this app's loopback connection to Phantom (2026-12-14, spec revision 5)
+    if (noAnswer(e)) throw new Error('The wallet did not answer. Nothing was sent. If Battery Saver is on, turn it off, then try again.')
     if (Number((e as { code?: unknown } | null)?.code) === SolanaMobileWalletAdapterProtocolErrorCode.ERROR_NOT_SIGNED)
       throw new Error('You declined in the wallet. Nothing was sent.')
     throw e

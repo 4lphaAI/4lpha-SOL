@@ -39,7 +39,7 @@ function phaseA(signer: OwnerSigner | null): OwnerSigner {
 type Envelope<T> = { data?: T | null; error?: { code?: string; message?: string } | string }
 
 /** One request to the web app at the fixed origin, with the web's envelope; throws LiveError with the server's words. */
-async function live<T>(path: string, body?: unknown, timeoutMs = 30_000): Promise<T> {
+export async function live<T>(path: string, body?: unknown, timeoutMs = 30_000): Promise<T> {
   const ctl = new AbortController()
   const timer = setTimeout(() => ctl.abort(), Math.max(1, timeoutMs))
   let res: Response
@@ -90,6 +90,10 @@ export function newReview(): number {
 export function endReview(): void {
   round += 1
 }
+/** The current review round (Phase B checks a wallet result against it, as Phase A does). */
+export function liveRound(): number {
+  return round
+}
 
 // ---------- the live session (spec section 4) ----------
 let verifiedOwner: string | null = null
@@ -129,15 +133,15 @@ async function demoStatus(): Promise<'closed' | 'open' | 'unknown'> {
   }
 }
 
-/** Demo Mode must be closed before anything live: the web proxy answers from the demo session while its cookie exists. */
+/**
+ * Demo Mode must be closed before anything live: the web proxy answers from the demo cookie while it exists, and
+ * refuses with demo_ended when that cookie's session has ended (web/lib/demo/plane.ts DEMO_ENDED). So, as section 4
+ * says, the app always ends it first (DELETE clears the cookies, 2xx required), then requires the read to say closed.
+ */
 async function requireDemoClosed(): Promise<void> {
-  let s = await demoStatus()
-  if (s === 'open') {
-    const res = await fetch(API_BASE + '/api/demo/session', { method: 'DELETE', headers: writeHeaders() }).catch(() => null)
-    if (!res || !res.ok) throw new Error('Leave Demo Mode first.')
-    s = await demoStatus()
-  }
-  if (s !== 'closed') throw new Error('Leave Demo Mode first.')
+  const res = await fetch(API_BASE + '/api/demo/session', { method: 'DELETE', headers: writeHeaders() }).catch(() => null)
+  if (!res || !res.ok) throw new Error('Leave Demo Mode first.')
+  if ((await demoStatus()) !== 'closed') throw new Error('Leave Demo Mode first.')
 }
 
 /** The plane's session must belong to the connected wallet and not be a demo account; resolves with that account. */
@@ -296,7 +300,7 @@ function recheck(ctx: Ctx, deadline: number) {
   if (!Number.isFinite(deadline) || Date.now() >= deadline) throw new Error('The signing request expired. Nothing was sent.')
 }
 
-async function untilDeadline<T>(job: Promise<T>, deadline: number): Promise<T> {
+export async function untilDeadline<T>(job: Promise<T>, deadline: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const expiry = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error('The signing request expired before the wallet returned a signature.')), Math.max(0, deadline - Date.now()))

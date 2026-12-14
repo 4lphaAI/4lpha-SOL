@@ -7,6 +7,30 @@
 import { AppState, type AppStateStatus } from 'react-native'
 
 import { getData, getPublic } from './api'
+import { groupFixed } from './format'
+import {
+  carryActive,
+  carrySince,
+  dcaFirstEntry,
+  dcaFirstOpen,
+  ended as runEnded,
+  fundingTime,
+  orderLabel,
+  pastRunStart,
+  runActivity as mergeRunActivity,
+  runFillMarks,
+  runFunding,
+  runLevels,
+  runOrders,
+  runPosition,
+  spotLeg,
+  swapInPrice,
+  type ChartLevel,
+  type FillItem,
+  type FillMark,
+  type FundingPage,
+  type Snap,
+} from './runView'
 
 export type Sym = 'SOL' | 'BTC' | 'ETH' | 'HYPE'
 export const SYMS: readonly Sym[] = ['SOL', 'BTC', 'ETH', 'HYPE']
@@ -445,6 +469,7 @@ export function liveRunning(strategyId: string, market: string): number {
 /** The plane's public agent view (GET /v1/agents/:id through the web proxy), the fields used here. */
 export interface RunView {
   agentId: string
+  owner?: string
   state: string
   heldReason?: string | null
   strategyId: string
@@ -462,8 +487,23 @@ export interface RunView {
   pnlMicro?: string | null
   valuationAt?: string | null
   asOf: string
-  dca?: { side?: string; rounds?: { roundNo: number; result: string; netMicro: string | null; openedAt: string; closedAt: string | null }[] } | null
-  regime?: { mode?: string; grid?: { lowerPrice: string; upperPrice: string; gridCount: number; stopLowerPrice?: string; stopUpperPrice?: string } } | null
+  dca?: {
+    side?: string
+    roundPhase?: string
+    basisPrice?: string | null
+    takeProfitPrice?: string | null
+    stopLossPrice?: string | null
+    adds?: { k: number; price: string; filled?: boolean }[]
+    rounds?: { roundNo: number; result: string; netMicro: string | null; openedAt: string; closedAt: string | null; openSignature?: string | null }[]
+    firstOpenSignature?: string | null
+    firstEntryPrice?: string | number | null
+  } | null
+  regime?: {
+    mode?: string
+    grid?: { lowerPrice: string; upperPrice: string; gridCount: number; stopLowerPrice?: string; stopUpperPrice?: string }
+    lastSwitch?: { from?: string; to?: string; at?: string } | null
+  } | null
+  swap?: { phase?: string; owned?: string; remaining?: string; receiptMismatch?: boolean; swapInDeadline?: string | null } | null
 }
 interface ActivityItem {
   t: string
@@ -485,6 +525,135 @@ async function fetchRunActivity(id: string) {
   const d = await getPublic<{ items: ActivityItem[] }>('/api/agent/plane/agents/' + encodeURIComponent(id) + '/activity')
   runActivity[id] = d.items
   bump()
+}
+
+// The run owner's public Phoenix account while its page is open (GET /api/account, the web's usePart): positions and
+// orders (snapshot), fills (trades), funding payments walked back to the run's start, and the price an Arbitrage swap
+// paid (from the agent's activity, walked back to its carry leg). Display only.
+type OwnerParts = { snap?: Snap | null; snapFailed?: boolean; fills?: FillItem[]; funding?: { pages: FundingPage[]; complete: boolean } | null; fundingFailed?: boolean }
+const owners: Record<string, OwnerParts> = {}
+const spotEntries: Record<string, number> = {}
+const FUNDING_PAGES = 20
+
+const ownerPart = <T>(owner: string, part: string, cursor?: string | null) =>
+  getPublic<T>('/api/account?owner=' + encodeURIComponent(owner) + '&part=' + part + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''))
+
+async function fetchRunSnap(owner: string) {
+  const o = (owners[owner] ??= {})
+  try {
+    o.snap = await ownerPart<Snap>(owner, 'snapshot')
+    o.snapFailed = false
+  } catch (e) {
+    o.snapFailed = true
+    throw e
+  } finally {
+    bump()
+  }
+}
+
+const firstEntries: Record<string, number | null> = {}
+const FIRST_ENTRY_PAGES = 20
+
+/**
+ * A Futures DCA run's first entry (the web's readFirstEntry): round one's opening fill in the owner's trades of this
+ * market, walked back page by page when the newest page does not reach it. Null once the walk ends without it.
+ */
+async function fetchFirstEntry(a: RunView) {
+  const owner = a.owner
+  if (!owner || !dcaFirstOpen(a)) return
+  let cursor: string | null = null
+  const seen = new Set<string>()
+  for (let i = 0; i < FIRST_ENTRY_PAGES; i++) {
+    const page: { items: FillItem[]; nextCursor: string | null } = await getPublic(
+      '/api/account?owner=' + encodeURIComponent(owner) + '&part=trades&market=' + encodeURIComponent(a.market) + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''),
+    )
+    const entry = dcaFirstEntry(a, Array.isArray(page.items) ? page.items : [])
+    if (entry !== null) {
+      firstEntries[a.agentId] = entry
+      bump()
+      return
+    }
+    if (!page.nextCursor || seen.has(page.nextCursor)) break
+    seen.add(page.nextCursor)
+    cursor = page.nextCursor
+  }
+  firstEntries[a.agentId] = null
+  bump()
+}
+
+async function fetchRunFills(owner: string) {
+  const d = await ownerPart<{ items: FillItem[] }>(owner, 'trades')
+  ;(owners[owner] ??= {}).fills = Array.isArray(d.items) ? d.items : []
+  bump()
+}
+
+async function fetchRunFunding(owner: string, startedAt: string | null | undefined) {
+  const pages: FundingPage[] = []
+  let cursor: string | null = null
+  let complete = false
+  try {
+    while (pages.length < FUNDING_PAGES) {
+      const page: FundingPage = await ownerPart<FundingPage>(owner, 'funding', cursor)
+      if (!page || !Array.isArray(page.items)) throw new Error('Funding unavailable')
+      pages.push(page)
+      if (!page.nextCursor || pastRunStart(page, startedAt)) {
+        complete = true
+        break
+      }
+      cursor = page.nextCursor
+    }
+  } catch (e) {
+    if (!pages.length) {
+      ;(owners[owner] ??= {}).fundingFailed = true
+      bump()
+      throw e
+    }
+  }
+  const o = (owners[owner] ??= {})
+  o.funding = { pages, complete }
+  o.fundingFailed = false
+  bump()
+}
+
+/**
+ * The price an Arbitrage leg's swap in paid (the web's readSpotEntry, carrySpot.ts). The activity is read newest
+ * first and a held agent writes thousands of items, so instead of walking every page back to the leg's start, the
+ * numeric cursor is searched for the page that ends just after the start (about 13 reads), then up to five pages back.
+ */
+async function fetchSpotEntry(a: RunView) {
+  const sinceIso = carrySince(a)
+  const since = Date.parse(sinceIso ?? '')
+  type Page = { items: ActivityItem[]; nextCursor: string | null }
+  const page = (cursor: number | null) =>
+    getPublic<Page>('/api/agent/plane/agents/' + encodeURIComponent(a.agentId) + '/activity' + (cursor !== null ? '?cursor=' + cursor : ''))
+  const found = (items: ActivityItem[]) => {
+    const entry = swapInPrice(items.filter((x) => !Number.isFinite(since) || Date.parse(x.t) >= since))
+    if (entry === null) return false
+    spotEntries[a.agentId + ':' + (sinceIso ?? '')] = entry
+    bump()
+    return true
+  }
+  const first = await page(null)
+  if (found(first.items) || !first.nextCursor || !/^\d{1,15}$/.test(first.nextCursor) || !Number.isFinite(since)) return
+  // the smallest cursor whose page reaches ten minutes past the leg's start
+  const target = since + 10 * 60_000
+  let lo = 0
+  let hi = Number(first.nextCursor)
+  for (let k = 0; k < 40 && hi - lo > 1; k++) {
+    const mid = Math.floor((lo + hi) / 2)
+    const p = await page(mid)
+    const newest = p.items[0] ? Date.parse(p.items[0].t) : -Infinity
+    if (newest >= target) hi = mid
+    else lo = mid
+  }
+  let cursor: number | null = hi
+  for (let k = 0; k < 6 && cursor !== null; k++) {
+    const p: Page = await page(cursor)
+    if (found(p.items)) return
+    const oldest = p.items.length ? Date.parse(p.items[p.items.length - 1].t) : -Infinity
+    if (oldest < since || !p.nextCursor || !/^\d{1,15}$/.test(p.nextCursor)) return
+    cursor = Number(p.nextCursor)
+  }
 }
 
 /** Running or held public agents, in the plane's order (the web's Running tab). */
@@ -601,17 +770,57 @@ export function liveRunDeploy(a: RunView): Record<string, unknown> {
   return out
 }
 
+/** Smart Switch's modes by the names the app uses (the hire page's Grid, Arbitrage, USDC). */
+const MODE_NAME: Record<string, string> = { grid: 'Grid', carry: 'Arbitrage', flat: 'USDC' }
 const RESULT: Record<string, string> = { take_profit: 'Take profit', stop_loss: 'Stop loss', open: 'Open' }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+/** "Dec 13, 17:05" in the phone's time zone (the web's activity time). */
+function monthTime(iso: string | null | undefined): string {
+  const t = iso ? new Date(iso) : null
+  if (!t || !Number.isFinite(t.getTime())) return '--'
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${MONTHS[t.getMonth()]} ${t.getDate()}, ${p(t.getHours())}:${p(t.getMinutes())}`
+}
+const pxText = (sym: string, x: unknown) => {
+  const n = Number(x)
+  if (!(n > 0)) return '--'
+  const dp = priceDecimals(sym)
+  return groupFixed(n, dp, dp)
+}
+/** USD the way the web's tables write it: cents, or up to 6 decimals below a cent. */
+function usdText(n: number, signed = false): string {
+  if (!Number.isFinite(n)) return '--'
+  const a = Math.abs(n)
+  const body = a > 0 && a < 0.01 ? groupFixed(a, 2, 6) : groupFixed(a, 2, 2)
+  return (n < 0 ? '-' : signed && n > 0 ? '+' : '') + '$' + body
+}
+const toneOf = (n: number) => (n > 0 ? 'pos' : n < 0 ? 'negt' : '')
+const STATE_NOTE: Record<string, string> = { running: 'The agent is trading', paused: 'Orders cancelled; the position and its stop stay', stopping: 'Closing to USDC', stopped: 'Ended' }
+const GREEN = '#2FD48C'
+const GREY = '#A3ADB6'
+const AMBER = '#F2A93B'
+
+/** The chart data of a run page (src/live/runChart.tsx): the market, the levels the web draws and the fill marks. */
+export interface RunChartData {
+  sym: string
+  levels: ChartLevel[]
+  marks: FillMark[]
+  spot: boolean
+  note: string
+}
+
 /**
- * A public run in the shape the prototype's agent dashboard reads (its AGENTS0 rows), plus `view`:
- * the read-only overrides (no controls, the plane's state, no claims about data not read here).
+ * A public run in the shape the prototype's agent dashboard reads (its AGENTS0 rows), plus `view`: the read-only page
+ * as the web's public run page shows it (state, equity, PnL, est. liquidation, positions with the Arbitrage spot leg,
+ * open orders, funding, activity with fills, and the chart's levels), from the plane's public view and the owner's
+ * public Phoenix account. No controls; no claim about data that was not read.
  */
 export function liveRunAgent(id: string) {
   const a = runs[id]
   const acts = runActivity[id] ?? []
   if (!a) {
-    return { pub: true, id, strat: 'grid', market: 'SOL', side: null, lev: 1, preset: '--', invest: NaN, eq: NaN, started: '--', runtime: '--', liq: '--', status: 'running', key: '--', line: '', asOf: '--', settings: [], rounds: [], orders: [], activity: [], src: null, view: { own: false, ro: true, liqNote: '', status: '--', statusNote: '', hasRounds: false, noRounds: false, hasOrders: false, noOrders: false } }
+    return { pub: true, id, strat: 'grid', market: 'SOL', side: null, lev: 1, preset: '--', invest: NaN, eq: NaN, started: '--', runtime: '--', liq: '--', status: 'running', key: '--', line: '', asOf: '--', settings: [], rounds: [], orders: [], activity: [], src: null, run: null, view: { own: false, ro: true, liqNote: '', status: '--', statusNote: '', eq: '--', eqH: '--', pnl: '--', pnlPct: '--', pnlCls: '', dot: GREY, hasRounds: false, noRounds: false, hasOrders: false, noOrders: false, ordersEmpty: '', hasPos: false, pos: [], fund: null, chart: null, isDca: false } }
   }
   const c = liveRunCard(a)
   const p = a.params
@@ -628,8 +837,118 @@ export function liveRunAgent(id: string) {
   const stopLo = a.stops?.lowerPrice ?? a.regime?.grid?.stopLowerPrice
   const stopHi = a.stops?.upperPrice ?? a.regime?.grid?.stopUpperPrice
   if (stopLo && stopHi) rows.push(['Stops', stopLo + ' / ' + stopHi])
-  rows.push(['USDC buffer', pctOf(p.bufferBps)], ['Safety level', num(p.bufferBps) && a.preset ? cap(a.preset.replace(/-hype$/i, '')) : undefined], ['Current mode', a.regime?.mode ? cap(a.regime.mode) : undefined])
+  rows.push(['USDC buffer', pctOf(p.bufferBps)], ['Safety level', num(p.bufferBps) && a.preset ? cap(a.preset.replace(/-hype$/i, '')) : undefined], ['Current mode', a.regime?.mode ? (MODE_NAME[a.regime.mode] ?? cap(a.regime.mode)) : undefined])
   const rounds = (a.dca?.rounds ?? []).map((r) => ['#' + r.roundNo, RESULT[r.result] ?? cap(r.result.replace(/_/g, ' ')), r.netMicro ? (Number(r.netMicro) < 0 ? '-$' : '+$') + Math.abs(Number(r.netMicro) / 1e6).toFixed(2) : '--', dayTime(r.openedAt), dayTime(r.closedAt)])
+
+  // the owner's public account: the run's position, its orders, its fills, its funding
+  const isEnded = runEnded(a)
+  const parts = a.owner ? owners[a.owner] : undefined
+  const snap = isEnded ? null : (parts?.snap ?? null)
+  const pos = runPosition(snap, a.market)
+  const orders = runOrders(snap, a.market)
+  const fills = parts?.fills ?? []
+  const firstEntry = a.strategyId === 'futures-dca' ? (dcaFirstEntry(a, fills) ?? firstEntries[a.agentId] ?? null) : null
+  const mark = Number(pos?.markPrice) || markOf(a.market)
+
+  // equity and PnL from the plane's valuation (the web's pnlOf), the state's own colour
+  const eqN = a.equityMicro && /^-?\d+$/.test(a.equityMicro) ? Number(a.equityMicro) / 1e6 : NaN
+  const pnl = c.pnl
+  const eqText = Number.isFinite(eqN) ? '$' + groupFixed(eqN, 2, 2) : '--'
+
+  // positions: the perp position of the market, and an Arbitrage's spot leg
+  const pos2: { name: string; tagTxt: string; tagCls: string; size: string; entry: string; mark: string; pnl: string; pnlCls: string; liq: string; hasLiq: boolean }[] = []
+  if (pos) {
+    const u = Number(pos.unrealizedPnlMicro) / 1e6
+    const lev = Number(pos.leverage)
+    pos2.push({
+      name: a.market + '-PERP',
+      tagTxt: (pos.side === 'short' ? 'Short' : 'Long') + (lev > 0 ? ' ' + (lev >= 10 ? lev.toFixed(0) : lev.toFixed(1)) + 'x' : ''),
+      tagCls: pos.side === 'short' ? 'dn' : 'up',
+      size: pos.size + ' ' + a.market,
+      entry: pxText(a.market, pos.entryPrice),
+      mark: pxText(a.market, pos.markPrice),
+      pnl: usdText(u, true),
+      pnlCls: toneOf(u),
+      liq: pxText(a.market, pos.liquidationPrice),
+      hasLiq: true,
+    })
+  }
+  const legKey = a.agentId + ':' + (carrySince(a) ?? '')
+  const leg = spotLeg(a, spotEntries[legKey] ?? null)
+  if (leg) {
+    const spotMark = spotPrice(a.market)
+    const u = leg.entry !== null && spotMark > 0 ? (spotMark - leg.entry) * leg.size : NaN
+    pos2.push({
+      name: leg.symbol + ' spot',
+      tagTxt: 'Spot',
+      tagCls: 'up',
+      size: groupFixed(leg.size, 0, 8) + ' ' + leg.symbol,
+      entry: leg.entry !== null ? pxText(a.market, leg.entry) : '--',
+      mark: spotMark > 0 ? pxText(a.market, spotMark) : '--',
+      pnl: usdText(u, true),
+      pnlCls: Number.isFinite(u) ? toneOf(u) : '',
+      liq: '--',
+      hasLiq: false,
+    })
+  }
+
+  // open orders, labelled from the agent's own plan
+  const orderRows = (orders ?? []).map((o) => {
+    const px = Number(o.price)
+    const away = mark > 0 && px > 0 ? (px / mark - 1) * 100 : NaN
+    const buy = o.side === 'buy' || o.side === 'bid'
+    return {
+      what: (buy ? 'Buy' : 'Sell') + ' · ' + orderLabel(a, o) + (o.reduceOnly ? ' · Reduce only' : ''),
+      px: pxText(a.market, o.price) + (Number.isFinite(away) ? ' · ' + (away > 0 ? '+' : '') + away.toFixed(2) + '% from mark' : ''),
+      tag: o.size + ' ' + a.market + (px > 0 ? ' · ' + usdText(px * Number(o.size)) : ''),
+    }
+  })
+
+  // activity: the plane's events and the account's fills in this market during the run (the web's runActivity)
+  const activity = mergeRunActivity(a, acts, fills).slice(0, 60).map((r) => {
+    const base = { rich: true, plain: false, label: r.label, when: monthTime(r.t), hsh: shortKey(r.signature) }
+    if (r.type === 'event') return { ...base, fill: false, event: true, text: r.text + (r.repeats > 1 ? ' · ' + r.repeats + ' times' : ''), sideTxt: '', sideCls: '', what: '', meta: '', real: '', realCls: '' }
+    const liq = r.liquidity === 'maker' ? 'Maker' : r.liquidity === 'taker' ? 'Taker' : r.liquidity
+    const meta = [liq, Number.isFinite(r.fee) ? 'Fee ' + usdText(r.fee) : ''].filter(Boolean).join(' · ')
+    const real = Number.isFinite(r.realized) && r.realized !== 0 ? (meta ? ' · ' : '') + 'Realized ' + usdText(r.realized, true) : ''
+    return { ...base, fill: true, event: false, text: '', sideTxt: r.side === 'buy' ? 'Buy' : 'Sell', sideCls: r.side === 'buy' ? 'up' : 'dn', what: r.size + ' ' + a.market + ' at ' + pxText(a.market, r.price), meta, real, realCls: r.realized > 0 ? 'pos' : 'negt' }
+  })
+
+  // funding of this market during the run (the web's Funding tab)
+  const fr = parts?.funding ? runFunding(parts.funding.pages, a, parts.funding.complete) : null
+  const fund = {
+    loading: !fr && !parts?.fundingFailed,
+    failed: !fr && !!parts?.fundingFailed,
+    has: !!fr && fr.rows.length > 0,
+    none: !!fr && fr.rows.length === 0,
+    total: fr ? usdText(fr.total, true) + ' USDC' : '--',
+    totalCls: fr ? toneOf(fr.total) : '',
+    received: fr ? usdText(fr.received, true) : '--',
+    paid: fr ? usdText(fr.paid, true) : '--',
+    count: fr ? String(fr.rows.length) : '--',
+    msg: fr ? (fr.rows.length ? '' : 'No funding payments in this run yet.') : parts?.fundingFailed ? 'Funding history is unavailable.' : 'Loading funding...',
+    note: (fr && !fr.complete ? 'Latest ' + fr.rows.length + ' payments. ' : isEnded ? 'During the run. ' : 'Since the start. ') + a.market + "-PERP on the owner's main Phoenix account, settled hourly. Positive is received, negative is paid.",
+    rows: (fr?.rows ?? []).slice(0, 50).map((x) => {
+      const pay = Number(x.fields?.payment)
+      const rate = Number(x.fields?.ratePct)
+      return {
+        when: Number.isFinite(fundingTime(x.time)) ? monthTime(new Date(fundingTime(x.time)).toISOString()) : '--',
+        info: [x.fields?.side ? String(x.fields.side) + ' ' + String(x.fields?.size ?? '') + ' ' + a.market : '', Number.isFinite(rate) ? 'Rate ' + (rate > 0 ? '+' : '') + rate.toFixed(4) + '%' : ''].filter(Boolean).join(' · '),
+        pay: usdText(pay, true),
+        payCls: toneOf(pay),
+      }
+    }),
+  }
+
+  const levels = runLevels(a, pos, orders, leg?.entry ?? null)
+  const chart: RunChartData = {
+    sym: a.market,
+    levels,
+    marks: runFillMarks(a, fills),
+    spot: carryActive(a),
+    note: carryActive(a) ? 'Phoenix mark, 1h. Dashed: CoinGecko spot.' : 'Phoenix mark, 1h. Fills of this run marked.',
+  }
+  const stateText = c.state
   return {
     pub: true,
     id,
@@ -639,30 +958,49 @@ export function liveRunAgent(id: string) {
     lev: num(p.leverage) ? p.leverage : 1,
     preset: c.short || '--',
     invest: Number(a.depositedMicro) / 1e6,
-    eq: a.equityMicro && /^-?\d+$/.test(a.equityMicro) ? Number(a.equityMicro) / 1e6 : NaN,
+    eq: eqN,
     started: dayTime(a.startedAt),
     runtime: c.runtime,
     liq: '--',
-    status: a.state === 'running' ? 'running' : 'paused',
+    status: a.state === 'paused' ? 'paused' : 'running',
     key: shortKey(a.agentKey),
     line: acts[0]?.text ?? '',
     asOf: ago(a.valuationAt ?? a.asOf),
     settings: rows.filter((r): r is [string, string] => typeof r[1] === 'string' && r[1] !== ''),
     rounds,
     orders: [],
-    activity: acts.map((e) => [e.text, ago(e.t), shortKey(e.signature)]),
-    src: a,
+    activity: [],
+    // the run itself (Copy reads it); not `src`, which marks the owner's own account agents
+    src: null,
+    // the run itself for Copy and the share card: with the market's position in the owner's account and a Futures DCA
+    // run's first entry, which the public view does not carry (the web's agentCardPrices reads the same two)
+    run: { ...a, positions: pos ? [pos] : [], dca: a.dca ? { ...a.dca, firstEntryPrice: firstEntry !== null ? String(firstEntry) : null } : a.dca },
     view: {
       own: false,
       ro: true,
+      status: stateText,
+      statusNote: a.state === 'held' ? (a.heldReason ? cap(a.heldReason.replace(/_/g, ' ')) : 'Held') : (STATE_NOTE[a.state] ?? ''),
+      dot: a.state === 'running' ? GREEN : a.state === 'held' ? AMBER : GREY,
+      eq: eqText,
+      eqH: eqText,
+      pnl: pnl.text ? pnl.text.replace(/ USDC$/, '').replace(/^([+-]?)/, '$1$') : '--',
+      pnlPct: pnl.pct === 'N/A' ? '--' : pnl.pct,
+      pnlCls: pnl.cls,
+      liq: pos ? pxText(a.market, pos.liquidationPrice) : '--',
       liqNote: '',
-      status: c.state,
-      statusNote: a.state === 'running' ? 'The agent is trading' : (a.heldReason ?? ''),
-      // only what was read: no "nothing yet" or "no open orders" claim the plane did not make
+      hasPos: pos2.length > 0,
+      pos: pos2,
+      activity,
       hasRounds: rounds.length > 0,
       noRounds: false,
-      hasOrders: false,
-      noOrders: false,
+      orders: orderRows,
+      hasOrders: orderRows.length > 0,
+      noOrders: orderRows.length === 0,
+      ordersTitle: orders ? 'No open orders' : isEnded ? 'Run ended' : parts?.snapFailed ? 'Orders unavailable' : 'Loading orders',
+      ordersEmpty: orders ? 'No resting limit orders in ' + a.market + '-PERP.' : isEnded ? 'This run has ended.' : parts?.snapFailed ? 'The owner account could not be read.' : 'Reading the owner account.',
+      fund,
+      chart,
+      isDca: a.strategyId === 'futures-dca',
     },
   }
 }
@@ -744,6 +1082,19 @@ function tick() {
     const id = want.pubRun
     every('run:' + id, RUNNING_MS, () => fetchRun(id))
     every('act:' + id, RUNNING_MS, () => fetchRunActivity(id))
+    const a = runs[id]
+    if (a?.owner) {
+      const owner = a.owner
+      if (!runEnded(a)) every('rsnap:' + owner, RUNNING_MS, () => fetchRunSnap(owner))
+      every('rfill:' + owner, 20_000, () => fetchRunFills(owner))
+      // the share card's entry for a Futures DCA run whose round one is older than the newest trades page
+      if (a.strategyId === 'futures-dca' && dcaFirstOpen(a) && firstEntries[a.agentId] === undefined && owners[owner]?.fills && dcaFirstEntry(a, owners[owner].fills ?? []) === null)
+        every('rfirst:' + a.agentId, 300_000, () => fetchFirstEntry(a))
+      every('rfund:' + owner + ':' + (a.startedAt ?? ''), FUNDING_MS, () => fetchRunFunding(owner, a.startedAt))
+      every('c:' + a.market + ':1h', 60_000, () => fetchCandles(a.market, '1h'))
+      const leg = carryActive(a) && Number(a.swap?.remaining) > 0
+      if (leg && spotEntries[a.agentId + ':' + (carrySince(a) ?? '')] === undefined) every('rspot:' + a.agentId, 120_000, () => fetchSpotEntry(a))
+    }
   }
   if (want.detail) {
     const s = want.detail

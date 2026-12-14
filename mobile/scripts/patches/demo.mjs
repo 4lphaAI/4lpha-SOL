@@ -32,6 +32,9 @@ export const DEMO_ADAPTATIONS = [
   ["In demo, a Grid with geometric spacing is refused with the web's 'Not supported yet', a Grid with its stop off with 'The stop is always on.', a Futures DCA with its stop loss off or a field out of format with the web's form hint", 'The plane runs arithmetic grids with stops, and every DCA round has a stop loss'],
   ['A share button on an account agent\'s dashboard opens its PnL card (the web\'s agent card: strategy, market, side, run time, entry and mark, "As of" when the valuation is old)', 'The web offers the same card'],
   ['A demo session the server has ended leaves Demo Mode with the web\'s "This demo session has ended."', 'The web does the same'],
+  ["Owner signing Phase B (docs/specs/mobile-owner-signing.md revision 4; OWNER_PHASE_B off until its tests pass): with it on, a signed-in wallet hires the strategies in PHASE_B_STRATEGIES live: opening Approve the agent checks the account as the web does and prepares the start with the plane, the sheet adds From your wallet, Agent key and how long the review stays valid, and Approve in wallet stays disabled until then; any other strategy still goes to Demo Mode", 'Real agents are reviewed with the plane numbers and signed in the wallet, as on the web'],
+  ["With Phase B on, a wallet's own agents of those strategies get Pause, Resume and Stop (the plane's controls); the stop sheet waits for Stopped, then Withdraw signs the withdrawal, which returns the permission; when the plane refuses it because the account still holds something, the sheet offers Revoke in wallet; the newest stopped agent that still holds the permission stays listed until it is withdrawn", 'A user who stops an agent on the phone can finish there, as on the web'],
+  ['The wallet sheet hides the sample transaction row for a signed-in wallet too', 'The row shows a fixed sample hash, never the real one'],
 ]
 
 export function demoLogic(input) {
@@ -88,6 +91,8 @@ export function demoLogic(input) {
     '  openWallet(forWhat) {\n',
     "  openWallet(forWhat) {\n    if (this.cur().demo && (forWhat === 'order' || (forWhat === 'close' && String(this.cur().closeKey).indexOf('a:') === 0))) { this.demoWrite(forWhat); return; }\n" +
       "    if (this.cur().demo && (forWhat === 'deploy' || (forWhat === 'stop' && this.demoAgentSel()))) { this.demoAgentWrite(forWhat); return; }\n" +
+      // Phase B (revision 4): a signed-in wallet's start and withdrawal, signed in the wallet; never the simulated step
+      "    if (!this.cur().demo && this.cur().realWallet && (forWhat === 'deploy' ? phaseBStrategy(this.cur().strat) : forWhat === 'stop' && !!this.liveAgentSel())) { this.liveAgentWrite(forWhat); return; }\n" +
       // an account position of a signed-in wallet: never the prototype's simulated wallet step (it would report a
       // close that did not happen); live closing comes with Phase A of the owner signing, switched off in this build
       "    if (!this.cur().demo && this.cur().realWallet && (forWhat === 'order' || (forWhat === 'close' && String(this.cur().closeKey).indexOf('a:') === 0))) { if (phaseEnabled('A')) this.liveWrite(forWhat); else this.closeSheet(() => this.toast(SIGNING_OFF_TEXT)); return; }\n" +
@@ -97,8 +102,12 @@ export function demoLogic(input) {
   // Owner signing, Phase A (docs/specs/mobile-owner-signing.md; OWNER_PHASE_A is off in this build): a signed-in
   // wallet's order and funds actions reach the owner flows only while the switch is on; otherwise Demo Mode, as before
   // (the mobile session's guard, patched with its agreement)
-  swap('if (c.realWallet && !c.demo) return this.toDemo(() => fn(...a));', "if (c.realWallet && !c.demo && !(phaseEnabled('A') && (why === 'order' || why === 'funds'))) return this.toDemo(() => fn(...a));")
+  // Phase B (revision 4): a hire stays live while Phase B covers the strategy on screen (or, before the deploy page, any
+  // Phase B strategy); otherwise Demo Mode, as before
+  swap('if (c.realWallet && !c.demo) return this.toDemo(() => fn(...a));', "if (c.realWallet && !c.demo && !(phaseEnabled('A') && (why === 'order' || why === 'funds')) && !(why === 'hire' && this.liveHireOk(c))) return this.toDemo(() => fn(...a));")
   swap("    h.openConfirm = () => this.openSheet('confirm');", "    h.openConfirm = () => { this.openSheet('confirm'); this.liveReview('order'); };")
+  swap("    h.openPerm = () => this.openSheet('perm');", "    h.openPerm = () => { this.openSheet('perm'); this.liveHireStart(); };")
+  swap("'tpsl', 'opts', 'guide'].forEach((x) => { v.sh[x] = s.sheet === x; });", "'tpsl', 'opts', 'guide', 'swap'].forEach((x) => { v.sh[x] = s.sheet === x; });")
   swap(
     "    h.deposit = () => this.toast('Deposits are signed in your wallet');",
     "    h.deposit = () => { const c = this.cur(); if (!c.demo && c.realWallet && openFunding('deposit', c.realWallet)) return; this.toast('Deposits are signed in your wallet'); };",
@@ -121,11 +130,12 @@ export function demoLogic(input) {
   swap('  toDemo(fn) {\n', '  toDemo(fn) {\n    liveSessionReset();\n')
   swap('    h.disconnect = () => { if (S().realWallet) void walletSignOut();', '    h.disconnect = () => { liveSignOut(); if (S().realWallet) void walletSignOut();')
   // closing a sheet ends the live review round: a wallet result for it is dropped (spec section 5)
-  swap('  closeSheet(after) {\n', '  closeSheet(after) {\n    if (this.cur().liveQ) { endReview(); this.setState({ liveQ: null }); }\n')
+  swap('  closeSheet(after) {\n', '  closeSheet(after) {\n    { const c1 = this.cur(); if (c1.liveQ || c1.liveH || c1.liveW || c1.liveS) { endReview(); this.setState({ liveQ: null, liveH: null, liveW: null, liveS: null }); } }\n')
 
-  // demo agents: Pause/Resume and Stop on a demo agent run the plane's owner controls on the demo session
-  swap('    h.pause = () => {\n', '    h.pause = () => { if (this.demoAgentSel()) { this.demoPause(); return; }\n')
-  swap("    h.openStop = () => { this.openSheet('stop', { stopStep: 0 });", "    h.openStop = () => { if (this.demoAgentSel()) { this.demoStop(); return; } this.openSheet('stop', { stopStep: 0 });")
+  // demo agents: Pause/Resume and Stop on a demo agent run the plane's owner controls on the demo session; a signed-in
+  // wallet's own agent with Phase B on runs the same controls live (revision 4)
+  swap('    h.pause = () => {\n', '    h.pause = () => { if (this.demoAgentSel()) { this.demoPause(); return; } if (this.liveAgentSel()) { this.livePause(); return; }\n')
+  swap("    h.openStop = () => { this.openSheet('stop', { stopStep: 0 });", "    h.openStop = () => { if (this.demoAgentSel()) { this.demoStop(); return; } if (this.liveAgentSel()) { this.liveStop(); return; } this.openSheet('stop', { stopStep: 0 });")
   // an account agent's row: the web's state label, -- for figures the plane has not reported, and its share card
   swap(
     '  agentView(s, a) {\n    const S = STRATS[a.strat];',
@@ -213,10 +223,12 @@ export function demoLogic(input) {
       '    if (!(o.demo ? demoOwner() : o.realWallet)) return null;\n' +
       '    const list = accountAgents(); if (!list) return null;\n' +
       "    const keep = o.stack && o.stack.indexOf('dashboard') >= 0 ? o.agentSel : null;\n" +
+      // Phase B: the newest stopped agent that still holds the permission stays listed until it is withdrawn
+      "    const keepW = !o.demo && o.realWallet ? liveWithdrawOpen(o.realWallet) : null; if (!o.demo && o.realWallet) liveAgentsTick(o.realWallet, () => this.setState({ av: Date.now() }), (a, kind, key) => this.liveSwapOffer(a, kind, key));\n" +
       '    const stamp = accountStamp(); const c = this.agCache;\n' +
-      '    if (c && c.stamp === stamp && c.demo === !!o.demo && c.keep === keep) return c.rows;\n' +
-      '    const rows = listedAgents(list, keep).map((a) => agentRow(a, accountActivity(a.agentId), !!o.demo));\n' +
-      '    this.agCache = { stamp: stamp, demo: !!o.demo, keep: keep, rows: rows }; return rows;\n' +
+      '    if (c && c.stamp === stamp && c.demo === !!o.demo && c.keep === keep && c.keepW === keepW) return c.rows;\n' +
+      '    const rows = listedAgents(list, keep).concat(keepW && keepW !== keep ? list.filter((a) => a.agentId === keepW && a.state === \'stopped\') : []).map((a) => agentRow(a, accountActivity(a.agentId), !!o.demo));\n' +
+      '    this.agCache = { stamp: stamp, demo: !!o.demo, keep: keep, keepW: keepW, rows: rows }; return rows;\n' +
       '  }\n' +
       '  acctAgentView(s, a, r) {\n' +
       "    r.status = a.stateText; r.statusNote = a.stateNote; r.dot = a.state === 'running' ? '#2FD48C' : '#A3ADB6';\n" +
@@ -254,7 +266,7 @@ export function demoLogic(input) {
       // the web's drafts (web/lib/agent/dca.ts dcaDraft, the Grid Manual tab, Arbitrage and Smart Switch by safety level)
       // the plane's estimate for the Arbitrage or Smart Switch draft on the hire page (Demo Mode; refreshed each minute)
       '  deployEstimate(s) {\n' +
-      "    const top = (s.stack || [])[(s.stack || []).length - 1]; if (!s.demo || top !== 'deploy' || (s.strat !== 'neutral-carry' && s.strat !== 'regime')) return null;\n" +
+      "    const top = (s.stack || [])[(s.stack || []).length - 1]; if (!(s.demo || (s.realWallet && phaseBStrategy(s.strat))) || top !== 'deploy' || (s.strat !== 'neutral-carry' && s.strat !== 'regime')) return null;\n" +
       "    let d; try { d = this.demoDraft(Object.assign({}, s, { mAmt: '20' })); } catch (e) { return null; }\n" +
       '    const key = JSON.stringify(d); const c = this._pe && this._pe.key === key ? this._pe : null;\n' +
       '    if ((!c || Date.now() - c.at > 60000) && this._peBusy !== key) {\n' +
@@ -328,6 +340,116 @@ export function demoLogic(input) {
       "      .then((op) => { accountRefresh(); if (!op || op.status !== 'confirmed') throw new Error(liveResultText(op)); const c = this.cur(); if (c.sheet === 'wallet') this.setState(f === 'order' ? { wallet: 'ok', ttab: 'positions' } : { wallet: 'ok' }); })\n" +
       "      .catch((e) => { if (f === 'order') dropOrderLeverage(owner, q.draft.symbol, levSide); accountRefresh(); this.closeSheet(() => this.toast(String((e && e.message) || e))); });\n" +
       '  }\n' +
+      // ----- owner signing, Phase B (signed-in wallet, OWNER_PHASE_B, docs/specs/mobile-owner-signing.md revision 4) -----
+      // a hire stays live on the deploy page for a Phase B strategy; before it, for any Phase B strategy
+      '  liveHireOk(c) {\n' +
+      "    const top = (c.stack || [])[(c.stack || []).length - 1];\n" +
+      "    return top === 'deploy' ? phaseBStrategy(c.strat) : PHASE_B_STRATEGIES.some((x) => phaseBStrategy(x));\n" +
+      '  }\n' +
+      // Approve the agent: the account pre-checks and the plane's prepared start for the setup on screen (nothing is signed
+      // but, when needed, the plane sign-in message); the sheet shows the plane's numbers once they arrive
+      '  liveHireStart() {\n' +
+      "    const s = this.cur(); if (s.demo || !s.realWallet || !phaseBStrategy(s.strat)) return;\n" +
+      '    const owner = s.realWallet; const signer = walletSigner(); const rid = newReview();\n' +
+      "    let draft; try { draft = this.demoDraft(s); } catch (e) { this.closeSheet(() => this.toast(String((e && e.message) || e))); return; }\n" +
+      "    this.setState({ liveH: { rid: rid, review: null, note: 'Checking with 4lpha' } });\n" +
+      '    const current = () => { const c = this.cur(); return c.realWallet === owner && !c.demo && !!c.liveH && c.liveH.rid === rid; };\n' +
+      '    liveHireReview(signer, rid, current, draft, String(s.mAmt))\n' +
+      "      .then((r) => { if (current()) { this.setState({ liveH: { rid: rid, review: r, note: '' } }); this.liveHireClock(rid); } })\n" +
+      '      .catch((e) => { if (current()) this.closeSheet(() => this.toast(agentErrorText(e), true)); });\n' +
+      '  }\n' +
+      // the review's "Valid N s" line, once a second while the sheet shows this review
+      '  liveHireClock(rid) {\n' +
+      "    const c = this.cur(); if (c.sheet !== 'perm' || !c.liveH || c.liveH.rid !== rid) return;\n" +
+      '    this.setState({ permTick: Date.now() }); this.later(() => this.liveHireClock(rid), 1000);\n' +
+      '  }\n' +
+      // the start (from the approve sheet) or the withdrawal (from the stop sheet), signed in the wallet
+      '  liveAgentWrite(f) {\n' +
+      '    const s = this.cur(); const owner = s.realWallet; const signer = walletSigner();\n' +
+      "    if (f === 'deploy') {\n" +
+      '      const h0 = s.liveH; if (!h0 || !h0.review) return;\n' +
+      "      if (Date.now() >= h0.review.expiresAt) { this.liveHireStart(); this.toast('This review expired. Check the new one, then approve again.'); return; }\n" +
+      '      const rid = h0.rid; const r = h0.review;\n' +
+      '      const current = () => { const c = this.cur(); return c.realWallet === owner && !c.demo && !!c.liveH && c.liveH.rid === rid; };\n' +
+      "      this.openSheet('wallet', { wallet: 'wait', walletFor: 'deploy', liveRevoked: false });\n" +
+      "      liveHire(signer, r, current).then((res) => accountRefresh().then(() => res)).then((res) => { if (!res.ok) throw new Error(res.text); const c = this.cur(); if (c.sheet === 'wallet') this.setState({ wallet: 'ok', agentSel: res.agentId, pubRun: null, btab: 'activity', liveAfterHire: r.strategyId === 'neutral-carry' ? { agentId: res.agentId, strategyId: r.strategyId } : null }); })\n" +
+      '        .catch((e) => { accountRefresh(); this.closeSheet(() => this.toast(agentErrorText(e), true)); });\n' +
+      '      return;\n' +
+      '    }\n' +
+      "    const a = this.liveAgentSel(); if (!a) return; const mode = s.liveRevoke ? 'revoke' : 'withdraw'; const rid = newReview();\n" +
+      '    const current = () => { const c = this.cur(); return c.realWallet === owner && !c.demo && c.liveW === rid; };\n' +
+      "    this.openSheet('wallet', { wallet: 'wait', walletFor: 'stop', liveW: rid, liveRevoked: mode === 'revoke', liveWAmt: null });\n" +
+      "    liveWithdraw(signer, rid, current, a.id, a.src.strategyId, mode, undefined, (m) => { if (current()) this.setState({ liveWAmt: usd(Number(m) / 1e6) }); }).then((res) => { accountRefresh(); if (!res.ok) throw new Error(res.text); const c = this.cur(); if (c.sheet === 'wallet') this.setState({ wallet: 'ok' }); })\n" +
+      '      .catch((e) => { accountRefresh();\n' +
+      "        if (e instanceof RevokeOffer) { this.closeSheet(() => this.openSheet('stop', { stopStep: 1, liveRevoke: true, liveRevokeWhy: e.message })); return; }\n" +
+      '        this.closeSheet(() => this.toast(agentErrorText(e), true)); });\n' +
+      '  }\n' +
+      // B2: the swap an agent waits for (spec B.9): the plane's prepared swap, checked, with what the owner gives and gets at
+      // least; nothing is signed without the tap on Sign the swap. Not ready yet (the worker, Phoenix data) tries again for 5 minutes
+      '  liveSwapOpen(agentId, strategyId, kind, next, auto) {\n' +
+      "    const s = this.cur(); if (s.demo || !s.realWallet || !phaseBStrategy(strategyId)) return;\n" +
+      '    const owner = s.realWallet; const signer = walletSigner(); const rid = newReview(); const until = Date.now() + 5 * 60000;\n' +
+      "    this.openSheet('swap', { liveS: { rid: rid, agentId: agentId, strategyId: strategyId, kind: kind, next: next || null, review: null, note: 'Waiting for the agent' } });\n" +
+      '    const current = () => { const c = this.cur(); return c.realWallet === owner && !c.demo && !!c.liveS && c.liveS.rid === rid; };\n' +
+      '    const tryOnce = () => { if (!current()) return;\n' +
+      '      liveSwapReview(signer, rid, current, agentId, strategyId, kind, !auto)\n' +
+      "        .then((r) => { if (current()) { this.setState({ liveS: Object.assign({}, this.cur().liveS, { review: r, note: '' }) }); this.liveSwapClock(rid); } })\n" +
+      "        .catch((e) => { if (!current()) return; if ((e instanceof SwapNotReady || swapRetriable(e)) && Date.now() < until) { this.later(tryOnce, 4000); return; } this.closeSheet(() => this.toast(agentErrorText(e) + ' You can sign it again from the agent page.', true)); }); };\n" +
+      '    tryOnce();\n' +
+      '  }\n' +
+      // offered once per agent, kind and deadline (the web's offeredSwaps), and only while no sheet is open
+      '  liveSwapOffer(a, kind, key) {\n' +
+      '    this._swOffered = this._swOffered || {}; const c = this.cur(); if (this._swOffered[key] || c.sheet || c.demo || !c.realWallet) return;\n' +
+      '    this._swOffered[key] = true; this.liveSwapOpen(a.agentId, a.strategyId, kind, null, true);\n' +
+      '  }\n' +
+      '  liveSwapClock(rid) {\n' +
+      "    const c = this.cur(); if (c.sheet !== 'swap' || !c.liveS || c.liveS.rid !== rid) return;\n" +
+      '    this.setState({ permTick: Date.now() }); this.later(() => this.liveSwapClock(rid), 1000);\n' +
+      '  }\n' +
+      '  liveSwapWrite() {\n' +
+      '    const s = this.cur(); const W = s.liveS; if (!W || !W.review) return; const owner = s.realWallet;\n' +
+      "    if (Date.now() >= W.review.expiresAt) { this.liveSwapOpen(W.agentId, W.strategyId, W.kind, W.next); this.toast('This review expired. Check the new one, then sign again.'); return; }\n" +
+      '    const rid = W.rid; const r = W.review; const next = W.next ? { kind: W.next, agentId: W.agentId } : null;\n' +
+      '    const current = () => { const c = this.cur(); return c.realWallet === owner && !c.demo && !!c.liveS && c.liveS.rid === rid; };\n' +
+      "    this.openSheet('wallet', { wallet: 'wait', walletFor: 'swap', liveSwapText: '', liveSwapNext: null });\n" +
+      "    liveSwap(walletSigner(), r, current).then((res) => accountRefresh().then(() => res)).then((res) => { if (!res.ok) throw new Error(res.text); const c = this.cur(); if (c.sheet === 'wallet') this.setState({ wallet: 'ok', liveSwapText: res.text, liveSwapNext: next }); })\n" +
+      "      .catch((e) => { accountRefresh(); this.closeSheet(() => this.toast(agentErrorText(e) + ' You can sign it again from the agent page.', true)); });\n" +
+      '  }\n' +
+      // after the swap: the stop sheet comes back when the swap was its swap back
+      '  liveSwapDone() {\n' +
+      "    const c = this.cur(); const n = c.liveSwapNext; this.setState({ liveSwapNext: null }); this.toast(c.liveSwapText || 'Swap signed.');\n" +
+      "    if (n && n.kind === 'stop' && c.agentSel === n.agentId) this.later(() => this.liveStop(), 400);\n" +
+      '  }\n' +
+      // revision 5 (B5.2): the swap a live agent waits for, from its row (the public read's heldReason), or null
+      '  liveSwapAsk(a) {\n' +
+      "    const h = a && a.src ? a.src.heldReason : null; return h === 'swap_in_pending' ? 'swap_in' : h === 'swap_out_pending' ? 'swap_out' : null;\n" +
+      '  }\n' +
+      // a wallet's own agent the phone may control live: a Phase B strategy, not ended (or ended and still holding the permission)
+      '  liveCtlOk(s, a) {\n' +
+      "    return !s.demo && !!s.realWallet && !!a && phaseBStrategy(a.strategyId) && (a.state !== 'stopped' || liveWithdrawOpen(s.realWallet) === a.agentId);\n" +
+      '  }\n' +
+      '  liveAgentSel() { const s = this.cur(); if (s.demo || !s.realWallet) return null; const a = s.agents.find((x) => x.id === s.agentSel); return a && a.src && this.liveCtlOk(s, a.src) ? a : null; }\n' +
+      '  livePause() {\n' +
+      "    const a = this.liveAgentSel(); if (!a || this.demoBusy) return;\n" +
+      "    { const wk = this.liveSwapAsk(a); if (wk) { this.liveSwapOpen(a.id, a.src.strategyId, wk, wk === 'swap_out' && a.src.strategyId === 'neutral-carry' ? 'stop' : null); return; } }\n" +
+      "    this.demoBusy = true; const resume = a.state === 'paused'; const owner = this.cur().realWallet;\n" +
+      '    const current = () => { const c = this.cur(); return c.realWallet === owner && !c.demo; };\n' +
+      "    liveControl(walletSigner(), current, a.id, a.src.strategyId, resume ? 'resume' : 'pause').then(() => accountRefresh()).then(() => { this.demoBusy = false; this.toast(resume ? 'Agent resumed' : 'Paused. Orders cancelled; the position and its stop stay.'); })\n" +
+      '      .catch((e) => { this.demoBusy = false; this.toast(agentErrorText(e), true); });\n' +
+      '  }\n' +
+      // Stop: the plane flattens the agent; the sheet moves to the withdrawal once the agent reads stopped
+      '  liveStop() {\n' +
+      "    const a = this.liveAgentSel(); if (!a) return; const id = a.id; const st = a.src.strategyId; const owner = this.cur().realWallet;\n" +
+      "    this.openSheet('stop', { stopStep: 0, liveRevoke: false, liveRevokeWhy: '' });\n" +
+      "    const current = () => { const c = this.cur(); return c.realWallet === owner && !c.demo && c.sheet === 'stop'; };\n" +
+      "    const wait = () => { if (!current()) return; liveAgentRead(owner, id).then((x) => { if (!current()) return; if (x.state === 'stopped') { liveMarkStopped(owner, id); this.setState({ stopStep: 1 }); accountRefresh(); return; }\n" +
+      // B2: the swap back the agent waits for opens its own sheet; a remainder the swap back could not take ends in a revoke
+      "        if (swapWanted(x) === 'swap_out') { this.liveSwapOpen(id, st, 'swap_out', 'stop'); return; }\n" +
+      "        if (x.state === 'stopping' && x.heldReason === 'spot_residual') { this.setState({ stopStep: 1, liveRevoke: true, liveRevokeWhy: 'A small spot remainder could not be swapped back.' }); return; }\n" +
+      "        this.later(wait, 2000); }).catch(() => this.later(wait, 3000)); };\n" +
+      "    (a.state === 'stopped' || a.state === 'stopping' ? liveEnsure(walletSigner(), current, st) : liveControl(walletSigner(), current, id, st, 'stop')).then(() => accountRefresh()).then(wait)\n" +
+      '      .catch((e) => this.closeSheet(() => this.toast(agentErrorText(e), true)));\n' +
+      '  }\n' +
       '  demoCancelOrd(o) {\n' +
       '    if (this.demoBusy) return; this.demoBusy = true;\n' +
       "    demoCancel(o).then(() => { this.demoBusy = false; accountRefresh(); this.toast('Cancelled the rest of the order'); })\n" +
@@ -357,13 +479,40 @@ export function demoLogic(input) {
       '        v0: H(usd(dp[0])), v1: H(usd(dp[1])), v2: H(usd(dp[2])), v3: H(usd(dp[3])),\n' +
       "        p0: Math.round(dp[0] / dt * 100) + '%', p1: Math.round(dp[1] / dt * 100) + '%', p2: Math.round(dp[2] / dt * 100) + '%', p3: Math.round(dp[3] / dt * 100) + '%' };\n" +
       "    } else if (s.demo) { v.todayCls = ''; v.allTimeCls = ''; v.total = H('--'); v.today = H('--'); v.allTime = H('--'); v.mPnl = H('--'); v.mPnlCls = ''; v.sampleActivity = false; v.empty = false; v.ordersOn = false; v.ordersCount = 0; v.ordersNone = true; }\n" +
-      '    v.wl.txShow = !s.demo;\n' +
+      '    v.wl.txShow = !s.demo && !s.realWallet;\n' +
       // a live review shows the plane's quote, never the ticket's local estimates ('--' until it arrives)
       "    if (s.liveQ && !s.demo) { const q = s.liveQ.quote; const t = (q && q.ticket) || {}; const sym = s.liveQ.draft.symbol; const m = (x) => (x != null && /^-?\\d+$/.test(String(x)) ? usd(Number(x) / 1e6) : '--');\n" +
       "      if (s.liveQ.draft.action === 'order') { v.tk.walletCheck = !!(q && q.walletAssertions === true); v.tk.size = q && t.size ? t.size + ' ' + sym : '--'; v.tk.margin = q ? m(q.marginMicro) : '--'; v.tk.notional = q ? m(q.notionalMicro) : '--'; v.tk.entry = q && (q.fillPrice || t.price) ? String(q.fillPrice || t.price) : '--'; v.tk.liq = q && q.liquidationPrice ? String(q.liquidationPrice) : '--'; { const e = Number(v.tk.entry), l = Number(v.tk.liq); v.tk.gap = e > 0 && l > 0 ? ((l - e) / e * 100).toFixed(1) + '%' : '--'; } v.tk.fees = q ? m(q.feeMicro) : '--'; v.tk.gain = '--'; v.tk.loss = '--'; }\n" +
       "      else { v.cl.walletCheck = !!(q && q.walletAssertions === true); v.cl.exit = q && q.fillPrice ? String(q.fillPrice) : '--'; v.cl.fees = q ? m(q.feeMicro) : '--'; v.cl.get = '--'; } }\n" +
       // an account agent's dashboard: controls in demo only (a wallet's agent is controlled on the web, signed in Solflare)
-      "    { const selA = s.pubRun ? null : s.agents.find((a) => a.id === s.agentSel); if (selA && selA.src) { v.ag.own = !!s.demo && selA.src.demoOpen !== false; v.ag.ro = false; v.ag.liqNote = ''; } }\n" +
+      // (Phase B on: a wallet's own agent of a Phase B strategy gets the controls, signed in the wallet, revision 4)
+    "    { const selA = s.pubRun ? null : s.agents.find((a) => a.id === s.agentSel); if (selA && selA.src) { v.ag.own = s.demo ? selA.src.demoOpen !== false : this.liveCtlOk(s, selA.src); v.ag.ro = false; v.ag.liqNote = ''; }\n" +
+      // revision 5 (B5.2): Sign the swap stays on the agent page while the agent waits for it
+      "      const wk = selA && selA.src && !s.demo && v.ag.own ? this.liveSwapAsk(selA) : null; if (wk) { v.ag.pauseLabel = wk === 'swap_out' ? 'Sign the swap back' : 'Sign the swap'; v.ag.pauseIcon = 'i-wallet'; } }\n" +
+      // the approve sheet of a live hire: the plane's numbers, and Approve disabled until they arrive
+      "    if (v.perm) { const L = s.liveH; const r = L && L.review; const liveP = s.sheet === 'perm' && !s.demo && !!s.realWallet && phaseBStrategy(s.strat); const left = r ? Math.ceil((r.expiresAt - Date.now()) / 1000) : 0;\n" +
+      "      v.perm.live = liveP; v.perm.wait = liveP && !r; v.perm.dep = r ? usd(Number(r.depositMicro) / 1e6) : '--'; v.perm.key = r ? shortAddress(r.agentKey) : '--';\n" +
+      "      v.perm.valid = !r ? ((L && L.note) || 'Checking with 4lpha') : left > 0 ? 'Valid ' + left + ' s' : 'Expired. Tap Approve for a new one';\n" +
+      // revision 5 (B5.2): a live Arbitrage or Smart Switch also asks for swaps, so it is not the one start transaction
+      "      v.perm.intro = (liveP && s.strat === 'neutral-carry' ? 'You sign the start now and a swap into spot right after it; when it stops, a swap back. ' : liveP && s.strat === 'regime' ? 'You sign the start now. When it moves into Arbitrage, you sign a swap into spot, and a swap back when it leaves. ' : 'This is the one start transaction. ') + 'Here is what the agent can and cannot do.'; }\n" +
+      // the stop sheet's button and note: Revoke when the plane refused the withdrawal (revision 4, B.6)
+      "    v.stopBtn = s.liveRevoke && !s.demo ? 'Revoke in wallet' : 'Withdraw in wallet';\n" +
+      "    v.stopNote = s.liveRevoke && !s.demo ? (s.liveRevokeWhy ? s.liveRevokeWhy + ' ' : '') + 'Revoke returns the trading permission to your wallet. What the agent held stays in your Phoenix account.' : 'Signing the withdrawal also revokes the agent key. It cannot trade after this.';\n" +
+      // revision 5 (B5.2): what the live stop sheet's second step and the wallet sheet say (never the design's withdrawal text for a revoke or a swap)
+      "    { const liveW = !s.demo && !!s.realWallet; const eqOk = /\\d/.test(String(v.ag && v.ag.eq)); const about = eqOk ? 'about ' + v.ag.eq : 'your USDC';\n" +
+      "      v.stopT2 = liveW && s.liveRevoke ? 'Revoke the agent in your wallet' : 'Sign the withdrawal in your wallet';\n" +
+      "      v.stopS2 = !liveW ? 'You receive ' + v.ag.eq + ' USDC' : s.liveRevoke ? 'What the agent held stays in your Phoenix account.' : 'You receive ' + about;\n" +
+      "      if (liveW && s.walletFor === 'stop') { v.wl.what = s.liveRevoked ? 'Revoke the agent key' : 'Withdraw ' + (s.liveWAmt || 'your USDC') + ' and revoke the agent key'; if (!s.liveRevoked) v.wl.okSub = 'Withdrawn to your wallet. The trading permission is back with your wallet.'; }\n" +
+      "      if (liveW && s.walletFor === 'swap') { const sr = s.liveS && s.liveS.review; v.wl.what = sr ? 'Swap ' + sr.give + ' for at least ' + sr.getAtLeast : 'Sign the swap'; }\n" +
+      "      if (liveW && s.walletFor === 'deploy' && s.liveAfterHire) v.wl.okSub = 'Arbitrage is hired. Next, sign the swap into spot so it can open its short. Only your wallet can withdraw.'; }\n" +
+    "    if (!s.demo && s.walletFor === 'stop' && s.liveRevoked) { v.wl.okTitle = 'Revoked'; v.wl.okSub = 'The agent can no longer trade. Your USDC stays in your Phoenix account; withdraw it from Assets.'; }\n" +
+      // B2: the swap sheet (spec B.9)
+      "    { const W = s.liveS; const r = W && W.review; const back = !!W && W.kind === 'swap_out'; const left = r ? Math.ceil((r.expiresAt - Date.now()) / 1000) : 0;\n" +
+      "      v.sw = { title: back ? 'Sign the swap back' : 'Sign the swap', btn: back ? 'Sign the swap back' : 'Sign the swap',\n" +
+      "        sub: back ? 'The agent is stopping. Your wallet swaps the spot it bought back to USDC inside your Phoenix account; the agent then closes its short.' : 'Your wallet swaps USDC into spot inside your Phoenix account; the agent then opens a short of the same size. The swap stays in your account.',\n" +
+      "        give: r ? r.give : '--', get: r ? r.getAtLeast : '--', wait: !r, valid: !r ? ((W && W.note) || 'Waiting for the agent') : left > 0 ? 'Valid ' + left + ' s' : 'Expired. Tap Sign for a new one' }; }\n" +
+      "    if (!s.demo && s.walletFor === 'swap') { v.wl.okTitle = 'Swap signed'; v.wl.okSub = s.liveSwapText || ''; }\n" +
+      '    h.swapSign = () => this.liveSwapWrite();\n' +
       "    if (s.demo && s.walletFor === 'order' && s.demoRest) v.wl.okSub = 'Rests as a limit order at $' + s.demoRest + ' until it fills or you cancel it.';\n" +
       "    if (s.demo && s.walletFor === 'stop' && s.demoRevoked) { v.wl.okTitle = 'Revoked'; v.wl.okSub = 'This agent\\'s demo account moved to your main demo account. The agent can no longer trade.'; }\n" +
       "    if (s.demo && s.walletFor === 'close' && s.demoClosed) v.wl.okSub = 'Closed ' + s.demoClosed.size + ' at $' + s.demoClosed.mark;\n" +
@@ -384,6 +533,9 @@ export function demoLogic(input) {
     "else if (amt > 0 && amt < AGENT_MIN) err = 'Agents need at least ' + AGENT_MIN + ' USDC.';\n    if (!err && carryOut) err = 'Funding is below the entry rule. Hiring opens when it rises.';",
   )
   swap('|| !!lockA || stratBad, markT:', '|| !!lockA || stratBad || carryOut, markT:')
+  // a signed-in wallet's Available is the account's, or -- until it is read (never the design's sample 1,000)
+  swap('(isFinite(acctA.avail) ? Math.max(0, this.avail(s)) : 0) : wallet + avail;', '(isFinite(acctA.avail) ? Math.max(0, this.avail(s)) : 0) : s.realWallet && !s.demo ? NaN : wallet + avail;')
+  swap("avail: guestD ? '--' : fmt(availUsd, 2),", "avail: guestD || !isFinite(availUsd) ? '--' : fmt(availUsd, 2),")
   swap(
     'const fundH = dmk.fund; const aprF = fundH * 24 * 365; const f7 = aprF * 0.85;',
     'const fundH = dmk.fund; const aprF = fundH * 24 * 365; const fa3 = fundingAvgApr(s.dmkt, 72), fa30 = fundingAvgApr(s.dmkt, 720);\n    const f7 = pe && pe.apr7d != null ? pe.apr7d : fundingAvgApr(s.dmkt, 168);',
@@ -414,7 +566,7 @@ export function demoLogic(input) {
   )
   // Fable re-audit 2026-12-11: "Open agent" after a start showed a public run viewed before (pubRun was kept); closing
   // a stop result by its X or the scrim left the ended agent's dashboard open with its controls
-  swap("if (f === 'deploy') { this.setState({ stack: ['dashboard'], tab: 'agents' }); this.toast('Agent is live'); }", "if (f === 'deploy') { this.setState({ stack: ['dashboard'], tab: 'agents', pubRun: null }); this.toast('Agent is live'); }")
+  swap("if (f === 'deploy') { this.setState({ stack: ['dashboard'], tab: 'agents' }); this.toast('Agent is live'); }", "if (f === 'deploy') { const ah = this.cur().liveAfterHire; this.setState({ stack: ['dashboard'], tab: 'agents', pubRun: null, liveAfterHire: null }); this.toast(ah ? 'Agent is live. Next: sign the swap in your wallet.' : 'Agent is live'); if (ah) this.later(() => this.liveSwapOpen(ah.agentId, ah.strategyId, 'swap_in', null), 900); }\n      if (f === 'swap') this.liveSwapDone();")
   swap(
     '    this.setState({ sheetClosing: true });\n    this.later(() => { this.setState({ sheet: null, sheetClosing: false }); if (after) after(); }, 220);',
     "    const c0 = this.cur(); const leaveEnded = c0.sheet === 'wallet' && c0.wallet === 'ok' && c0.walletFor === 'stop';\n    this.setState({ sheetClosing: true });\n    this.later(() => { this.setState(leaveEnded ? { sheet: null, sheetClosing: false, stack: [] } : { sheet: null, sheetClosing: false }); if (after) after(); }, 220);",
@@ -423,14 +575,15 @@ export function demoLogic(input) {
   // remainder) says where the funds went instead of "Withdrawn"
   swap(
     "if (f === 'stop') { this.setState({ stack: [] }); this.toast('Withdrawn. The agent key is revoked.'); }",
-    "if (f === 'stop') { this.setState({ stack: [] }); this.toast(this.cur().demoRevoked ? 'Moved to your main demo account. The agent key is revoked.' : 'Withdrawn. The agent key is revoked.'); }",
+    "if (f === 'stop') { this.setState({ stack: [] }); this.toast(this.cur().demoRevoked ? 'Moved to your main demo account. The agent key is revoked.' : this.cur().liveRevoked && !this.cur().demo ? 'Revoked. Your USDC stays in your Phoenix account.' : 'Withdrawn. The agent key is revoked.'); }",
   )
   return (
     "import { demoBegin, demoCancel, demoClose, demoControl, demoDeploy, demoEstimate, demoExit, demoForget, demoOrder, demoOwner, demoResume, demoSwap, demoWithdraw, DEMO_ENDED_TEXT } from '../../live/demo'\n" +
     "import { accountActivity, accountAgents, accountAvail, accountFollow, accountRefresh, accountSnapshot, accountStamp, accountSubscribe, accountView } from '../../live/account'\n" +
     "import { agentCard, agentRow, DCA_SHAPES, listedAgents } from '../../live/agents'\n" +
     "import { walletSigner } from '../../live/wallet'\n" +
-    "import { phaseEnabled, SIGNING_OFF_TEXT } from '../../live/owner/switches'\n" +
+    "import { PHASE_B_STRATEGIES, phaseBStrategy, phaseEnabled, SIGNING_OFF_TEXT } from '../../live/owner/switches'\n" +
+    "import { agentErrorText, liveAgentRead, liveAgentsTick, liveControl, liveEnsure, liveHire, liveHireReview, liveMarkStopped, liveSwap, liveSwapReview, liveWithdraw, liveWithdrawOpen, RevokeOffer, SwapNotReady, swapRetriable, swapWanted } from '../../live/ownerAgents'\n" +
     "import { endReview, ensureLiveSession, liveOrder, liveQuote, liveResultText, liveSessionReset, liveSignOut, newReview, verifyLiveOwner } from '../../live/owner'\n" +
     "import { openFunding } from '../../live/funding'\n" +
     "import { openPnlShare, positionCard } from '../../live/share'\n" +
@@ -555,6 +708,53 @@ export function demoTemplate(input) {
   ]) {
     if (html.split(fees).length - 1 !== 1) throw new Error('demo template: a review fees row not found once')
     html = html.replace(fees, fees + checkRow(cond))
+  }
+  // Phase B (revision 4): the approve sheet of a live hire shows the plane's numbers (From your wallet, Agent key, how long
+  // the review stays valid) and Approve in wallet stays disabled until they arrive.
+  {
+    const amountRow = '<div class="kv"><span>Amount</span><span class="num w5 ">{{ v.perm.amount }}</span></div></div>'
+    if (html.split(amountRow).length - 1 !== 1) throw new Error('demo template: approve sheet amount row not found once')
+    html = html.replace(
+      amountRow,
+      '<div class="kv"><span>Amount</span><span class="num w5 ">{{ v.perm.amount }}</span></div>' +
+        '<sc-if value="{{ v.perm.live }}" hint-placeholder-val="{{ false }}"><div class="kv"><span>From your wallet</span><span class="num w5 ">{{ v.perm.dep }}</span></div>' +
+        '<div class="kv"><span>Agent key</span><span class="num w5 ">{{ v.perm.key }}</span></div>' +
+        '<div class="kv"><span>Review</span><span class="num w5 ">{{ v.perm.valid }}</span></div></sc-if></div>',
+    )
+    const approveBtn = '<button class="btn btn-p press" onClick="{{ h.approve }}">'
+    if (html.split(approveBtn).length - 1 !== 1) throw new Error('demo template: approve button not found once')
+    html = html.replace(approveBtn, '<button class="btn btn-p press" disabled="{{ v.perm.wait }}" onClick="{{ h.approve }}">')
+    // B2 (spec B.9): the swap sheet, after the approve sheet and in its style: what the owner gives and receives at least
+    // (the checked transaction), how long the review stays valid, and Sign the swap (disabled until the review arrives)
+    const permEnd = 'Approve in wallet</button></div></sc-if>'
+    if (html.split(permEnd).length - 1 !== 1) throw new Error('demo template: approve sheet end not found once')
+    html = html.replace(
+      permEnd,
+      permEnd +
+        '<sc-if value="{{ v.sh.swap }}" hint-placeholder-val="{{ false }}"><div class="fx col rise" style="gap:14px"><div class="fx jb ai"><div class="t20 w6">{{ v.sw.title }}</div>' +
+        '<button class="ib" aria-label="Close" onClick="{{ h.closeSheet }}" style="margin-right:-10px"><i class="ic i-close " style="width:22px;height:22px;" aria-hidden="true"></i></button></div>' +
+        '<div class="t14 mut">{{ v.sw.sub }}</div><div class="sunk fx col g8" style="padding:12px 14px">' +
+        '<div class="kv"><span>You give</span><span class="num w5 ">{{ v.sw.give }}</span></div>' +
+        '<div class="kv"><span>You receive at least</span><span class="num w5 ">{{ v.sw.get }}</span></div>' +
+        '<div class="kv"><span>Review</span><span class="num w5 ">{{ v.sw.valid }}</span></div></div>' +
+        '<div class="t13 mut tc">Nothing is sent until you sign in your wallet.</div>' +
+        '<button class="btn btn-p press" disabled="{{ v.sw.wait }}" onClick="{{ h.swapSign }}"><i class="ic i-wallet " style="width:18px;height:18px;" aria-hidden="true"></i>{{ v.sw.btn }}</button></div></sc-if>',
+    )
+    // the stop sheet's button and note follow the step (Withdraw, or Revoke when the plane refused the withdrawal)
+    const stopBtn = '<i class="ic i-wallet " style="width:18px;height:18px;" aria-hidden="true"></i>Withdraw in wallet</button>'
+    const stopNote = '<div class="t13 mut">Signing the withdrawal also revokes the agent key. It cannot trade after this.</div>'
+    for (const x of [stopBtn, stopNote]) if (html.split(x).length - 1 !== 1) throw new Error('demo template: stop sheet anchor not found once: ' + x.slice(0, 50))
+    html = html
+      .replace(stopBtn, '<i class="ic i-wallet " style="width:18px;height:18px;" aria-hidden="true"></i>{{ v.stopBtn }}</button>')
+      .replace(stopNote, '<div class="t13 mut">{{ v.stopNote }}</div>')
+  }
+  // revision 5 (B5.2): the approve sheet's intro and the stop sheet's second step come from the view
+  for (const [from, to] of [
+    ['<div class="t14 mut">This is the one start transaction. Here is what the agent can and cannot do.</div>', '<div class="t14 mut">{{ v.perm.intro }}</div>'],
+    ['<div class="t15 w6">Sign the withdrawal in your wallet</div><div class="t13 mut" style="margin-top:2px"><span>You receive {{ v.ag.eq }} USDC</span></div>', '<div class="t15 w6">{{ v.stopT2 }}</div><div class="t13 mut" style="margin-top:2px"><span>{{ v.stopS2 }}</span></div>'],
+  ]) {
+    if (html.split(from).length - 1 !== 1) throw new Error('demo template: anchor not found once: ' + from.slice(0, 60))
+    html = html.replace(from, to)
   }
   if (html.split(emptyCard).length - 1 !== 1) throw new Error('demo template: empty account card not found once')
   html = html.replace(

@@ -2,7 +2,7 @@
 
 A native Android app for trading perpetual futures on [Phoenix](https://phoenix.trade), the Solana perps exchange, from your own wallet. It shows live Phoenix markets next to CoinGecko spot prices. You can trade with your wallet through Mobile Wallet Adapter, try everything in Demo Mode with virtual USDC, browse 4lpha's trading agents and ask Sigma, the 4lpha copilot. Your wallet owns your Phoenix account the whole time: 4lpha never holds funds and never asks for a seed phrase.
 
-- **APK:** [download `4lpha-1.0.2.apk`](https://github.com/4lphaAI/4lpha-SOL/releases/download/v1.0.2/4lpha-1.0.2.apk) from the [v1.0.2 release](https://github.com/4lphaAI/4lpha-SOL/releases/tag/v1.0.2) (arm64-v8a and x86_64, so it runs on Seeker, other Android phones and the x86_64 emulator; Android 7 or newer)
+- **APK:** [download `4lpha_app.apk`](https://github.com/4lphaAI/4lpha-SOL/releases/download/v1.0.3/4lpha_app.apk) from the [v1.0.3 release](https://github.com/4lphaAI/4lpha-SOL/releases/tag/v1.0.3) (version 1.0.3, arm64-v8a and x86_64, so it runs on Seeker, other Android phones and the x86_64 emulator; Android 7 or newer)
 - **Demo video (3 min):** `<video link>`
 - **Website:** https://sol.4lpha.tech (the web app the phone talks to)
 
@@ -23,7 +23,7 @@ A native Android app for trading perpetual futures on [Phoenix](https://phoenix.
 - **Markets.** The 20 most traded Phoenix perpetuals with live mark price, 24-hour change, funding and its next settlement, order book and candles. For SOL, BTC, ETH and HYPE the app adds the CoinGecko spot price, a spot line on the chart and the basis (Phoenix mark against spot, in basis points).
 - **Trade from your wallet.** Sign in with your Solana wallet, set up your Phoenix account, deposit USDC, then place market or limit orders and close positions. 4lpha's server builds every Phoenix transaction from the ticket. The phone checks it, and your wallet signs it through Mobile Wallet Adapter. Nothing is sent without your signature. <!-- operator: add "and withdraw" once the first live withdrawal from the phone has passed -->
 - **Demo Mode.** A demo account with 1,000 virtual USDC on live Phoenix prices: orders, limit orders, closes, cancels and agents, with a banner on every screen. No wallet and no funds needed.
-- **Agents.** Arbitrage (funding carry), Grid, Smart Switch and Futures DCA, each with backtest results labelled as history, plus a read-only view of agents other people are running. In this version, agents started from the phone run in Demo Mode. Real agents start on sol.4lpha.tech, where the wallet signs one start transaction that lets a per-user agent key trade but never withdraw.
+- **Agents.** Arbitrage (funding carry), Grid, Smart Switch and Futures DCA, each with backtest results labelled as history, plus a read-only view of agents other people are running. Hire one with 10 to 20 USDC from your own Phoenix account: the wallet signs the start transaction that lets a per-user agent key trade but never withdraw (an Arbitrage agent also asks the wallet to sign its swaps between USDC and spot), and Stop and withdraw returns the USDC and the permission to the wallet.
 - **Sigma.** Ask about a market or a strategy, or type an order in plain words ("long $100 SOL at 5x, stop at 55"). The AI only maps words to fields. 4lpha's server computes size, entry, liquidation, fees and the loss at the stop. "Review order" fills in the ticket, and nothing is placed from the chat.
 - **Share cards.** A PnL card for a position or an agent (cards made in Demo Mode say so in the picture).
 

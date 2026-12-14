@@ -306,3 +306,6 @@ export function CardSpark({ c }: { c: CardData }) {
     </SvgE>
   )
 }
+
+// the chart on a running agent's page (scripts/patches/runs.mjs puts it there)
+export { RunChart } from './runChart'
