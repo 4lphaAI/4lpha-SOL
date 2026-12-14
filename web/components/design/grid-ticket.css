@@ -64,6 +64,10 @@
 .grid-agents-table th:first-child, .grid-agents-table td:first-child { padding-left: 16px; }
 .grid-agents-table th:last-child, .grid-agents-table td:last-child { padding-right: 16px; }
 .grid-agents-table td { vertical-align: middle; }
+/* The table is wider than the panel; keep the Action column in view while the rest scrolls sideways. */
+.grid-agents-table thead th:last-child, .grid-agents-table .agent-summary-row > td:last-child {
+  position: sticky; right: 0; z-index: 1; background: var(--void); box-shadow: -8px 0 8px -8px rgb(0 0 0 / 0.6);
+}
 .grid-agents-table td small { display: block; margin-top: 3px; }
 .grid-agents-table .grid-agent-sub { color: var(--ink-3); opacity: 1; }
 .grid-agent-cell { display: inline-flex; align-items: center; gap: 10px; }

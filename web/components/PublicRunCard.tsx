@@ -8,6 +8,13 @@ import { usdcText } from '../lib/agent/draft';
 import { copyRun } from '../lib/agent/copyRun';
 import type { AgentView } from '../lib/agent/types';
 
+/** "41.370 - 76.826": both ends of a price range with the same number of decimals. */
+function rangeText(lower: string, upper: string) {
+  const dp = (v: string) => (v.split('.')[1] ?? '').length;
+  const d = Math.max(dp(lower), dp(upper)), lo = Number(lower), hi = Number(upper);
+  return Number.isFinite(lo) && Number.isFinite(hi) ? lo.toFixed(d) + ' - ' + hi.toFixed(d) : lower + ' - ' + upper;
+}
+
 function settingTags(a: AgentView) {
   const p = a.params;
   const tags: string[] = [];
@@ -17,7 +24,7 @@ function settingTags(a: AgentView) {
     const side = a.side ?? a.dca?.side;
     if (side) tags.push(side === 'short' ? 'Short' : 'Long');
   } else if (a.range) {
-    tags.push(a.range.lowerPrice + ' - ' + a.range.upperPrice, a.range.gridCount + ' grids');
+    tags.push(rangeText(a.range.lowerPrice, a.range.upperPrice), a.range.gridCount + ' grids');
   } else if (typeof p.bufferBps === 'number') {
     tags.push(p.bufferBps / 100 + '% buffer');
   }

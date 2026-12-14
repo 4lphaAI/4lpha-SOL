@@ -6,6 +6,8 @@ import { createPortal } from 'react-dom';
 import '../../components/manual/manual.css';
 import '../../components/design/grid-ticket.css';
 import { shortAddress } from '../wallet/WalletProvider';
+import { useDemo } from '../demo/client';
+import { networkFeeText } from '../demo/copy';
 import { pctText, usdcText } from './draft';
 import { createAgentClient } from './client';
 import { atomsText, isSwapMarket, SWAP_ASSETS, USDC_DECIMALS } from './swap';
@@ -65,6 +67,11 @@ function Row({ label, tone, children }: { label: string; tone?: 'loss' | 'warn';
       <dd className={tone ? 'agent-review-' + tone : undefined}>{children}</dd>
     </div>
   );
+}
+
+/** The network fee line: the owner's SOL for a real signature, nothing in demo mode. */
+function NetworkFeeRow() {
+  return <Row label="Network fee">{networkFeeText(useDemo().status === 'on')}</Row>;
 }
 
 const MARK: Record<Permission['kind'], string> = { allow: '✓', deny: '✕', info: '•' };
@@ -148,7 +155,7 @@ export function GridHireReview({ v, prepared }: { v: Extract<GridValidation, { o
       <dl className="order-review-rows order-review-fees">
         <Row label="Agent key">{shortAddress(prepared.agentKey)}</Row>
         <Row label="Maker fee">0.005%</Row>
-        <Row label="Network fee">Paid in SOL by your wallet</Row>
+        <NetworkFeeRow />
       </dl>
       <TransactionDetails prepared={prepared} />
     </section>
@@ -174,7 +181,7 @@ export function OwnerOpReview({ agent, prepared }: { agent: AgentView; prepared:
         {withdraw ? <Row label="To your wallet">{usdcText(prepared.expected.withdrawMicro ?? '0')} USDC</Row> : null}
         <Row label="Trading permission">Back to your wallet</Row>
         <Row label="Agent key">{shortAddress(agent.agentKey)}</Row>
-        <Row label="Network fee">Paid in SOL by your wallet</Row>
+        <NetworkFeeRow />
       </dl>
       <TransactionDetails prepared={prepared} />
     </section>
@@ -303,7 +310,7 @@ export function DcaHireReview({ v, prepared }: { v: Extract<DcaValidation, { ok:
       <dl className="order-review-rows order-review-fees">
         <Row label="Agent key">{shortAddress(prepared.agentKey)}</Row>
         <Row label="Fees"><span style={{ whiteSpace: 'nowrap' }}>Taker 0.035% · maker 0.005%</span></Row>
-        <Row label="Network fee">Paid in SOL by your wallet</Row>
+        <NetworkFeeRow />
       </dl>
       <TransactionDetails prepared={prepared} />
     </section>
@@ -369,7 +376,7 @@ export function SwitchHireReview({ v, prepared, history }: {
       <dl className="order-review-rows order-review-fees">
         <Row label="Agent key">{shortAddress(prepared.agentKey)}</Row>
         <Row label="Fees">Maker 0.005% on grid orders, taker 0.035% on exits</Row>
-        <Row label="Network fee">Paid in SOL by your wallet</Row>
+        <NetworkFeeRow />
       </dl>
       <TransactionDetails prepared={prepared} />
     </section>
