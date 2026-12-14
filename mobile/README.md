@@ -3,7 +3,7 @@
 A native Android app for trading perpetual futures on [Phoenix](https://phoenix.trade), the Solana perps exchange, from your own wallet. It shows live Phoenix markets next to CoinGecko spot prices. You can trade with your wallet through Mobile Wallet Adapter, try everything in Demo Mode with virtual USDC, browse 4lpha's trading agents and ask Sigma, the 4lpha copilot. Your wallet owns your Phoenix account the whole time: 4lpha never holds funds and never asks for a seed phrase.
 
 - **APK:** [download `4lpha_app.apk`](https://github.com/4lphaAI/4lpha-SOL/releases/download/v1.0.3/4lpha_app.apk) from the [v1.0.3 release](https://github.com/4lphaAI/4lpha-SOL/releases/tag/v1.0.3) (version 1.0.3, arm64-v8a and x86_64, so it runs on Seeker, other Android phones and the x86_64 emulator; Android 7 or newer)
-- **Demo video (3 min):** `<video link>`
+- **Demo video:** https://x.com/4lpha_agent/status/2132437386135306707
 - **Website:** https://sol.4lpha.tech (the web app the phone talks to)
 
 <table>
@@ -54,7 +54,7 @@ A native Android app for trading perpetual futures on [Phoenix](https://phoenix.
 
 - Trading happens on Phoenix perpetuals on Solana mainnet, in the user's own Phoenix trader account, which the wallet owns.
 - Every real action from the phone is a Solana transaction or message signed by the user's wallet through Mobile Wallet Adapter.
-- 4lpha's agents (started on the web) trade through Phoenix's on-chain delegation (`DelegateTrader`): a per-user agent key can trade the account but cannot withdraw, and the owner can revoke it at any time.
+- 4lpha's agents, hired from the phone or the web, trade through Phoenix's on-chain delegation (`DelegateTrader`): a per-user agent key can trade the account but cannot withdraw, the owner's withdrawal also returns the permission, and the owner can revoke it at any time.
 
 ## Build from source
 
