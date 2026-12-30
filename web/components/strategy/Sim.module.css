@@ -1,0 +1,40 @@
+/* 4lphaSim: the list of strategies and the page of one simulation. The cards themselves are LabCard.module.css. */
+/* The header is wider than a tablet; it is cut there, as on the chat page, and never scrolls the page sideways. */
+.shell { min-height: 100vh; overflow-x: clip; }
+.page { box-sizing: border-box; width: 100%; max-width: 920px; margin: 0 auto; padding: var(--space-6) var(--space-5) var(--space-8); display: flex; flex-direction: column; gap: var(--space-5); }
+.top { display: flex; flex-direction: column; gap: var(--space-2); }
+.top h1 { margin: 0; font: var(--weight-semibold) var(--text-xl) / 1.25 var(--font-sans); color: var(--ink-1); }
+.top p { margin: 0; max-width: 64ch; font: 400 var(--text-sm) / 1.5 var(--font-sans); color: var(--ink-2); }
+.top .places { color: var(--ink-3); font: var(--type-mono-xs); }
+.empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); margin: 0; padding: var(--space-6) var(--space-5); border: var(--border-width) solid var(--line-2); border-radius: var(--radius-md); background: var(--raised); font: 400 var(--text-sm) / 1.5 var(--font-sans); color: var(--ink-2); }
+.empty p { margin: 0; }
+.text { margin: 0; padding: var(--space-4) var(--space-5); font: 400 var(--text-sm) / 1.5 var(--font-sans); color: var(--ink-2); }
+.rows { display: flex; flex-direction: column; }
+.row { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2) var(--space-5); padding: var(--space-3) var(--space-5); border-top: var(--border-width) solid var(--line-1); color: var(--ink-1); text-decoration: none; font: 400 var(--text-sm) / 1.4 var(--font-sans); }
+.row:hover, .row:focus-visible { background: var(--raised-2); }
+.rowName, .rowFigures { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
+.rowFigures { font: var(--type-mono-xs); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.rowFigures b { font-size: var(--text-sm); font-weight: var(--weight-semibold); color: var(--ink-1); }
+.status { padding: 2px 8px; border: var(--border-width) solid var(--line-2); border-radius: var(--radius-pill); font: var(--type-label); color: var(--ink-3); }
+.status[data-status="runs"] { border-color: color-mix(in srgb, var(--brand) 55%, var(--line-2)); color: var(--brand); }
+.status[data-status="waits"] { background: var(--warn-tint); color: var(--ink-1); }
+.sure { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.publish { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4) var(--space-5); border-top: var(--border-width) solid var(--line-1); background: var(--raised-2); }
+.field { display: flex; flex-direction: column; gap: var(--space-2); max-width: 420px; }
+.field label { font: var(--type-label); color: var(--ink-2); }
+.field input { height: var(--control-h-md, 36px); padding: 0 var(--space-4); border: var(--border-width) solid var(--line-2); border-radius: var(--radius-sm); background: var(--raised); color: var(--ink-1); font: 400 16px / 1 var(--font-sans); }
+.field input:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.field input[aria-invalid="true"] { border-color: var(--loss); }
+.says { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-2); max-width: 72ch; font: 400 var(--text-sm) / 1.5 var(--font-sans); color: var(--ink-2); }
+.two { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: var(--space-5); }
+.lines { display: flex; flex-direction: column; }
+.endedLine { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-5); border-top: var(--border-width) solid var(--line-1); font: 400 var(--text-sm) / 1.5 var(--font-sans); color: var(--ink-1); }
+.text .endedLine { padding: var(--space-3) 0 0; border: 0; }
+.text p { margin: 0; }
+.endedLine strong { font: var(--weight-semibold) var(--text-sm) / 1.4 var(--font-mono); font-variant-numeric: tabular-nums; }
+.endedLine [data-tone="up"] { color: var(--profit); }
+.endedLine [data-tone="down"] { color: var(--loss); }
+.title { margin: 0; padding: var(--space-4) var(--space-5) var(--space-2); font: var(--weight-semibold) var(--text-sm) / 1.3 var(--font-sans); color: var(--ink-1); }
+.pad { padding: 0 var(--space-5) var(--space-4); }
+.none { margin: 0; padding: 0 var(--space-5) var(--space-4); font: 400 var(--text-sm) / 1.5 var(--font-sans); color: var(--ink-3); }
+@media (max-width: 520px) { .page { padding: var(--space-4) var(--space-3) var(--space-7); } }

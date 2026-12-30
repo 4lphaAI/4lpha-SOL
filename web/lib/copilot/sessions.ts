@@ -12,7 +12,8 @@ export type StoredSession<T = unknown> = { id: string; title: string; updatedAt:
 
 /** A title from the first user message: one line, trimmed, cut at a word boundary. */
 export function titleFrom(text: string): string {
-  const one = text.replace(/\s+/g, " ").trim();
+  // A pasted address would fill the whole title.
+  const one = text.replace(/\s+/g, " ").trim().replace(/(?<![A-Za-z0-9])([1-9A-HJ-NP-Za-km-z]{4})[1-9A-HJ-NP-Za-km-z]{24,36}([1-9A-HJ-NP-Za-km-z]{4})(?![A-Za-z0-9])/g, "$1...$2");
   if (one.length <= TITLE_MAX) return one || "New chat";
   const cut = one.slice(0, TITLE_MAX);
   const sp = cut.lastIndexOf(" ");

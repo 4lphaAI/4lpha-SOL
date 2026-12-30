@@ -135,6 +135,9 @@ describe("demo guard: imports from outside lib/demo are an allowlist", () => {
 const DEMO_BRANCHED = [
   "plane/[...path]", "agent/plane/[...path]", "account", "wallet/usdc", "manual/check", "agent/check", "agent/send",
   "copilot/order", "copilot/turn", "copilot/answer", "copilot/edit", "copilot/retry", "copilot/session", "sigma/status",
+  // Saved strategies and simulations belong to a wallet: a demo session is told to leave Demo Mode first (strategy-builder.md 9.5).
+  "lab/strategies", "lab/strategies/[id]", "lab/strategies/[id]/private", "lab/strategies/[id]/rules", "lab/runs", "lab/runs/[id]",
+  "lab/community/[id]/copy", "lab/profile",
 ];
 const DEMO_OWN = ["demo/session", "demo/public"];
 /** Public market data, or copilot routes that read no owner and place nothing. */
@@ -143,8 +146,12 @@ const PUBLIC = [
   "market/stream", "market/tickers", "rpc/health", "copilot/analyze", "copilot/backtest", "copilot/interject",
   // Digital Asset Links for the Android app: a static public file, no owner, no demo state.
   "asset-links",
+  // Sigma Lab: past prices and virtual USDC only, so it works the same with and without Demo Mode (strategy-builder.md 9.5).
+  "lab",
+  // The Community list belongs to no account: everybody reads the same.
+  "lab/community", "lab/community/[id]", "lab/creators/[id]",
 ];
-const MARKER = /demoProxy|demoAccount|demoWalletUsdc|demoManualCheck|demoAgentRoute|demoChatExecute|demoCopilotRun|hasDemoCookie/;
+const MARKER = /demoProxy|demoAccount|demoWalletUsdc|demoManualCheck|demoAgentRoute|demoChatExecute|demoCopilotRun|hasDemoCookie|gate\(req, (?:true|false)\)/;
 
 function apiRoutes(dir = join(ROOT, "app", "api"), base = ""): string[] {
   let out: string[] = [];

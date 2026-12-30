@@ -14,6 +14,9 @@
     "grid:worker": "node --env-file-if-exists=.env scripts/grid-worker.ts",
     "agents:host": "node scripts/agent-supervisor.ts",
     "dca:worker": "node --env-file-if-exists=.env scripts/dca-worker.ts",
+    "lab": "node scripts/lab-server.ts",
+    "lab:compare": "node scripts/lab-compare.ts",
+    "lab:moderate": "node scripts/lab-moderate.ts",
     "test": "node --test --test-reporter=spec \"test/**/*.test.ts\""
   },
   "dependencies": {

@@ -1,0 +1,7 @@
+/* Over the end of a link's word, half beside it. It takes no room, so that nothing around it moves. */
+a:has(> .at) { position: relative; }
+.at { width: 0; height: 0; pointer-events: none; }
+.badge { position: absolute; left: calc(100% - 22px); bottom: calc(50% + 7px); padding: 2px 3px; border-radius: 3px; background: var(--brand); color: var(--void); font: 500 9px/1 var(--font-sans); white-space: nowrap; }
+/* Behind a title, at the height of its letters. */
+.title { position: relative; display: inline-block; vertical-align: middle; }
+.title .badge { left: 7px; top: -8px; bottom: auto; padding: 3px 4px; font-size: 10px; }

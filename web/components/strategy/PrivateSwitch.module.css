@@ -1,0 +1,8 @@
+.box { display: inline-flex; align-items: center; gap: var(--space-4); font: var(--weight-medium) var(--text-sm) / 1.4 var(--font-sans); color: var(--ink-1); white-space: nowrap; }
+.switch { flex: none; display: inline-flex; align-items: center; width: 36px; height: 20px; padding: 3px; border: 0; border-radius: var(--radius-pill); background: var(--raised-3); cursor: pointer; transition: background-color 120ms; }
+.switch i { width: 14px; height: 14px; border-radius: var(--radius-pill); background: var(--ink-1); transition: transform 120ms; }
+.switch[aria-checked="true"] { background: var(--brand); }
+.switch[aria-checked="true"] i { background: var(--base); transform: translateX(16px); }
+.switch:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.switch:disabled { opacity: 0.5; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .switch, .switch i { transition: none; } }

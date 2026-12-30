@@ -1,6 +1,7 @@
 import { readPageContext, readSurface } from "@/lib/copilot/page";
 import { answerTurn, loadSession } from "@/lib/copilot/engine";
-import { jsonError, sseResponse } from "@/lib/copilot/http";
+import { clientIp, jsonError, sseResponse } from "@/lib/copilot/http";
+import { labEnabled } from "@/lib/lab/client";
 import { guardLlmRun, quotaEvent } from "@/lib/copilot/llm-guard";
 import { llmClient } from "@/lib/llm";
 import { plane } from "@/lib/plane";
@@ -12,7 +13,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
-  let body: { page?: unknown; surface?: unknown; signInCard?: unknown; sessionId?: unknown; questionId?: unknown; optionIds?: unknown; otherText?: unknown; skip?: unknown };
+  let body: { page?: unknown; surface?: unknown; signInCard?: unknown; labCards?: unknown; sessionId?: unknown; questionId?: unknown; optionIds?: unknown; otherText?: unknown; skip?: unknown };
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -25,6 +26,9 @@ export async function POST(req: Request) {
   session.surface = readSurface(body.surface);
   // Only the web chat draws the Sign in card (sigma.sign_in@1); the Seeker app does not, so Sigma must not promise it there.
   session.signInCard = body.signInCard === true;
+  // Strategy cards of Sigma Lab (lib/lab): only when the server has it on and this client draws them.
+  session.labCards = body.labCards === true && labEnabled();
+  session.labIp = clientIp(req);
   // Demo Mode: never a live chat order; drafts check the demo account.
   await demoCopilotRun(req, session);
   // The wallet Sigma reads for: the signed-in owner of this browser's 4lpha session, if any.

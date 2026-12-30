@@ -6,6 +6,8 @@ import React from "react";
 import { DCLogic, css } from "./runtime";
 import { WallpaperButton } from "../wallpaper/Wallpaper";
 import { XNavLink } from "../XNavLink";
+import { StratsNavLink } from "../StratsNavLink";
+import { NewBadge } from "../NewBadge";
 import { AppNavLink } from "../AppNavLink";
 import WalletButton from "../wallet/WalletButton";
 import TickerScreen from "./Ticker";
@@ -33,7 +35,7 @@ export default class ChatScreen extends DCLogic {
 <nav className="sol-hide-sm" style={{ display: "flex", alignItems: "center", gap: "2px" }}>
 {" "}
 <a href="/chat" className="fl-navlink fl-navlink--active" style={{ display: "flex", alignItems: "center", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--brand)", textDecoration: "none" }}>
-{"Chat"}
+{"Chat"}<NewBadge />
 </a>
 {" "}
 <a href="/" className="fl-navlink" style={{ display: "flex", alignItems: "center", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--text-muted)", textDecoration: "none" }}>
@@ -48,6 +50,7 @@ export default class ChatScreen extends DCLogic {
 {"Account"}
 </a>
 {" "}
+<StratsNavLink />
 <XNavLink />
 <a href="https://docs.4lpha.tech/sol" target="_blank" rel="noopener noreferrer" className="fl-navlink" style={{ display: "flex", alignItems: "center", gap: "6px", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--text-muted)", textDecoration: "none" }}>
 {"Docs"}

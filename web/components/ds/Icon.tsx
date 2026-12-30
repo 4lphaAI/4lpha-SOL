@@ -16,6 +16,7 @@ const PATHS: Record<string, string> = {
   "identity": `<path d="M12 3.2l7.4 4.3v8.6L12 20.4 4.6 16.1V7.5z"/><path d="M12 8.2l3.3 1.9v3.8L12 15.8l-3.3-1.9v-3.8z"/>`,
   "payment": `<circle cx="12" cy="12" r="8.6"/><path d="M12 7.2v9.6M9.4 10.1h5.2M9.4 13.9h5.2"/>`,
   "activity": `<circle cx="4.6" cy="7" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.6" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.6" cy="17" r="1.2" fill="currentColor" stroke="none"/><path d="M8.2 7h12M8.2 12h9M8.2 17h11"/>`,
+  "pencil": `<path d="M4.6 19.4l.9-4L15.9 5a1.9 1.9 0 0 1 2.7 0l.4.4a1.9 1.9 0 0 1 0 2.7L8.6 18.5z"/><path d="M14.2 6.7l3.1 3.1"/>`,
   "eye": `<path d="M2.8 12S6.2 5.8 12 5.8 21.2 12 21.2 12 17.8 18.2 12 18.2 2.8 12 2.8 12z"/><circle cx="12" cy="12" r="2.8"/>`,
   "search": `<circle cx="10.8" cy="10.8" r="6.3"/><path d="M15.4 15.4 20.5 20.5"/>`,
   "filter": `<path d="M3.6 5.6h16.8l-6.5 7.7v5.5l-3.8 2.2v-7.7z"/>`,

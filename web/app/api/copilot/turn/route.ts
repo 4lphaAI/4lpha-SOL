@@ -1,6 +1,8 @@
 import { readPageContext, readSurface } from "@/lib/copilot/page";
 import { loadSession, userTurn } from "@/lib/copilot/engine";
-import { jsonError, sseResponse } from "@/lib/copilot/http";
+import { clientIp, jsonError, sseResponse } from "@/lib/copilot/http";
+import { labEnabled } from "@/lib/lab/client";
+import { takeWallet } from "@/lib/lab/wallet";
 import { guardLlmRun, safeErrorMessage, quotaEvent } from "@/lib/copilot/llm-guard";
 import { llmClient } from "@/lib/llm";
 import { plane } from "@/lib/plane";
@@ -15,7 +17,7 @@ export const dynamic = "force-dynamic";
 const MAX_INPUT = 2000;
 
 export async function POST(req: Request) {
-  let body: { page?: unknown; surface?: unknown; signInCard?: unknown; sessionId?: unknown; text?: unknown; select?: unknown; live?: unknown };
+  let body: { page?: unknown; surface?: unknown; signInCard?: unknown; labCards?: unknown; sessionId?: unknown; text?: unknown; select?: unknown; live?: unknown };
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -25,7 +27,7 @@ export async function POST(req: Request) {
   if (!raw) return jsonError(400, "Type a message.");
   if (raw.length > MAX_INPUT) return jsonError(400, `Keep messages under ${MAX_INPUT} characters.`);
   // Scrub before the text reaches the LLM, a log or the session history (the browser scrubs too).
-  const { text } = scrub(raw);
+  const { text: typed } = scrub(raw);
 
   const sessionId = typeof body.sessionId === "string" ? body.sessionId : undefined;
   const session = await loadSession(sessionId);
@@ -34,6 +36,10 @@ export async function POST(req: Request) {
   session.surface = readSurface(body.surface);
   // Only the web chat draws the Sign in card (sigma.sign_in@1); the Seeker app does not, so Sigma must not promise it there.
   session.signInCard = body.signInCard === true;
+  // Strategy cards of Sigma Lab (lib/lab): only when the server has it on and this client draws them.
+  session.labCards = body.labCards === true && labEnabled();
+  session.labIp = clientIp(req);
+  const { text, wallet } = takeWallet(session, typed);
   const blocked = await guardLlmRun(req, session, { text, sessionPerMinute: 100 });
   if (blocked) return blocked;
   // Live full access (ruling 12): only when the server allows it; the plane still checks the delegation.
@@ -49,7 +55,7 @@ export async function POST(req: Request) {
   return sseResponse(session.id, async (emit) => {
     emit(quotaEvent(session));
     try {
-      await userTurn(session, text, llmClient(), plane, emit, select, req.signal);
+      await userTurn(session, text, llmClient(), plane, emit, select, req.signal, wallet);
     } catch (error) {
       // Only code-written messages reach the browser; anything else stays on the server.
       emit({ type: "error", message: safeErrorMessage(error, "The copilot hit an error. Try again.") });

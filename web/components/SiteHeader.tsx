@@ -6,6 +6,8 @@ import WalletButton from "./wallet/WalletButton";
 import { WallpaperButton } from "./wallpaper/Wallpaper";
 import { AppNavLink } from "./AppNavLink";
 import { XNavLink } from "./XNavLink";
+import { StratsNavLink } from "./StratsNavLink";
+import { NewBadge } from "./NewBadge";
 import styles from "./SiteHeader.module.css";
 
 export type SiteSection = "chat" | "marketplace" | "trade" | "account" | "app";
@@ -45,8 +47,10 @@ export function SiteHeader({ active }: { active?: SiteSection }) {
             style={active === key ? { ...LINK, color: "var(--brand)" } : LINK}
           >
             {label}
+            {key === "chat" && <NewBadge />}
           </a>
         ))}
+        <StratsNavLink />
         <XNavLink />
         <a href="https://docs.4lpha.tech/sol" target="_blank" rel="noopener noreferrer" className="fl-navlink" style={{ ...LINK, gap: "6px" }}>
           Docs

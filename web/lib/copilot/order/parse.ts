@@ -2,8 +2,9 @@
 // Code reads every number from the user's text; a number the user did not write is refused.
 // The LLM may propose fields through draft_order, but they are checked here with the same rules.
 
-import { knownSymbols } from "../markets";
+import { NAME_ALIASES, knownSymbols } from "../markets";
 import { parseUsdcToMicro } from "../../money";
+import { isStandingRule } from "./standing";
 
 /** A Phoenix market symbol from the live market list (lib/copilot/markets.ts). */
 export type OrderSymbol = string;
@@ -28,31 +29,19 @@ export type ParseResult = {
   unsupportedSymbol?: string;
   /** True when the text reads as an order command (a side plus a market or a size). */
   isOrder: boolean;
+  /** A stop or a target the user asked for without saying where. */
+  withoutLevel: ("stopLoss" | "takeProfit")[];
+  /** What no field and no filler word explains (`leftUnread`). Full access places nothing while there is any. */
+  unread: string[];
 };
 
 const NUM = String.raw`(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)`;
-
-/** Names people type for a market, used only when that market is in the live list. */
-const NAME_ALIASES: Record<string, string> = {
-  solana: "SOL",
-  bitcoin: "BTC",
-  xbt: "BTC",
-  ether: "ETH",
-  ethereum: "ETH",
-  hyperliquid: "HYPE",
-  dogecoin: "DOGE",
-  ripple: "XRP",
-  cardano: "ADA",
-  chainlink: "LINK",
-  litecoin: "LTC",
-  zcash: "ZEC",
-};
 
 /**
  * Tickers that are also everyday words (English or Vietnamese). They count as a market only when
  * written in capitals or with a "$" ("NEAR", "$LINK"), so "near 150" is not read as the NEAR market.
  */
-const WORD_TICKERS = new Set(["near", "link", "pump", "mega", "lit", "chip", "uni", "mon", "ore", "met", "open", "pearl", "ray", "fil", "bp", "render", "virtual", "tao", "aero", "ena", "skr", "stonk", "ansem", "drv", "pons", "op", "s", "w", "me", "ai", "one", "ban", "do", "lo", "max", "risk", "sl", "tp"]);
+const WORD_TICKERS = new Set(["near", "link", "pump", "mega", "lit", "chip", "uni", "mon", "ore", "met", "open", "pearl", "ray", "fil", "bp", "render", "virtual", "tao", "aero", "ena", "skr", "stonk", "ansem", "drv", "pons", "op", "s", "w", "me", "ai", "one", "ban", "do", "lo", "max", "risk", "sl", "tp", "coin", "hood", "mu"]);
 
 /** Tickers people type; named so the answer can say one is not listed on Phoenix. */
 const OTHER_TICKERS = /\b(doge|pepe|bonk|wif|jup|jto|xrp|ada|avax|bnb|sui|ltc|trx|shib|arb|matic|atom|sei|inj|tia|wld|ondo|zec|bch|xlm|pengu|popcat|trump)\b/gi;
@@ -185,16 +174,21 @@ function takeTrigger(t: string, words: string): { trigger?: { value: string; uni
   return { rest: t };
 }
 
-const STOP_WORDS = String.raw`stop[\s-]*loss|stoploss|stop|sl|cắt\s*lỗ|cat\s*lo`;
-const TP_WORDS = String.raw`take[\s-]*profit|takeprofit|tp|chốt\s*lời|chot\s*loi`;
+const STOP_WORDS = String.raw`stops?[\s-]*loss(?:es)?|stoploss|stops?|sl|cut\s*loss(?:es)?|cut(?=\s*(?:at|@)\s*\$?\s*\d)|(?:cắt|dừng)\s*lỗ|(?:cat|dung)\s*lo|(?:cắt|cat)(?=\s*\d)`;
+const TP_WORDS = String.raw`take[\s-]*profit|takeprofit|tp|(?:profit\s*)?target(?:\s*profits?)?|chốt\s*(?:lời|lãi)|chot\s*(?:loi|lai)`;
 const TRIGGER_WORDS = `${STOP_WORDS}|${TP_WORDS}`;
+
+/** "With a stop loss" and no level: opened as it stands, the order would have no stop and say nothing. "No stop" is an answer. */
+const noLevel = (words: string) => new RegExp(String.raw`(?<![\p{L}\p{N}-])(?:${words})s?(?![\p{L}\p{N}])(?![^,.;]*\d)`, "iu");
+const NO_LEVEL = noLevel(TRIGGER_WORDS);
+const NOT_WANTED = new RegExp(String.raw`(?<![\p{L}])(?:no|without|not? need(?:ing)?|(?:don'?t|do not) (?:need|want|set|use|put|add|place)|(?<!(?<!\p{L})(?:\p{L}+n['’]t|dont|wont|not|never|no|đừng|dung)(?: \p{L}+){0,3} )(?:skip|forget)|không|khong|ko|chưa|chua|khỏi|khoi)(?: (?:a|an|any|the|my|need|cần|can|đặt|dat|có|co))* ?(?:${TRIGGER_WORDS})(?:(?:(?: ?[/&] ?| (?:or|and|nor|hay|và|hoặc|va) )(?:no |không )?| ?, ?(?:no |không ))(?:${TRIGGER_WORDS}))*(?!\p{L})(?! ?(?:loss|profit|(?:is |to be )?(?:too|so|very|that|quá|qua))(?!\p{L}))|(?<![\p{L}])(?:${TRIGGER_WORDS})[: ]+(?:none|off)(?![\p{L}])`, "giu");
 
 /** Orders are short. Longer text is not read as an order (it goes to the model), which also bounds regex work. */
 export const MAX_ORDER_TEXT = 400;
 
 /** Reads order fields from one message. Pure; no I/O. `symbols` is the live market list (lib/copilot/markets.ts). */
 export function parseOrderText(text: string, symbols: readonly string[] = knownSymbols()): ParseResult {
-  if (text.length > MAX_ORDER_TEXT) return { fields: {}, isOrder: false };
+  if (text.length > MAX_ORDER_TEXT) return { fields: {}, isOrder: false, withoutLevel: [], unread: [] };
   let t = ` ${text.replace(/\s+/g, " ")} `;
   // "8 percent" / "8 pct" / "8 phần trăm" mean 8 %, never a price of 8.
   t = t.replace(/(\d)\s*(?:percent|per\s*cent|pct|phần\s*trăm|phan\s*tram)(?![\p{L}])/giu, "$1%");
@@ -221,8 +215,9 @@ export function parseOrderText(text: string, symbols: readonly string[] = knownS
   t = tp.rest;
 
   // "3x", "3 x", "x3", "x 3", "×3", "leverage 3". A letter must not touch the x ("max 3" is not leverage).
+  // "$40 x2" is 40 dollars at 2x: a number with a "$" before it, or with a digit right after its x, is no leverage.
   const lev = t.match(
-    new RegExp(String.raw`${NUM}\s*[x×](?![A-Za-z])|(?<![A-Za-z])[x×]\s*${NUM}|(?:leverage|lev|đòn\s*bẩy|don\s*bay)\s*(?:of|=|:)?\s*${NUM}`, "i"),
+    new RegExp(String.raw`(?<![\d.,])(?<!(?<!\d\s?)\$\s?)${NUM}\s*[x×](?![A-Za-z\d])|(?<![A-Za-z])[x×]\s*${NUM}|(?:leverage|lev|đòn(?:\s*bẩy)?|don\s*bay)\s*(?:of|=|:)?\s*${NUM}`, "i"),
   );
   if (lev) {
     const v = normalizeNumber(lev[1] ?? lev[2] ?? lev[3]!);
@@ -230,7 +225,8 @@ export function parseOrderText(text: string, symbols: readonly string[] = knownS
     t = t.replace(lev[0], " ");
   }
 
-  const limit = t.match(new RegExp(String.raw`(?:limit(?:\s*order)?\s*(?:at|@)?|\bat\b|@)\s*\$?\s*${NUM}(?!\s*(?:x|%))`, "i"));
+  // "Exit at 160" is where it closes, not where it opens: the number stays unread, so the card asks what it is for.
+  const limit = t.match(new RegExp(String.raw`(?:limit(?:\s*order)?\s*(?:at|@)?|${NOT_OUT}(?:(?<![\p{L}])at\b|@))\s*\$?\s*${NUM}(?!\s*(?:x|%))`, "iu"));
   if (limit) {
     const v = normalizeNumber(limit[1]!);
     if (v) {
@@ -251,7 +247,8 @@ export function parseOrderText(text: string, symbols: readonly string[] = knownS
   // Base units only in the market's own symbol (or its name), never "bonk" for a kBONK market.
   const baseWords = [...symbolWords(symbols)].filter(([w, sym]) => w === sym.toLowerCase() || w in NAME_ALIASES).map(([w]) => escapeRe(w));
   const base = baseWords.length ? t.match(new RegExp(String.raw`(?<!\$\s?)(?<![\d.,])${NUM}\s*(${baseWords.join("|")})\b`, "i")) : null;
-  const margin = t.match(new RegExp(String.raw`\$\s*${NUM}|${NUM}\s*${USD_AFTER}`, "iu"));
+  // "$40x" is an amount or a leverage: neither is taken, and the card asks.
+  const margin = t.match(new RegExp(String.raw`\$\s*${NUM}(?![\d.,]*\s?[x×](?![A-Za-z\d]))|${NUM}\s*${USD_AFTER}`, "iu"));
   if (notional) {
     const v = normalizeNumber(notional[1] ?? notional[2]!);
     if (v) fields.size = { value: v, unit: "usd_notional" };
@@ -266,10 +263,72 @@ export function parseOrderText(text: string, symbols: readonly string[] = knownS
   const side = sideOf(t);
   if (side) fields.side = side;
 
-  // A question about trading ("should I long SOL?", "có nên long SOL không") is not an order.
-  const question = /\?|\b(should|would|could|is it|is now|why|what|how|when|worth)\b/i.test(text) || isVietnameseQuestion(text);
-  const isOrder = !question && !!fields.side && (!!fields.symbol || !!sym.unsupported || !!fields.size);
-  return { fields, unsupportedSymbol: sym.unsupported, isOrder };
+  // "With stop loss and 5x leverage": the 5 is no level. What has been read as size is out of the text by now, like the rest.
+  const size = notional ?? base ?? margin, wanted = (size ? t.replace(size[0], " ") : t).replace(NOT_WANTED, " "), levelMissing = NO_LEVEL.test(wanted);
+  const withoutLevel = levelMissing ? ([["stopLoss", STOP_WORDS], ["takeProfit", TP_WORDS]] as const).filter(([, words]) => noLevel(words).test(wanted)).map(([field]) => field) : [];
+
+  const isOrder = !isQuestion(text) && !isStandingRule(text, symbols) && !declined(text) && !levelMissing && !!fields.side && (!!fields.symbol || !!sym.unsupported || !!fields.size)
+    && (!!fields.size || onlyOrderWords(t, symbols, sym.unsupported));
+  return { fields, unsupportedSymbol: sym.unsupported, isOrder, withoutLevel, unread: leftUnread(text, wanted, fields, symbols) };
+}
+
+/**
+ * Words that say nothing about the order, for `leftUnread` only. Shorter than ORDER_WORDS on purpose: that list decides who
+ * reads the message, this one whether money may move without a tap. Add filler words only, never one that names a part of the
+ * order ("limit", "leverage", "stop", "spot"), turns it around ("no", "không") or tells a story ("I", "my", "add"). Vietnamese
+ * is often typed without accents: "dong" may be "đóng" (close), "cho" "chờ" (wait), "con" "còn" (still), "mot" "mốt" (in two days). None is filler.
+ */
+const FILLER = new Set(("long short buy sell go enter take get set place a an the me lets let's want wanna some of on with at for in and please pls plz thanks quick quickly using now right away immediately asap ok okay yes hey hi hello sigma "
+  + "trade order perp perps perpetual futures size market price current margin usdc usdt usd dollar dollars u phoenix "
+  + "mua bán vào vao mở mo đặt dat lệnh lenh giúp giup với voi đi di nhé nhe nha ngay luôn luon một coin đồng muốn muon ạ và va").split(" "));
+/** Filler only as a whole: "I want to long", but not "I long" (it may tell what happened) nor "long SOL to $100". */
+const FILLER_PHRASES = /(?<![\p{L}\p{N}])(?:i want(?: to)?|i wanna|i['’]d like to|want to|thank you|(?:long|short) position|(?:cho|giúp|giup|hộ|ho|giùm|gium) (?:tôi|toi|tao|mình|minh|em|anh|t)|(?:tôi|toi|tao|mình|minh|em|anh|t) (?:muốn|muon)|(?:vị thế|vi the) (?:long|short)|(?:giá )?thị trường|(?:gia )?thi truong|bây giờ|bay gio)(?![\p{L}\p{N}])/giu;
+/**
+ * "Open" as in "open a long": it starts a clause (a greeting or "I want to" may stand before it) and the side or the trade
+ * follows in the same clause. Anywhere else it may be a time: "at the open", "long SOL open", "long SOL now, open".
+ */
+const TO_OPEN = /(?<=(?:^|[.,!:;]|(?<!\p{L})(?:please|pls|plz|sigma|ok|okay|yes|hey|hi|hello|now|lets|let['’]s|and|to|wanna))\s*)open(?![\p{L}\p{N}])(?=[^.,!:;]*(?<!\p{L})(?:long|short|buy|sell|position|trade|order)(?!\p{L}))/giu;
+
+/**
+ * What stands in the sentence once every field is taken out: words that are neither filler nor a name of the market that was
+ * read, and signs that are not plain punctuation ("½" too: the number check knows only 0 to 9). In a sentence with an amount
+ * such a word may be all that says "do not do this now", and no list of those words is ever complete (spec strategy-builder 15.1).
+ */
+function leftUnread(whole: string, rest: string, fields: OrderFields, symbols: readonly string[]): string[] {
+  const names = symbolWords(symbols), out: string[] = /(?<![\p{L}\p{N}])[-−](?=[$\d])/u.test(whole) ? ["-"] : [];
+  const text = rest.normalize("NFC").replace(TO_OPEN, " ").replace(FILLER_PHRASES, " ");
+  for (const m of text.matchAll(/\p{L}[\p{L}\p{M}\p{N}'’]*|[^\p{L}\d\s.,!:;$()&/+-]/gu)) {
+    const raw = m[0], w = raw.toLowerCase().replace(/’/g, "'");
+    const ownField = (fields.leverage && /^(?:x|leverage|lev|đòn|bẩy|don|bay)$/.test(w)) || (fields.limitPrice && /^(?:limit|entry)$/.test(w));
+    if (!ownField && !FILLER.has(w) && !(fields.symbol && names.get(w) === fields.symbol) && !out.includes(raw)) out.push(raw);
+  }
+  return out;
+}
+
+/** Before "at 160": words that close a position, with up to three words between ("close my long at 160"). */
+const NOT_OUT = String.raw`(?<!(?<![\p{L}])(?:(?:exit(?:ing)?|clos(?:e|ing)|cut|get(?:ting)?\s+out|out|take(?:\s+\p{L}+){1,2}\s+off|(?<!(?:the|this|that|a)\s)dump)(?:\s+\p{L}+){0,3}|(?:thoát|thoat|đóng|dong|cắt|cat|chốt|chot)(?:\s+(?:hết|het|lệnh|lenh|vị\s+thế|vi\s+the))?)\s*)`;
+
+const SIDE_WORDS = "long|short|buy|sell|mua|bán|ban";
+const DECLINED = new RegExp(String.raw`(?<![\p{L}])(?:\p{L}+n['’]t|dont|wont|not|never|cannot|no\s+longer|đừng|dung|không|khong|ko|chưa|chua)(?:\s+(?:want|wanna|going|gonna|like|plan|planning|ready|to|ever|really|even|again|go|open|take|enter|place|put|on|a|an|the|any|muốn|nên|phải|có|được|cần|định|vào|mở|đặt|lệnh|thêm|muon|nen|phai|co|duoc|can|dinh|vao|mo|dat|lenh|them)){0,5}\s+(${SIDE_WORDS})(?![\p{L}])`, "giu");
+/** "Don't long $100 BTC", "đừng long 100$ SOL": every opening the message names is one the user does not want. */
+export function declined(text: string): boolean {
+  const t = text.normalize("NFC").replace(/\s+/g, " "), refused = [...t.matchAll(DECLINED)].length;
+  return refused > 0 && refused === [...t.matchAll(new RegExp(String.raw`(?<![\p{L}])(?:${SIDE_WORDS})(?![\p{L}])`, "giu"))].length;
+}
+
+/** A question about trading ("should I long SOL?", "có nên long SOL không") is not an order. */
+export const isQuestion = (text: string): boolean => /\?|\b(should|would|could|is it|is now|why|what|how|when|worth(?! of))\b/i.test(text) || isVietnameseQuestion(text);
+
+const ORDER_WORDS = new Set(("long short buy sell go open enter take place put make start get set add a an the my me i im want to wanna lets let us some of on with at for in into and then please pls plz now right away immediately asap ok okay yes hey hi hello sigma position trade order perp perps perpetual "
+  + "size market limit price current spot leverage lev margin stop loss sl tp profit target usdc usdt usd dollar dollars u no without phoenix "
+  + "mua bán ban vào vao mở mo đặt dat lệnh lenh vị vi thế the cho tôi toi tao mình minh em anh giúp giup hộ ho giùm gium với voi giá gia thị thi trường truong đi di nhé nhe nha ngay luôn luon bây bay giờ gio một mot con đồng dong coin đòn don bẩy bay cắt cat lỗ lo dừng dung chốt chot lời loi lãi lai muốn muon ạ thôi thoi không khong cần can và va").split(" "));
+/**
+ * "Long BTC 1h on strength", "short SOL or NEAR, whichever fell more": no amount, and words an order does not have. Such a
+ * sentence may be an idea for a strategy, so the model reads it. It could not be placed anyway: an order needs its amount.
+ */
+function onlyOrderWords(rest: string, symbols: readonly string[], unsupported?: string): boolean {
+  const names = symbolWords(symbols);
+  return [...rest.normalize("NFC").toLowerCase().matchAll(/(?<![\p{L}\p{N}])\p{L}[\p{L}\p{N}']*/gu)].every(([w]) => ORDER_WORDS.has(w) || names.has(w) || w === unsupported?.toLowerCase());
 }
 
 /**

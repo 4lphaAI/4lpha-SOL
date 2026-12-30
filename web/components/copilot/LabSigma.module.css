@@ -1,0 +1,5 @@
+/* Twelve frames side by side, each 31 wide for 28 high. The height comes from where it stands. */
+.lab { --h: var(--lab-h, 56px); display: block; flex: none; width: calc(var(--h) * 31 / 28); height: var(--h); background: url("/pets/sigma/sigma-lab-sheet.webp") 0 0 / calc(var(--h) * 31 / 28 * 12) var(--h) no-repeat; }
+.works { animation: labFrames 1.2s steps(12) infinite; }
+@keyframes labFrames { to { background-position: calc(var(--h) * 31 / 28 * -12) 0; } }
+@media (prefers-reduced-motion: reduce) { .works { animation: none; } }

@@ -2,6 +2,7 @@
 // text written by code (buildAction in cards.ts, the agent card's Set up, the survey answers), so a
 // button click never changes the language.
 import type { ChatMessage } from "../llm";
+import { WALLET_PLACE } from "../lab/place";
 import { SURVEY_ANSWER_PREFIX } from "./survey";
 
 const CHOSEN_NOTE = /\n\[Chosen on the agent card: [^\]\n]*\]\s*$/;
@@ -19,7 +20,8 @@ const BUTTON_TEXTS: RegExp[] = [
 /** True for the fixed English text a UI button sends (not something the user typed). */
 export function isButtonPayload(text: string): boolean {
   const t = text.trim();
-  return t.startsWith(SURVEY_ANSWER_PREFIX) || BUTTON_TEXTS.some((re) => re.test(t));
+  // A pasted address alone has no language either.
+  return t === WALLET_PLACE || t.startsWith(SURVEY_ANSWER_PREFIX) || BUTTON_TEXTS.some((re) => re.test(t));
 }
 
 /**
@@ -46,11 +48,22 @@ const ENGLISH_WORDS = new Set(
   "the a an is are was what how why when which should can could do does i my me you it this that to of on in for and or with now buy sell long short show tell explain worth".split(" "),
 );
 
-/** Vietnamese (diacritics), English (ASCII with common English words), or null when code cannot tell. */
+/** Vietnamese typed without its accents: three of these words, none of which is an English one. */
+const UNACCENTED = new Set("khi neu thi duoi tren khung lenh gia nguong mua vao toi khong duoc nao nhieu nay cua minh trong mot voi va chien luoc giam tang lai".split(" "));
+
+/** Two words that are Vietnamese only next to each other ("cat lo 4%"): the pair counts as two of the three. */
+const UNACCENTED_PAIR = /\b(?:cat lo|dung lo|chot (?:loi|lai)|don bay|qua (?:ban|mua)|dong lenh|dong het|phien my|toi muon|muon mua|giup (?:toi|minh)|dieu kien|gap doi|chien luoc|khung gio|doi khung|chay thu|thu lai|vao lenh|bo di|them dieu)\b/g;
+/** "Long btc 100$ don bay 5", "thoi bo volume di": no English sentence has these. */
+const LEVERAGE = /\bdon bay (?:x ?)?\d|^(?:thoi )?bo (?:[a-z0-9]+ ){1,3}di$/i;
+
+/** Vietnamese (diacritics, or three common words without them), English (ASCII with common English words), or null when code cannot tell. */
 export function detectLanguage(text: string): "Vietnamese" | "English" | null {
   if (VIETNAMESE.test(text)) return "Vietnamese";
   if (!/^[\x00-\x7F]*$/.test(text)) return null;
+  if (LEVERAGE.test(text)) return "Vietnamese";
   const words = text.toLowerCase().match(/[a-z']+/g) ?? [];
+  const pairs = new Set(text.toLowerCase().match(UNACCENTED_PAIR) ?? []);
+  if (new Set(words.filter((w) => UNACCENTED.has(w))).size + 2 * pairs.size >= 3) return "Vietnamese";
   return words.some((w) => ENGLISH_WORDS.has(w)) ? "English" : null;
 }
 

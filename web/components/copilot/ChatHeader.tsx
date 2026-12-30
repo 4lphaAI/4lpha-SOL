@@ -4,19 +4,22 @@
 import WalletButton from "../wallet/WalletButton";
 import { WallpaperButton } from "../wallpaper/Wallpaper";
 import { XNavLink } from "../XNavLink";
+import { StratsNavLink } from "../StratsNavLink";
+import { NewBadge } from "../NewBadge";
 import { AppNavLink } from "../AppNavLink";
 
 const link = { display: "flex", alignItems: "center", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", textDecoration: "none" } as const;
 
-export function ChatHeader() {
+/** `active`: the pages of the strategies have the same frame as the chat. */
+export function ChatHeader({ active = "chat" }: { readonly active?: "chat" | "strats" }) {
   return (
     <header className="fl-header">
       <a href="/" aria-label="4lpha home" style={{ display: "flex", alignItems: "center", textDecoration: "none" }}>
         <img src="/assets/design/logo-wordmark.png" alt="4lpha" style={{ height: "24px", width: "auto", display: "block" }} />
       </a>
       <nav className="sol-hide-sm" aria-label="Main navigation" style={{ display: "flex", alignItems: "center", gap: "2px" }}>
-        <a href="/chat" className="fl-navlink fl-navlink--active" aria-current="page" style={{ ...link, color: "var(--brand)" }}>
-          Chat
+        <a href="/chat" className={`fl-navlink${active === "chat" ? " fl-navlink--active" : ""}`} aria-current={active === "chat" ? "page" : undefined} style={{ ...link, color: active === "chat" ? "var(--brand)" : "var(--text-muted)" }}>
+          Chat<NewBadge />
         </a>
         <a href="/" className="fl-navlink" style={{ ...link, color: "var(--text-muted)" }}>
           Marketplace
@@ -27,6 +30,7 @@ export function ChatHeader() {
         <a href="/agent" className="fl-navlink" style={{ ...link, color: "var(--text-muted)" }}>
           Account
         </a>
+        <StratsNavLink active={active === "strats"} />
         <XNavLink />
         <a href="https://docs.4lpha.tech/sol" target="_blank" rel="noopener noreferrer" className="fl-navlink" style={{ ...link, gap: "6px", color: "var(--text-muted)" }}>
           Docs

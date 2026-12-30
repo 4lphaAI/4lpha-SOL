@@ -48,6 +48,8 @@ describe('/mobile: the Android app release', () => {
       const src = readFileSync(join(WEB, h), 'utf8');
       // On the right of the header, out of the nav links, and next to the SOLANA button where there is one.
       expect(src.indexOf('<AppNavLink'), h).toBeGreaterThan(src.indexOf('</nav>'));
+      // The strategies of the wallet are one of the nav links, after Account.
+      expect(src, h).toMatch(/<StratsNavLink[^>]*\/>\s*<XNavLink \/>/);
       if (src.includes('fl-netbtn')) expect(src, h).toMatch(/<AppNavLink[^>]*\/>\s*(\{!publicView && )?<button type="button" className="fl-netbtn/);
     }
     expect(readFileSync(join(WEB, 'components/AppNavLink.tsx'), 'utf8')).toContain('href="/mobile"');

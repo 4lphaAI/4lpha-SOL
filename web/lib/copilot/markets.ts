@@ -7,6 +7,7 @@ import { cached } from "../market/cache";
 import { phoenixTickersFor, phoenixTradeMarkets } from "../market/phoenix";
 import { fixtureGet } from "../fixturePlane";
 import type { Market } from "../types";
+import { COINS, isMarket } from "@4lpha/strategy-engine";
 
 /** The Trade screen lists this many markets (app/api/market/markets/route.ts). */
 export const TRADE_MARKET_COUNT = 50;
@@ -173,6 +174,25 @@ const shared = (g.__copilotUniverse ??= createUniverseCache(loadPhoenixUniverse,
 export function liveUniverse(): Promise<MarketUniverse> {
   return shared.get();
 }
+
+/** Gold and stock markets are on Phoenix, but the market reading and chat orders cover crypto only. */
+export const outsideCrypto = (symbol: string): boolean => isMarket(symbol.toUpperCase()) && !(COINS as readonly string[]).includes(symbol.toUpperCase());
+
+/** Names people type for a market, used only when that market is in the live list. */
+export const NAME_ALIASES: Record<string, string> = {
+  solana: "SOL",
+  bitcoin: "BTC",
+  xbt: "BTC",
+  ether: "ETH",
+  ethereum: "ETH",
+  hyperliquid: "HYPE",
+  dogecoin: "DOGE",
+  ripple: "XRP",
+  cardano: "ADA",
+  chainlink: "LINK",
+  litecoin: "LTC",
+  zcash: "ZEC",
+};
 
 /** Symbols of the last good list, for code that cannot wait (the order parser's default). */
 export function knownSymbols(): string[] {

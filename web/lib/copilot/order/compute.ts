@@ -34,6 +34,7 @@ export type OrderErrorCode =
   | "missing_symbol"
   | "missing_side"
   | "missing_size"
+  | "missing_level"
   | "not_an_order"
   | "unsupported_market"
   | "number_not_from_user"

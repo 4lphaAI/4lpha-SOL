@@ -51,6 +51,25 @@ const sections: LegalSection[] = [
           recent chats in its local storage; you can delete chats in the app or by clearing your browser&apos;s site data.
         </p>
 
+        <h3>Strategies, simulations and 4lphaSim</h3>
+        <p>
+          When you simulate a strategy, we keep its rules and their earlier versions, the card from your chat with the words it
+          was built from, and the results of its simulation, together with your wallet address. While it runs, everyone can see
+          its name, your public name, its rules and what its simulation holds and does, in 4lphaSim, unless you turn on its Private
+          switch before you start it or at any time after. After it ends, its name and one line with its result stay on your
+          public page. A private or deleted strategy is not shown to anyone else. Strategies whose rules are those of a ready
+          strategy or of a copy are not listed. Your wallet address and the words of your chat are never shown there. We give
+          you a random public name, which you can change on the Account page. While you have a copy of a public strategy, we
+          keep that your wallet copied it, to count copies.
+        </p>
+        <p>
+          Where Sigma Lab is on in the web chat, you can paste the address of a wallet to see its trading habits. We then ask
+          Phoenix for the closed trades and the open positions of that address. There we take the address out of your message before
+          we store the message or send it to the AI model. We may miss one that is broken into many pieces. The trades stay in our servers&apos; memory for 10 minutes and the address for about an hour after you last used the chat,
+          and neither is written to disk. The figures of the report are kept with the chat. Your browser keeps the message as
+          you typed it.
+        </p>
+
         <h3>Demo Mode</h3>
         <p>
           A random session ID in a cookie, the wallet address you used, and your virtual balances, positions and orders. We
@@ -189,6 +208,10 @@ const sections: LegalSection[] = [
         <li>Sigma conversations on our server: 24 hours after the last message.</li>
         <li>Demo sessions: until 14 days without activity.</li>
         <li>Agent, operation and activity records: {LEGAL.recordRetention}.</li>
+        <li>
+          Strategies and simulations: until you delete them. What was public about them goes with them. Your public name: until
+          you delete your public profile.
+        </li>
         <li>Server logs: for the limited period our hosting provider keeps them.</li>
       </ul>
     ),
@@ -202,6 +225,7 @@ const sections: LegalSection[] = [
           <li>Disconnect your wallet or sign out at any time.</li>
           <li>Revoke an agent&apos;s permission and withdraw your funds at any time.</li>
           <li>Delete your Sigma chats in the app, or clear your browser&apos;s site data.</li>
+          <li>Make a strategy private or delete it on its page, and delete your public profile on the Account page.</li>
         </ul>
         <p>
           To ask for a copy of your data or for its deletion, email {LEGAL.contactEmail} with your wallet address. We may ask

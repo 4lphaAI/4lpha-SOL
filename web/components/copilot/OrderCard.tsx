@@ -9,6 +9,8 @@ type Props = {
   /** "placing" while the paper order request runs. */
   pending?: boolean;
   fullAccess?: boolean;
+  /** Full access: why this draft is not placed without a tap; null when it is (`whyOrderWaits`). */
+  waits?: string | null;
   disabled?: boolean;
   onPlace?: () => void;
   onClose?: (positionId: string) => void;
@@ -40,7 +42,7 @@ const STATUS: Record<OrderBlockData["status"], string> = {
 const BASE58_SIG = /^[1-9A-HJ-NP-Za-km-z]{64,90}$/;
 
 /** sigma.order@1: a chat order on the paper account. Every number comes from code, never from the model. */
-export function OrderCard({ data, pending, fullAccess, disabled, onPlace, onClose, review }: Props) {
+export function OrderCard({ data, pending, fullAccess, waits = null, disabled, onPlace, onClose, review }: Props) {
   const o = data.order;
   const sideTone = o?.side === "short" ? "loss" : "profit";
   const filledPos = data.fill ? data.account?.positions.find((p) => p.id === data.fill!.positionId) : undefined;
@@ -117,7 +119,8 @@ export function OrderCard({ data, pending, fullAccess, disabled, onPlace, onClos
             {live ? "Place live order" : "Place paper order"}
           </button>
         )}
-        {data.status === "draft" && fullAccess && !review && (
+        {data.status === "draft" && fullAccess && waits && <span className={styles.auto}>{waits}</span>}
+        {data.status === "draft" && fullAccess && !waits && !review && (
           <span className={styles.auto}>{live ? "Full access: placing on Phoenix with real funds" : "Full access: placing on the paper account"}</span>
         )}
         {sig && (

@@ -194,7 +194,7 @@ describe("order card and full access", () => {
     expect(d.status).toBe("draft");
     expect(d.order).toMatchObject({ symbol: "SOL", side: "long", leverage: "3" });
     expect(Number(d.order!.notionalUsdc)).toBeCloseTo(150, 0);
-    expect(pickAutoStep({ kind: "block", blockType: "order", version: 1, data: d }, "full-access", 0)).toEqual({ kind: "execute_order", orderId: "ord_44444444" });
+    expect(pickAutoStep({ kind: "block", blockType: "order", version: 1, data: d }, "full-access", 0, { freshOrder: "ord_44444444" })).toEqual({ kind: "execute_order", orderId: "ord_44444444" });
   });
 
   it("a number code cannot place stops the order instead of being dropped (no silent default leverage)", () => {
@@ -232,21 +232,21 @@ describe("order card and full access", () => {
   });
 
   it("full access auto-places a live draft only when the plane reports the delegation", () => {
-    const live = { orderId: "ord_aaaaaaaa", status: "draft", execution: "live", errors: [] };
+    const live = { orderId: "ord_aaaaaaaa", status: "draft", execution: "live", errors: [], autoPlace: true }, freshOrder = "ord_aaaaaaaa";
     const src = { kind: "block" as const, blockType: "order", version: 1, data: live };
-    expect(pickAutoStep(src, "full-access", 0)).toBeNull();
-    expect(pickAutoStep(src, "full-access", 0, { live: false })).toBeNull();
-    expect(pickAutoStep(src, "full-access", 0, { live: true })).toEqual({ kind: "execute_order", orderId: "ord_aaaaaaaa" });
-    expect(pickAutoStep(src, "manual", 0, { live: true })).toBeNull();
+    expect(pickAutoStep(src, "full-access", 0, { freshOrder })).toBeNull();
+    expect(pickAutoStep(src, "full-access", 0, { live: false, freshOrder })).toBeNull();
+    expect(pickAutoStep(src, "full-access", 0, { live: true, freshOrder })).toEqual({ kind: "execute_order", orderId: "ord_aaaaaaaa" });
+    expect(pickAutoStep(src, "manual", 0, { live: true, freshOrder })).toBeNull();
   });
 
   it("full access places a valid paper draft; manual and invalid drafts never auto-run", () => {
-    const draft = { orderId: "ord_33333333", status: "draft", execution: "paper", errors: [] };
-    expect(pickAutoStep({ kind: "block", blockType: "order", version: 1, data: draft }, "full-access", 0)).toEqual({ kind: "execute_order", orderId: "ord_33333333" });
-    expect(pickAutoStep({ kind: "block", blockType: "order", version: 1, data: draft }, "manual", 0)).toBeNull();
-    expect(pickAutoStep({ kind: "block", blockType: "order", version: 1, data: { ...draft, status: "invalid" } }, "full-access", 0)).toBeNull();
-    expect(pickAutoStep({ kind: "block", blockType: "order", version: 1, data: { ...draft, execution: "live" } }, "full-access", 0)).toBeNull();
-    expect(pickAutoStep({ kind: "block", blockType: "order", version: 1, data: { ...draft, status: "filled" } }, "full-access", 0)).toBeNull();
+    const draft = { orderId: "ord_33333333", status: "draft", execution: "paper", errors: [], autoPlace: true }, fresh = { freshOrder: "ord_33333333" };
+    expect(pickAutoStep({ kind: "block", blockType: "order", version: 1, data: draft }, "full-access", 0, fresh)).toEqual({ kind: "execute_order", orderId: "ord_33333333" });
+    expect(pickAutoStep({ kind: "block", blockType: "order", version: 1, data: draft }, "manual", 0, fresh)).toBeNull();
+    expect(pickAutoStep({ kind: "block", blockType: "order", version: 1, data: { ...draft, status: "invalid" } }, "full-access", 0, fresh)).toBeNull();
+    expect(pickAutoStep({ kind: "block", blockType: "order", version: 1, data: { ...draft, execution: "live" } }, "full-access", 0, fresh)).toBeNull();
+    expect(pickAutoStep({ kind: "block", blockType: "order", version: 1, data: { ...draft, status: "filled" } }, "full-access", 0, fresh)).toBeNull();
   });
 });
 

@@ -22,5 +22,5 @@
     "isolatedModules": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "scripts/funding-sponsor.ts", "scripts/paper-carry.ts", "scripts/probe-chain-trader.ts", "scripts/executor-smoke.ts", "scripts/carry-worker.ts", "scripts/grid-worker.ts", "scripts/dca-worker.ts", "scripts/regime-worker.ts", "scripts/grid-draft.ts", "scripts/agent-supervisor.ts", "scripts/lib/**/*.ts", "scripts/probe-regime-candles.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts", "scripts/funding-sponsor.ts", "scripts/paper-carry.ts", "scripts/probe-chain-trader.ts", "scripts/executor-smoke.ts", "scripts/carry-worker.ts", "scripts/grid-worker.ts", "scripts/dca-worker.ts", "scripts/regime-worker.ts", "scripts/grid-draft.ts", "scripts/agent-supervisor.ts", "scripts/lib/**/*.ts", "scripts/probe-regime-candles.ts", "scripts/strategy-backtest.ts", "scripts/lab-server.ts", "packages/strategy-engine/**/*.ts"]
 }

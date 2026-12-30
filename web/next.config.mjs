@@ -1,5 +1,5 @@
 export default {
-  transpilePackages: ["@4lpha/phoenix-manual"],
+  transpilePackages: ["@4lpha/phoenix-manual", "@4lpha/strategy-engine"],
   serverExternalPackages: ["@ellipsis-labs/rise"],
   devIndicators: false,
   // A detached Windows dev server otherwise opens a console for each short-lived Next worker.

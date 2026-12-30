@@ -265,7 +265,7 @@ export default class StopWithdrawScreen extends DCLogic {
 {" "}
 <div className="fl-modal__foot">
 {" "}
-<a href="/" className="fl-btn fl-btn--primary fl-btn--lg fl-btn--block" style={{ textDecoration: "none" }}>
+<a href="/?family=all" className="fl-btn fl-btn--primary fl-btn--lg fl-btn--block" style={{ textDecoration: "none" }}>
 {"Back to marketplace"}
 </a>
 {" "}

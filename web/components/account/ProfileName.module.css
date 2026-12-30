@@ -1,0 +1,18 @@
+/* A name in the page's own line, without a box around it. */
+.line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 28px; margin: 0; font: 600 15px/1.4 var(--font-sans); color: var(--ink-1); }
+.line b { font-weight: 600; overflow-wrap: anywhere; }
+.pen { display: inline-flex; padding: 4px; margin-left: -6px; border: 0; background: none; color: var(--ink-3); cursor: pointer; }
+.pen:hover { color: var(--ink-1); }
+.pen:focus-visible, .link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+.line input { width: 220px; max-width: 100%; height: 28px; padding: 0 2px; border: 0; border-bottom: 1px solid var(--line-3); border-radius: 0; background: none; color: var(--ink-1); font: 600 16px/1.4 var(--font-sans); outline: none; }
+.line input:focus, .line input:focus-visible { border-color: var(--brand); outline: none; box-shadow: none; }
+.line input[aria-invalid="true"] { border-color: var(--loss); }
+/* While it is changed, what it means and the rest stand under it. */
+form.line { max-width: 420px; }
+.link { padding: 0; border: 0; background: none; color: var(--brand); font: 600 13px/1.4 var(--font-sans); cursor: pointer; }
+.link:hover:not(:disabled) { text-decoration: underline; }
+.link:disabled { opacity: 0.5; cursor: default; }
+.link[data-quiet] { color: var(--ink-3); font-weight: 500; }
+.link[data-danger] { color: var(--loss); }
+form .note { flex-basis: 100%; }
+.note { font: 400 13px/1.5 var(--font-sans); color: var(--ink-3); }

@@ -123,6 +123,29 @@ describe("live drafts never take the side or the market from the model (ruling 1
     expect(d.order?.side).toBe("long");
   });
 
+  it("a stop or a target without a level is asked about on paper, never left out in silence", () => {
+    const model = { side: "long", symbol: "SOL", size: { value: "50", unit: "usd_margin" } };
+    for (const [text, fields] of [["long $50 SOL with a stop loss", ["stopLoss"]], ["long $50 SOL, stop and target please", ["stopLoss", "takeProfit"]], ["long $50 SOL, stop 5% and a target", ["takeProfit"]], ["mua $50 SOL có cắt lỗ nhé", ["stopLoss"]],
+      // A number that belongs to something else is no level.
+      ["long $50 SOL with a stop loss and 3x leverage", ["stopLoss"]], ["long $50 SOL cắt lỗ và đòn bẩy 3", ["stopLoss"]], ["long SOL with stop and $50", ["stopLoss"]],
+      ["long $50 SOL, don't forget the stop loss", ["stopLoss"]], ["long $50 SOL and don't skip the stop", ["stopLoss"]], ["long $50 SOL, never forget the stop", ["stopLoss"]], ["long 50$ SOL, đừng quên cắt lỗ", ["stopLoss"]],
+      ["long $50 SOL, never ever forget the stop loss", ["stopLoss"]], ["long $50 SOL, don't you forget the stop loss", ["stopLoss"]], ["long $50 SOL, never skip or forget the stop", ["stopLoss"]], ["long $50 SOL, I don't want the stop loss too tight", ["stopLoss"]], ["long $50 SOL, don't set the stop loss too close", ["stopLoss"]]] as const) {
+      const d = draft(text, model, "paper");
+      expect([text, d.status, d.errors.filter((e) => e.code === "missing_level").map((e) => e.field)]).toEqual([text, "invalid", fields]);
+      expect(draft(text, model, "live").status).toBe("invalid");
+    }
+    for (const text of ["long $50 SOL with no stop loss", "long $50 SOL, stop loss 5%", "mua $50 SOL không cần cắt lỗ", "long $50 SOL", "long $50 SOL, I don't need a stop loss", "long $50 SOL, skip the stop loss", "long $50 SOL, I want to skip the stop loss", "long $50 SOL, don't set a stop", "long $50 SOL stop loss off"]) expect([text, draft(text, model, "paper").status]).toEqual([text, "draft"]);
+    for (const text of ["long $50 SOL, don't forget the stop loss 5%", "long 50$ SOL, đừng quên cắt lỗ 5%"]) expect([text, draft(text, model, "paper").order?.stopPrice]).toEqual([text, draft("long $50 SOL, stop loss 5%", model, "paper").order?.stopPrice]);
+  });
+
+  it("the price of a way out is never the price of the entry", () => {
+    const model = { side: "long", symbol: "SOL", size: { value: "50", unit: "usd_margin" } };
+    for (const text of ["long $50 SOL, exit at 90", "long $50 SOL, close at 90", "long $50 SOL, get out at 60", "long $50 SOL, close my long at 90", "long $50 SOL, close the trade at 90", "long $50 SOL, close it all at 90", "long $50 SOL, take it off at 90", "long $50 SOL exit@90", "long $50 SOL, cut 50% at 60"]) { const d = draft(text, model, "paper"); expect([text, d.status, d.order]).toEqual([text, "invalid", null]); expect(JSON.stringify(d.errors), text).toMatch(/90|60|50/); }
+    for (const text of ["long $50 SOL at 60", "long $50 SOL @60", "long $50 SOL, buy the dump at 60"]) { const d = draft(text, model, "paper"); expect([text, d.order?.orderType, Number(d.order?.entryPrice)]).toEqual([text, "limit", 60]); }
+    for (const text of ["long $50 SOL, cut at 60", "long $50 SOL stops at 60"]) { const d = draft(text, model, "paper"); expect([text, d.status, d.order?.orderType, Number(d.order?.stopPrice)]).toEqual([text, "draft", "market", 60]); }
+  });
+  it("a stock market is not called missing from Phoenix", () => { const m = JSON.stringify(draft("short $50 NVDA", {}, "paper").errors); expect(m).toContain("stock or commodity market on Phoenix"); expect(m).not.toContain("not an active market"); });
+
   it("refuses a live draft from a question that names a side; the paper draft still shows the card", () => {
     for (const text of ["should I long $50 SOL x3?", "Long $50 SOL x3?", "what if I long $50 SOL x3"]) {
       const live = draft(text, { side: "long", symbol: "SOL" }, "live");

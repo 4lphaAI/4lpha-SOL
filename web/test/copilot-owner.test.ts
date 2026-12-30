@@ -35,6 +35,12 @@ describe("copilot owner binding", () => {
     expect(p.calls[0]!.headers.cookie).toBe(SESSION);
   });
 
+  it("a plane that does not answer is told from nobody being signed in", async () => {
+    const session: { walletAddress?: string | null; walletUnread?: boolean } = {};
+    for (const [p, unread] of [[plane("throw"), true], [plane({ status: 503 }), true], [plane({ status: 401 }), false], [plane({ status: 200, body: { data: { owner: OWNER } } }), false]] as const) { await bindCopilotOwner(req(SESSION), session, p.f); expect(session.walletUnread).toBe(unread); }
+    expect(session.walletAddress).toBe(OWNER);
+  });
+
   it("no session cookie, a refused session or a plane that does not answer is no owner", async () => {
     const none = plane({ status: 200, body: { data: { owner: OWNER } } });
     expect(await signedInOwner(req("a=1"), none.f)).toBeNull();

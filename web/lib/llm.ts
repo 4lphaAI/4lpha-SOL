@@ -1,6 +1,7 @@
 // One small LLM interface (provider is open decision 4). The default client speaks the OpenAI-compatible
 // chat completions format, which the Bankr LLM gateway serves at https://llm.bankr.bot/v1.
 // The key is read from the server environment at call time and never logged or returned.
+import { mockLab } from "./lab/mock";
 
 export type ChatRole = "system" | "user" | "assistant" | "tool";
 export type ToolCall = { id: string; name: string; arguments: string };
@@ -18,7 +19,8 @@ export interface LlmClient {
 
 /**
  * The only models the copilot may call. Fixed in code so neither a user nor a stray env value can switch
- * to an expensive model. claude-haiku-5.5 is the default (operator, 2026-12-08: 60 / 65 on the eval at
+ * to an expensive model. claude-haiku-5.5 comes first, whatever LLM_MODEL says (operator, 2026-12-29: a value left in the
+ * environment had put qwen first without anybody noticing). It was picked on the numbers (operator, 2026-12-08: 60 / 65 on the eval at
  * about 5.8 s a scenario, against qwen's 58 / 65 at 13.9 s; Bankr price 0.10 / 0.50 USD per 1M tokens).
  * qwen is the fallback when haiku is down. At most two calls per step.
  */
@@ -26,12 +28,26 @@ export const ALLOWED_MODELS = ["claude-haiku-5.5", "qwen3.8-flash"] as const;
 export type AllowedModel = (typeof ALLOWED_MODELS)[number];
 export const DEFAULT_MODEL: AllowedModel = "claude-haiku-5.5";
 
-/** Primary first, then the other allowed model. LLM_MODEL may only reorder them; anything else is ignored. */
-export function modelOrder(envModel: string | undefined): AllowedModel[] {
-  const wanted = envModel?.trim();
-  const primary = (ALLOWED_MODELS as readonly string[]).includes(wanted ?? "") ? (wanted as AllowedModel) : DEFAULT_MODEL;
+/** Haiku first, then the other allowed model. Only a live evaluation (SIGMA_LIVE_EVAL=1) may ask for another order. */
+export function modelOrder(wanted?: string): AllowedModel[] {
+  const primary = process.env.SIGMA_LIVE_EVAL === "1" ? ALLOWED_MODELS.find((m) => m === wanted?.trim()) ?? DEFAULT_MODEL : DEFAULT_MODEL;
   return [primary, ...ALLOWED_MODELS.filter((m) => m !== primary)];
 }
+
+/**
+ * Haiku 5.5 thinks before it answers unless told not to, and that counts as output. At 2,500 two of 677
+ * answers reached the limit on the live sentences (2026-12-24) and one ended in the middle of a word. Only what is used is paid.
+ */
+export const MAX_OUTPUT_TOKENS = 6000;
+/** An answer that hit the limit ends at its last whole line or sentence. Nothing is left of one that has none. */
+export function wholeLines(text: string): string {
+  // "The return was 12." may have been 12.5.
+  const cut = text.trimEnd().replace(/\S{0,40}\d[.,]$/, "").trimEnd(), ends = [...cut.matchAll(/[.!?][*_)\]"'”’]{0,4}(?=\s)|[。！？]|\n/g)].at(-1);
+  return /[.!?。！？][*_)\]"'”’]{0,4}$/.test(cut) ? cut : ends ? cut.slice(0, ends.index + ends[0].length).trimEnd() : "";
+}
+/** Not "try again": an order card of this very turn may stand above, and the same words would make a second one. */
+const CUT_SHORT = "The copilot's answer was cut short. If it showed a card, that card still stands; ask only for what is missing.";
+const isJson = (s: string): boolean => { try { JSON.parse(s || "{}"); return true; } catch { return false; } };
 
 export class LlmError extends Error {
   override name = "LlmError";
@@ -67,7 +83,7 @@ async function callModel(model: AllowedModel, key: string, baseUrl: string, mess
       headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
       body: JSON.stringify({
         model,
-        max_tokens: 2500,
+        max_tokens: MAX_OUTPUT_TOKENS,
         temperature: 0.3,
         messages: messages.map(toWire),
         tools: tools.map((t) => ({ type: "function", function: t })),
@@ -99,6 +115,14 @@ async function callModel(model: AllowedModel, key: string, baseUrl: string, mess
   const choice = json.choices?.[0];
   const msg = choice?.message;
   if (!msg) return { ok: false, fallback: true, message: "The copilot's model returned an empty answer." };
+  const cut = choice.finish_reason === "length" || choice.finish_reason === "max_tokens", content = cut ? wholeLines(msg.content ?? "") : (msg.content ?? "");
+  if (cut) {
+    // In production too: a cut answer is otherwise invisible. Counts only, never message content.
+    console.warn(`[llm] ${model} reached the output limit of ${MAX_OUTPUT_TOKENS}: tools=${msg.tool_calls?.length ?? 0} content=${(msg.content ?? "").length}`);
+    // Half a tool call would run with no fields at all. The other model would get the same long question, so it is not asked and paid as well.
+    if (msg.tool_calls?.some((t) => !t.function.arguments?.trim() || !isJson(t.function.arguments))) return { ok: false, fallback: false, message: CUT_SHORT };
+    if (!msg.tool_calls?.length && !content) return { ok: false, fallback: false, message: CUT_SHORT };
+  }
   if (process.env.NODE_ENV !== "production") {
     // Counts only: never message content.
     console.info(`[llm] ${model} finish=${choice?.finish_reason} tools=${(msg.tool_calls ?? []).map((t) => t.function.name).join(",") || 0} content=${(msg.content ?? "").length} usage=${JSON.stringify(json.usage ?? {})}`);
@@ -106,7 +130,7 @@ async function callModel(model: AllowedModel, key: string, baseUrl: string, mess
   return {
     ok: true,
     result: {
-      content: msg.content ?? "",
+      content,
       toolCalls: (msg.tool_calls ?? []).map((t) => ({ id: t.id, name: t.function.name, arguments: t.function.arguments || "{}" })),
     },
   };
@@ -138,8 +162,10 @@ export function openAiCompatibleClient(): LlmClient {
 export function mockClient(): LlmClient {
   let n = 0;
   return {
-    async chat(messages) {
+    async chat(messages, tools) {
       n++;
+      const lab = mockLab(messages, tools, `m${n}lab`);
+      if (lab) return lab;
       // Code-added system messages (the answer language) may follow the conversation.
       const last = messages.filter((m) => m.role !== "system").at(-1);
       const toolResults = messages.filter((m) => m.role === "tool").length;

@@ -13,6 +13,8 @@ export type SessionRecord = {
   windowStart?: number | null;
   /** Paper account and order drafts; validated on load (restoreOrderState). */
   orderState?: unknown;
+  /** Strategy cards of Sigma Lab; validated on load (restoreLab). */
+  labState?: unknown;
 };
 
 export interface SessionStore {

@@ -1,0 +1,5 @@
+.coin { flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-pill); background: var(--raised-3); color: var(--ink-2); font-family: var(--font-sans); font-weight: var(--weight-semibold); line-height: 1; }
+.row { display: inline-flex; align-items: center; }
+.row > * + * { margin-left: -5px; }
+.row > .coin { box-shadow: 0 0 0 2px var(--raised); }
+.row > i { margin-left: var(--space-2); font: normal var(--weight-medium) var(--text-xs) / 1 var(--font-sans); color: var(--ink-3); }

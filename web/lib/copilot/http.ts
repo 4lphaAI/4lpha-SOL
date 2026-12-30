@@ -6,6 +6,8 @@ const DAY_MS = 86_400_000;
 
 const buckets = new Map<string, { tokens: number; at: number }>();
 const daily = new Map<string, { count: number; day: number }>();
+const hourly = new Map<string, { at: number; count: number }[]>();
+const HOUR_MS = 3_600_000;
 
 /**
  * Keeps a table under MAX_KEYS without wiping it: drops expired entries first, then the least
@@ -50,6 +52,23 @@ export function spendDaily(key: string, now = Date.now()): void {
   daily.delete(key);
   daily.set(key, next);
   evict(daily, (v) => v.day !== day);
+}
+
+/** Spends `count` uses of a budget over the last 60 minutes, or none at all when they do not fit. */
+export function spendHourly(key: string, count: number, perHour: number, now = Date.now()): boolean {
+  const recent = (hourly.get(key) ?? []).filter((x) => now - x.at < HOUR_MS);
+  const ok = recent.reduce((n, x) => n + x.count, 0) + count <= perHour;
+  if (ok) recent.push({ at: now, count });
+  hourly.delete(key);
+  if (recent.length) hourly.set(key, recent);
+  evict(hourly, (v) => v.every((x) => now - x.at >= HOUR_MS));
+  return ok;
+}
+
+/** Gives back the latest spend of that size: the work was not done after all. */
+export function refundHourly(key: string, count: number): void {
+  const spent = hourly.get(key), at = spent?.findLastIndex((x) => x.count === count) ?? -1;
+  if (spent && at >= 0) spent.splice(at, 1);
 }
 
 /** Start of the next UTC day, when daily budgets reset. */
@@ -112,4 +131,5 @@ export function jsonError(status: number, message: string): Response {
 export function resetLimitsForTest(): void {
   buckets.clear();
   daily.clear();
+  hourly.clear();
 }

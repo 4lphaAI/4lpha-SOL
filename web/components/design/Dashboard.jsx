@@ -2,6 +2,8 @@
 import React from "react";
 import { WallpaperButton } from "../wallpaper/Wallpaper";
 import { XNavLink } from "../XNavLink";
+import { StratsNavLink } from "../StratsNavLink";
+import { NewBadge } from "../NewBadge";
 import { AppNavLink } from "../AppNavLink";
 import WalletButton from "../wallet/WalletButton";
 import TickerScreen from "./Ticker";
@@ -14,6 +16,7 @@ import { isAddress } from "@solana/kit";
 import { useDemo } from "../../lib/demo/client";
 import { looksLikeDemoAddress } from "../../lib/demo/address";
 import { ShareAccount } from "../account/PublicAccount";
+import { ProfileName } from "../account/ProfileName";
 
 export default function DashboardScreen() {
   const { address } = useWallet();
@@ -37,7 +40,7 @@ export default function DashboardScreen() {
 <nav className="sol-hide-sm" style={{ display: "flex", alignItems: "center", gap: "2px" }}>
 {" "}
 <a href="/chat" className="fl-navlink" style={{ display: "flex", alignItems: "center", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--text-muted)", textDecoration: "none" }}>
-{"Chat"}
+{"Chat"}<NewBadge />
 </a>
 {" "}
 <a href="/" className="fl-navlink" style={{ display: "flex", alignItems: "center", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--text-muted)", textDecoration: "none" }}>
@@ -52,6 +55,7 @@ export default function DashboardScreen() {
 {"Account"}
 </a>
 {" "}
+<StratsNavLink />
 <XNavLink />
 <a href="https://docs.4lpha.tech/sol" target="_blank" rel="noopener noreferrer" className="fl-navlink" style={{ display: "flex", alignItems: "center", gap: "6px", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--text-muted)", textDecoration: "none" }}>
 {"Docs"}
@@ -87,6 +91,7 @@ export default function DashboardScreen() {
 {" "}
 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
 {" "}
+<div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: "8px" }}>
 <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
 {" "}
 <h1 style={{ margin: "0", font: "700 26px/1.1 var(--font-sans)", letterSpacing: "-0.02em" }}>
@@ -96,6 +101,8 @@ export default function DashboardScreen() {
 {publicView ? <ReadOnlyBadge owner={owner} /> :
   <span className="sol-tag" style={{ height: "22px", padding: "0 8px", fontSize: "11px", color: "#FFFFFF", backgroundColor: "#3A3F43" }}>Main Phoenix account</span>}
 {" "}
+</div>
+{!publicView && !demoOn && owner && <ProfileName key={owner} />}
 </div>
 {" "}
 <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>

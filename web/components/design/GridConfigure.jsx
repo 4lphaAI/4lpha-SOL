@@ -14,6 +14,8 @@ import { backtestFor, gridPresets, pct as reportPct, readSetup } from "../../lib
 import { replayCatalog, replayFor } from "../../lib/marketplaceReplay";
 import { WallpaperButton } from "../wallpaper/Wallpaper";
 import { XNavLink } from "../XNavLink";
+import { StratsNavLink } from "../StratsNavLink";
+import { NewBadge } from "../NewBadge";
 import { AppNavLink } from "../AppNavLink";
 import { QuickGuideButton } from "../guide/QuickGuide";
 import WalletButton from "../wallet/WalletButton";
@@ -504,7 +506,7 @@ export default class GridConfigureScreen extends DCLogic {
 <nav className="sol-hide-sm" style={{ display: "flex", alignItems: "center", gap: "2px" }}>
 {" "}
 <a href="/chat" className="fl-navlink" style={{ display: "flex", alignItems: "center", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--text-muted)", textDecoration: "none" }}>
-{"Chat"}
+{"Chat"}<NewBadge />
 </a>
 {" "}
 <a href="/" className="fl-navlink fl-navlink--active" style={{ display: "flex", alignItems: "center", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--brand)", textDecoration: "none" }}>
@@ -519,6 +521,7 @@ export default class GridConfigureScreen extends DCLogic {
 {"Account"}
 </a>
 {" "}
+<StratsNavLink />
 <XNavLink />
 <a href="https://docs.4lpha.tech/sol" target="_blank" rel="noopener noreferrer" className="fl-navlink" style={{ display: "flex", alignItems: "center", gap: "6px", height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 13px/1 var(--font-sans)", color: "var(--text-muted)", textDecoration: "none" }}>
 {"Docs"}
@@ -554,7 +557,7 @@ export default class GridConfigureScreen extends DCLogic {
 {" "}
 <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
 {" "}
-<a href="/" className="fl-iconbtn fl-iconbtn--bordered" aria-label="Back to marketplace" style={{ textDecoration: "none" }}>
+<a href="/?family=all" className="fl-iconbtn fl-iconbtn--bordered" aria-label="Back to marketplace" style={{ textDecoration: "none" }}>
 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
 <path d="M14 7l-5 5 5 5" />
 </svg>

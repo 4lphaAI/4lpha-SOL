@@ -26,3 +26,6 @@ Thumbs.db
 scripts/gates/out/
 /web/.data/
 web/test/stress/REPORT.md
+
+# recorded public market data for the strategy engine (scripts/strategy-backtest.ts)
+/.strategy-data/

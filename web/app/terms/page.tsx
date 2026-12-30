@@ -170,6 +170,24 @@ const sections: LegalSection[] = [
     ),
   },
   {
+    id: "community",
+    title: "Simulations and 4lphaSim",
+    body: (
+      <>
+        <p>
+          Backtests and simulations use virtual USDC. No real funds move, and results do not predict what a strategy would do
+          with real funds. A strategy you simulate is public in 4lphaSim unless you turn on its Private switch. It is the work
+          of the user who made it: we do not check or recommend it, and its place in the list only reflects its simulated return.
+        </p>
+        <p>
+          While a strategy of yours is public, you allow us to show it and other users to copy its rules. They may keep, change
+          and publish their copy also after yours is private or deleted. Do not use a name that misleads, insults or belongs to someone else. We may
+          hide a strategy or replace a name at any time.
+        </p>
+      </>
+    ),
+  },
+  {
     id: "risks",
     title: "Risks you accept",
     body: (

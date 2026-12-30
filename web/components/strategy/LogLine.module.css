@@ -1,0 +1,5 @@
+.line { align-self: stretch; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-5); margin: 0; padding: var(--space-3) var(--space-5); border: var(--border-width) solid var(--line-1); border-radius: var(--radius-sm); font: 400 var(--text-xs) / 1.5 var(--font-sans); color: var(--ink-2); overflow-wrap: anywhere; }
+.was { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.was b { font: var(--weight-semibold) var(--text-xs) / 1.4 var(--font-mono); }
+.was b[data-tone="up"] { color: var(--profit); }
+.was b[data-tone="down"] { color: var(--loss); }

@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "@/components/ds/Icon";
 import { DRAFT_KEY, streamCopilot, type Handlers } from "@/lib/copilot/client";
 import type { AgentCardEvent, CopilotAction, HistoryCardEvent, NextStepsEvent, QuestionEvent, SignalCardEvent, StrategyCardEvent } from "@/lib/types";
@@ -24,15 +25,34 @@ import type { BriefBlockData } from "@/lib/copilot/brief";
 import type { PageContext, Surface } from "@/lib/copilot/page";
 import type { VerdictBlockData } from "@/lib/copilot/verdict";
 import { DeployCard, type DeployBlockData } from "./DeployCard";
+import { NewBadge } from "@/components/NewBadge";
+import { useLabKept } from "@/components/StratsNavLink";
+import { LAB_START, PROMPTS, READ_WALLET } from "@/lib/lab/prompts";
+import { LabSigma } from "./LabSigma";
 import { SigmaPet } from "./SigmaPet";
 import { useDemo } from "@/lib/demo/client";
 import { OrderCard } from "./OrderCard";
 import { SetupPickCard } from "./SetupPickCard";
 import { SignInCard } from "./SignInCard";
+import { LabCard, type LabTap } from "@/components/strategy/LabCard";
+import { LabPanel } from "@/components/strategy/LabPanel";
+import { LogLine } from "@/components/strategy/LogLine";
+import { SimList } from "@/components/strategy/SimList";
+import { isForeign } from "@/components/strategy/KeepBar";
+import { simRequest } from "@/components/strategy/simRequest";
+import { useWallet } from "@/lib/wallet/WalletProvider";
+import { WalletGate, type Stop } from "@/components/strategy/WalletGate";
+import type { Activity, SavedStrategies } from "@4lpha/strategy-engine";
+import { LabIdeas } from "@/components/strategy/LabIdeas";
+import { WalletCard } from "@/components/strategy/WalletCard";
+import type { WalletReport } from "@/lib/lab/habits";
+import type { LabIdeas as LabIdeasData } from "@/lib/lab/tools";
+import type { LabCardData } from "@/lib/lab/state";
+import { cardIn, cardShown, cardsIn, cutAfter, keyOf, pickedText, withCard, withKept, withMore, withOpened, withTap, withText } from "@/lib/lab/thread";
 import type { SetupBlockData } from "@/lib/copilot/setupChat";
 import type { ComputedOrder } from "@/lib/copilot/order/compute";
 import type { OrderBlockData } from "@/lib/copilot/order/handler";
-import { ACCESS_KEY, ACCESS_SKIP_CONFIRM_KEY, DEFAULT_ACCESS, MAX_AUTO_STEPS, parseAccessMode, pickAutoStep, readsAsQuestion, type AccessMode, type AutoSource, type AutoStep } from "@/lib/copilot/access";
+import { ACCESS_KEY, ACCESS_SKIP_CONFIRM_KEY, accessReducer, DEFAULT_ACCESS, MAX_AUTO_STEPS, parseAccessMode, pickAutoStep, readsAsQuestion, startAccess, whyOrderWaits, type AccessMode, type AutoSource, type AutoStep } from "@/lib/copilot/access";
 import { SECRET_WARNING, scrubClient } from "@/lib/copilot/scrub-client";
 import { LIVE_CAPS } from "@/lib/copilot/order/live-caps";
 import { REDACTED, scrubStored } from "@/lib/copilot/scrub-core";
@@ -66,16 +86,26 @@ export type Item =
   | { id: string; kind: "error"; text: string }
   /** Code-built: the browser removed a pasted secret before it was shown, saved or sent. */
   | { id: string; kind: "secret_warning"; text: string }
-  | { id: string; kind: "block"; namespace: string; blockType: string; version: number; data: unknown }
-  | { id: string; kind: "panel"; panelId: string; questions: PanelQuestion[]; answered?: string };
+  /** `turn`: on a strategy card, the message of the user that it belongs to (lib/lab/thread.ts). */
+  | { id: string; kind: "block"; namespace: string; blockType: string; version: number; data: unknown; turn?: string }
+  | { id: string; kind: "panel"; panelId: string; questions: PanelQuestion[]; answered?: string }
+  /** What a strategy card was before it changed, and what was picked on it. Written by code, never sent. */
+  | { id: string; kind: "lab_log"; card: string; text: string | null };
 
-type ModeId = "research" | "setup" | "mine";
+/** From this window width on the panel of a strategy has a place of its own next to the chat (copilot.css). */
+const LAB_WIDE = "(min-width: 1220px)";
+const onWide = (change: () => void) => { const m = matchMedia(LAB_WIDE); m.addEventListener("change", change); return () => m.removeEventListener("change", change); };
 
-/** The three entry modes on the empty screen. Each opens a short list of starter questions. */
-const MODES: Array<{ id: ModeId; icon: string; title: string; text: string; prompts: string[]; pet: import("@/lib/copilot/pet").PetState }> = [
+type ModeId = "research" | "setup" | "lab";
+
+/**
+ * What the empty screen offers. Each opens a short list of sample sentences; a tap puts one into the chat box, where it can
+ * be changed, and only Send sends it (operator, 2026-12-29: a tap that sent at once invited spam). `lab` is there where the
+ * server has Sigma Lab on.
+ */
+const MODES: Array<{ id: ModeId; title: string; text: string; prompts: readonly string[]; pet: import("@/lib/copilot/pet").PetState }> = [
   {
     id: "research",
-    icon: "activity",
     pet: "review",
     title: "Learn",
     text: "How agents work, past funding, costs.",
@@ -87,19 +117,17 @@ const MODES: Array<{ id: ModeId; icon: string; title: string; text: string; prom
   },
   {
     id: "setup",
-    icon: "activate",
     pet: "running",
     title: "Set up",
-    text: "Pick an agent and market. You sign.",
-    prompts: ["Set up Arbitrage on SOL", "Grid outcomes on BTC", "How does Smart Switch pick?"],
+    text: "Set up an agent, check yours, stop and withdraw.",
+    prompts: ["Set up Arbitrage on SOL", "Grid outcomes on BTC", "How does Smart Switch pick?", "How is my agent doing?", "Why is it holding?", "Stop and withdraw"],
   },
   {
-    id: "mine",
-    icon: "wallet",
+    id: "lab",
     pet: "waving",
-    title: "My agent",
-    text: "Status, positions, stop and withdraw.",
-    prompts: ["How is my agent doing?", "Why is it holding?", "Stop and withdraw"],
+    title: "Sigma Lab",
+    text: "Your own strategy in words, on virtual USDC at live prices.",
+    prompts: [...PROMPTS.en, LAB_START[0], READ_WALLET],
   },
 ];
 
@@ -168,6 +196,12 @@ type Props = {
   sessionId: string;
   initialItems?: Item[];
   initialQuestion?: string;
+  /** A saved strategy to put on a card; without a version, the card of it that is in this chat. `turn` counts up when it is asked for again. */
+  openStrategy?: { id: string; version: number | null; turn?: number };
+  /** It was taken up, so that the page does not ask for it again when this chat comes back. */
+  onOpened?: () => void;
+  /** Where the panel of a strategy stands: next to the chat. Without it the panel covers the chat it belongs to. */
+  panelSlot?: HTMLElement | null;
   /** Quick-start chips shown above the input when the chat is empty (panel mode). */
   suggestions?: string[];
   onItems?: (items: Item[]) => void;
@@ -200,7 +234,7 @@ type Props = {
   onReviewOrder?: (order: ComputedOrder, opts?: { autoSign?: boolean }) => void;
 };
 
-export function Copilot({ sessionId, initialItems = [], initialQuestion = "", suggestions = [], onItems, onBusyChange, onHasMessages, newChatRef, sendRef, placeholder, minimalHome = false, inline = false, page, surface, onUserSend, intercept, onReviewOrder }: Props) {
+export function Copilot({ sessionId, initialItems = [], initialQuestion = "", openStrategy, onOpened, panelSlot, suggestions = [], onItems, onBusyChange, onHasMessages, newChatRef, sendRef, placeholder, minimalHome = false, inline = false, page, surface, onUserSend, intercept, onReviewOrder }: Props) {
   const surfaceRef = useRef<Surface>(surface ?? (inline ? "panel" : "full"));
   surfaceRef.current = surface ?? (inline ? "panel" : "full");
   const router = useRouter();
@@ -209,6 +243,15 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
   const [busy, setBusy] = useState(false);
   // Free messages left in this guest session, from the server (null until the first answer).
   const [mode, setMode] = useState<ModeId | null>(null);
+  /** The strategy card or ready strategy that waits for the server, and what its button says meanwhile. */
+  const [labWorking, setLabWorking] = useState<{ id: string; label: string } | null>(null);
+  const [labOn, setLabOn] = useState(false), [simOn, setSimOn] = useState(false), [listOn, setListOn] = useState(false);
+  /** A card is being saved or started: it does not change under it. */
+  const [keeping, setKeeping] = useState(false);
+  /** The card in the panel when it is not the last one of the chat, and whether the panel is open. "auto": where it has a place of its own next to the chat. */
+  const [labId, setLabId] = useState<string | null>(null), [labPanel, setLabPanel] = useState<"auto" | "open" | "closed">("auto");
+  /** Simulate was pressed on a card in the chat: the panel starts it. */
+  const [labStart, setLabStart] = useState<string | null>(null);
   const [hoveredMode, setHoveredMode] = useState<ModeId | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
@@ -223,7 +266,8 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
     onUserSendRef.current = onUserSend;
   });
   // Access mode: manual by default; full access takes code-built setup steps without a click.
-  const [access, setAccess] = useState<AccessMode>(() => readAccess());
+  // With it, the one order card that may be placed without a tap: the first of the message that was just sent.
+  const [{ mode: access, freshOrder }, accessEvent] = useReducer(accessReducer, undefined, () => startAccess(readAccess()));
   const [confirmFull, setConfirmFull] = useState(false);
   const [skipConfirmTick, setSkipConfirmTick] = useState(false);
   // Inline (page panel): the access mode is a small menu that opens upward from the composer bar.
@@ -248,9 +292,11 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
   // reporting the owner's account delegated to their Sigma key; otherwise orders stay on paper.
   const [liveStatus, setLiveStatus] = useState<{ enabled: boolean; delegated: boolean }>({ enabled: false, delegated: false });
   const liveOn = access === "full-access" && liveStatus.enabled && liveStatus.delegated;
-  const demoOn = useDemo().status === "on";
+  const demoStatus = useDemo().status, demoOn = demoStatus === "on", demoOff = demoStatus === "off";
   const autoStepsRef = useRef(0);
   const autoHandledRef = useRef<Set<string>>(new Set());
+  /** Numbers the answers of this chat, so that an order card is known by the message it belongs to (accessReducer). */
+  const runIdRef = useRef(0);
 
   // Tracking active step group and sources for the current turn.
   const activeGroupIdRef = useRef<string | null>(null);
@@ -277,7 +323,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
   }, [items, onHasMessages]);
 
   const changeAccess = (next: AccessMode) => {
-    setAccess(next);
+    accessEvent({ type: "mode", mode: next });
     setConfirmFull(false);
     autoStepsRef.current = 0;
     try {
@@ -336,6 +382,14 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [confirmFull]);
 
+  // Sigma Lab shows only where the server has it on. What was so on the last page is taken until the answer comes.
+  const labSeen = useLabKept(), labHere = labOn || labSeen;
+  useEffect(() => {
+    let alive = true;
+    void fetch("/api/lab").then(async (r) => (r.ok ? ((await r.json()) as { data?: { enabled?: boolean; simulations?: boolean; community?: boolean } }) : null)).then((j) => { if (alive) { setLabOn(j?.data?.enabled === true); setSimOn(j?.data?.simulations === true); setListOn(j?.data?.community === true); } }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
   // Leaving the session (switch, new chat, unmount) stops a running turn.
   useEffect(() => () => abortRef.current?.abort(), []);
 
@@ -344,9 +398,9 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
       xs.map((x) => (x.id === id && x.kind === "step_group" ? { ...x, open: !x.open } : x)),
     );
 
-  const handlers = useCallback((): Handlers => {
+  const handlers = useCallback((runId: number | null = null): Handlers => {
     return {
-      text: (t) => setItems((xs) => [...xs, { id: nextId(), kind: "assistant", text: t }]),
+      text: (t) => setItems((xs) => withText(xs, { id: nextId(), kind: "assistant", text: t })),
 
       toolStart: (label) => {
         const startedAt = Date.now();
@@ -419,10 +473,14 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
             return;
           }
         }
-        setItems((xs) => [
-          ...xs,
-          { id: nextId(), kind: "block", namespace: ev.namespace, blockType: ev.blockType, version: ev.version, data: ev.data },
-        ]);
+        if (ev.blockType === "order") accessEvent({ type: "order", orderId: (ev.data as OrderBlockData).orderId, run: runId });
+        if (ev.blockType === "lab_card" && ev.version === 1) {
+          // The card Sigma talks about is the one on show.
+          setLabId(null);
+          setItems((xs) => withCard(xs, ev.data as LabCardData, nextId()));
+          return;
+        }
+        setItems((xs) => [...xs, { id: nextId(), kind: "block", namespace: ev.namespace, blockType: ev.blockType, version: ev.version, data: ev.data }]);
       },
     };
   }, []);
@@ -466,10 +524,12 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
       activeGroupIdRef.current = null;
       turnStartRef.current = Date.now();
       turnSourcesRef.current = [];
+      const runId = ++runIdRef.current;
+      accessEvent({ type: "run", path, run: runId });
       setBusy(true);
       try {
         // signInCard: this chat draws the Sign in card (SignInCard.tsx), so Sigma may point to it.
-        await streamCopilot(path, { ...(body as object), surface: surfaceRef.current, signInCard: true, ...(pageRef.current ? { page: pageRef.current } : {}) }, handlers(), ac.signal);
+        await streamCopilot(path, { ...(body as object), surface: surfaceRef.current, signInCard: true, labCards: true, ...(pageRef.current ? { page: pageRef.current } : {}) }, handlers(runId), ac.signal);
         flushTurn(false);
       } catch {
         if (!ac.signal.aborted) handlers().error("The connection dropped. Try again.");
@@ -489,6 +549,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
     ac.abort();
     // Stop also ends the automatic chain until the user sends again.
     autoStepsRef.current = MAX_AUTO_STEPS;
+    accessEvent({ type: "forget" });
     flushTurn(true);
     setItems((xs) => [
       ...xs.map((x) => (x.kind === "status" && !x.done ? { ...x, done: true } : x)),
@@ -630,7 +691,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
     const userOrdinal = items.slice(0, messageIndex).filter((x) => x.kind === "user").length;
     const target = items[messageIndex];
     const originalText = target && target.kind === "user" ? target.text : "";
-    setItems((xs) => [...xs.slice(0, messageIndex + 1).map((x) => (x.id === itemId && x.kind === "user" ? { ...x, text: t } : x)), ...warning]);
+    setItems((xs) => [...cutAfter(xs, messageIndex).map((x) => (x.id === itemId && x.kind === "user" ? { ...x, text: t } : x)), ...warning]);
     void run("/api/copilot/edit", { sessionId, userOrdinal, originalText, text: t });
   };
 
@@ -649,13 +710,18 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
 
   const placeOrder = async (orderId: string) => {
     setPlacing(orderId);
+    const failed = (text: string) => {
+      // There is one automatic attempt: from here on the card says that it waits, not that it is being placed.
+      accessEvent({ type: "forget" });
+      handlers().error(text);
+    };
     try {
       const res = await fetch("/api/copilot/order", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessionId, action: "execute", orderId }) });
       const json = (await res.json()) as { data?: OrderBlockData; error?: { message: string } };
       if (json.data) updateOrder(orderId, () => json.data!);
-      else handlers().error(json.error?.message ?? "The order could not be placed. Try again.");
+      else failed(json.error?.message ?? "The order could not be placed. Try again.");
     } catch {
-      handlers().error("The order could not be placed. Try again.");
+      failed("The order could not be placed. Try again.");
     } finally {
       setPlacing(null);
     }
@@ -674,6 +740,69 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
       handlers().error("The position could not be closed.");
     }
   };
+
+  /** One tap on a strategy card: ids go out, the whole card comes back. */
+  const labPost = async (body: Record<string, unknown>): Promise<{ card?: LabCardData; stale?: boolean; activity?: Activity | null; error?: string; gone?: boolean }> => {
+    try {
+      const res = await fetch("/api/lab", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessionId, ...body }) });
+      const json = (await res.json()) as { data?: { card?: LabCardData; stale?: boolean; activity?: Activity | null }; error?: { code?: string; message: string } };
+      return json.data ?? { error: json.error?.message ?? "That did not work. Try again.", gone: json.error?.code === "not_found" };
+    } catch {
+      return { error: "That did not work. Try again." };
+    }
+  };
+  const labTap = async (card: LabCardData, tap: LabTap, again = false) => {
+    if (!again && (labWorking || keeping)) return;
+    setLabWorking({ id: keyOf(card), label: "Changing…" });
+    const got = await labPost({ card: card.id, list: card.list, version: card.version, ...tap });
+    setLabWorking(null);
+    // The server has let go of this chat, but the strategy is saved: it comes back from there instead of standing here dead.
+    if (got.gone && !again && card.saved?.strategy && card.saved.version === card.version) {
+      await openSaved({ id: card.saved.strategy, version: card.version }, tap);
+      return;
+    }
+    setItems((xs) => withTap(xs, card, got, pickedText(card, tap), { log: nextId(), card: nextId() }));
+  };
+  /** A card that was saved or simulated: the same card with where it is kept. */
+  const labKept = (card: LabCardData) => setItems((xs) => withKept(xs, card));
+  const showCard = (card: LabCardData) => { setLabId(keyOf(card)); setLabPanel("open"); };
+  const labUse = async (template: string) => {
+    if (labWorking) return;
+    setLabWorking({ id: template, label: "Opening…" });
+    const { card, error } = await labPost({ action: "use", template });
+    if (card) setItems((xs) => withCard(xs, card, nextId()));
+    else handlers().error(error ?? "That did not work. Try again.");
+    setLabWorking(null);
+  };
+
+  const [opening, setOpening] = useState<{ what: { id: string; version: number; back?: true }; at: Stop | "working"; /** What was pressed on the card that has to come back first. */ tap?: LabTap } | null>(null), openedTurn = useRef<string | null>(null);
+  /** `tap`: the server let go of the card it was pressed on, so the card is fetched again and the tap follows. */
+  const openSaved = async (x: { id: string; version: number; /** Earlier rules, as a change that is not saved yet. */ back?: true }, tap?: LabTap): Promise<void> => {
+    const here = x.back ? undefined : cardsIn(items).findLast((d) => d.saved?.strategy === x.id && d.version === x.version && d.saved.version === x.version);
+    if (here && !tap) { setOpening(null); showCard(here); return; }
+    setOpening({ what: x, at: "working", tap });
+    const got = await simRequest<{ card: LabCardData; said: string | null }>(`/api/lab/strategies/${x.id}`, { body: { sessionId, ...(x.back ? { back: x.version } : {}) }, wallet: null });
+    if (got.code === "sign_in" || got.code === "demo") { setOpening({ what: x, at: got.code, tap }); return; }
+    setOpening(null);
+    // Once is enough: a reload of this page is a new chat.
+    if (location.pathname === "/chat" && location.search) window.history.replaceState(null, "", location.pathname);
+    if (got.code !== undefined) { handlers().error(got.message); return; }
+    const { card, said } = got.data;
+    setItems((xs) => withOpened(xs, card, said, { user: nextId(), card: nextId() }));
+    showCard(card);
+    // Not when the strategy was edited meanwhile: it would change rules that were not on screen.
+    if (tap && card.version === x.version) await labTap(card, tap, true);
+  };
+  const openKey = openStrategy ? `${openStrategy.id} ${openStrategy.version} ${openStrategy.turn ?? 0}` : null;
+  useEffect(() => {
+    if (!openStrategy || openedTurn.current === openKey) return;
+    openedTurn.current = openKey;
+    const { id, version } = openStrategy, here = cardsIn(items).findLast((d) => d.saved?.strategy === id);
+    if (version !== null) void openSaved({ id, version });
+    else if (here) showCard(here);
+    onOpened?.();
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once for each time it is asked for
+  }, [openKey]);
 
   const deploy = (card: StrategyCardEvent) => {
     try {
@@ -730,6 +859,12 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
       }
     }
     void send(text);
+  };
+
+  /** A sample sentence goes into the chat box, with the cursor at its end. The user sends it. */
+  const fill = (text: string) => {
+    setInput(text);
+    requestAnimationFrame(() => { const box = inputRef.current; box?.focus(); box?.setSelectionRange(text.length, text.length); });
   };
 
   // A page button outside the chat ("Ask Copilot" on a strategy card) asks through this.
@@ -789,6 +924,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
   };
 
   const runAutoStep = (step: AutoStep) => {
+    const liveStep = step.kind === "execute_order" && items.some((x) => x.kind === "block" && x.blockType === "order" && (x.data as OrderBlockData).orderId === step.orderId && (x.data as OrderBlockData).execution === "live");
     const label =
       step.kind === "send"
         ? `Full access: continued with "${step.text}"`
@@ -797,7 +933,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
           : step.kind === "execute_order"
             ? onReviewOrder
               ? "Full access: filled the Manual ticket and asked your wallet for your signature"
-              : liveOn
+              : liveStep
               ? "Full access: placing your live order on Phoenix"
               : "Full access: placing your order on the paper account"
             : "Full access: opening the next page";
@@ -827,7 +963,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
             ? { kind: "block", blockType: it.blockType, version: it.version, data: it.data }
             : null;
       if (!source) continue;
-      const step = pickAutoStep(source, access, autoStepsRef.current, { live: liveOn });
+      const step = pickAutoStep(source, access, autoStepsRef.current, { live: liveOn, freshOrder });
       if (!step) continue;
       autoStepsRef.current += 1;
       runAutoStep(step);
@@ -837,12 +973,58 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
 
 
 
+  const lab = cardShown(items, labId);
+  // How often the rules on show would have traded lately. It comes after the card, once for each version of it.
+  const counted = useRef(new Set<string>()), toCount = lab && lab.locked === null && !lab.activity && !busy && labWorking === null ? lab : null;
+  useEffect(() => {
+    const key = toCount && `${keyOf(toCount)} ${toCount.version}`;
+    if (!key || counted.current.has(key)) return;
+    counted.current.add(key);
+    void labPost({ action: "activity", card: toCount.id, list: toCount.list, version: toCount.version }).then(({ activity }) => { if (activity) setItems((xs) => withMore(xs, toCount, { activity })); });
+  });
+  const labHide = (card: LabCardData, on: boolean) => setItems((xs) => withMore(xs, card, { hide: on }));
+  const wide = useSyncExternalStore(onWide, () => matchMedia(LAB_WIDE).matches, () => true), beside = Boolean(panelSlot) && wide;
+  // Without a place of its own the panel covers the chat, so there it waits to be opened.
+  const panelOpen = lab !== null && labPanel !== "closed" && (labPanel === "open" || beside), overRef = useRef<HTMLDivElement>(null);
+  const { address } = useWallet(), otherWallet = (d: LabCardData) => isForeign(d.saved, demoOff ? address : null, !demoOff);
+  const panel = lab && panelOpen ? (
+    <div className="lab-over" ref={overRef} onClick={(e) => { if (e.target === e.currentTarget && !beside) setLabPanel("closed"); }}>
+      <BlockBoundary blockRef="sigma.lab_panel@1">
+      <LabPanel
+        key={keyOf(lab)}
+        data={lab}
+        working={labWorking?.id === keyOf(lab) ? labWorking.label : null}
+        disabled={busy || labWorking !== null || keeping}
+        onTap={(tap) => void labTap(lab, tap)}
+        onClose={() => setLabPanel("closed")}
+        keeping={simOn ? { sessionId, listed: !inline && onItems !== undefined, onWorking: setKeeping, onCard: labKept, onVersion: (x) => void openSaved({ ...x, back: true }), onLatest: (x) => void openSaved(x), start: labStart === keyOf(lab), onStarted: () => setLabStart(null), ...(listOn ? { onHide: (on: boolean) => labHide(lab, on) } : {}) } : undefined}
+      />
+      </BlockBoundary>
+    </div>
+  ) : null;
+
   const empty = items.length === 0;
   const followUps = busy ? [] : followUpPrompts(items, suggestions);
   const tabHint = followUps.length > 0 && (!input.trim() || followUps.some((f) => f.toLowerCase().startsWith(input.trim().toLowerCase()) && f !== input) || followUps.includes(input)) ? (followUps.includes(input) && followUps.length > 1 ? "next suggestion" : "use suggestion") : null;
 
+  // Over the chat or over a page it closes like a dialog; next to the chat it stays.
+  const covering = panelOpen && !beside;
+  useEffect(() => {
+    if (!covering) return;
+    // The keyboard goes into it, and back to where it was afterwards.
+    const from = document.activeElement;
+    overRef.current?.querySelector<HTMLElement>("[data-lab-panel]")?.focus();
+    // Before the window it may lie in, so that one press closes one thing; a dialog above it goes first.
+    const onEsc = (e: globalThis.KeyboardEvent) => { if (e.key !== "Escape" || document.querySelector(".fl-scrim, .sw-access-modal")) return; e.stopPropagation(); setLabPanel("closed"); };
+    window.addEventListener("keydown", onEsc, true);
+    return () => { window.removeEventListener("keydown", onEsc, true); if (from instanceof HTMLElement && from.isConnected) from.focus(); };
+  }, [covering]);
+
+  const openingLine = opening && (opening.at === "working" ? <p role="status">Opening your strategy…</p> : <WalletGate stop={opening.at} why="to open this strategy" onSignedIn={() => void openSaved(opening.what, opening.tap)} />);
+
   return (
     <section className={`cp${inline ? " cp--inline" : ""}`} aria-label="Sigma copilot">
+      {panel && (panelSlot ? createPortal(panel, panelSlot) : panel)}
       <div className="cp__list" ref={listRef} aria-live="polite">
         {empty && minimalHome ? (
           <div className="sw-mini-home">
@@ -857,7 +1039,8 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
                 <span className="sw-home__dot" aria-hidden="true" />
               </span>
               <div className="sw-home__text">
-                <h1 className="sw-home__title">Your Perps Desk on Solana.</h1>
+                <h1 className="sw-home__title">Your Perps Desk on Solana</h1>
+                {labHere && <p className="sw-home__lede">Create your simulated strategy</p>}
               </div>
             </div>
 
@@ -869,26 +1052,28 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
                   <div className={`sw-prompts sw-prompts--full sw-mode--${m.id}`} role="region" aria-label={`${m.title} questions`}>
                     <div className="sw-prompts__head">
                       <span className="sw-prompts__title">
-                        <SigmaPet state={m.pet} size={28} animate={false} />
+                        {m.id === "lab" ? <span className="sw-prompts__lab"><LabSigma /></span> : <SigmaPet state={m.pet} size={28} animate={false} />}
                         {m.title}
                       </span>
                       <button type="button" className="sw-iconbtn" aria-label="Back" onClick={() => setMode(null)}>
                         <Icon name="close" size={14} />
                       </button>
                     </div>
-                    <span className="sw-prompts__hint">Tap a question to start</span>
+                    <span className="sw-prompts__hint">Tap one to put it in the chat box. Change it as you like, then send.</span>
                     {m.prompts.map((p) => (
-                      <button key={p} type="button" className="sw-prompt" onClick={() => sendFromUser(p)}>
-                        {p}
-                        <Icon name="arrow-right" size={14} />
+                      <button key={p} type="button" className="sw-prompt" onClick={() => fill(p)}>
+                        {p === READ_WALLET ? "Read the trading habits of a wallet" : p}
+                        <Icon name="plus" size={14} />
                       </button>
                     ))}
                   </div>
                 );
               })()
             ) : (
-            <div className="sw-modes">
-              {MODES.map((m) => (
+            <>
+            {openingLine}
+            <div className={`sw-modes${labHere ? "" : " sw-modes--two"}`}>
+              {MODES.filter((m) => m.id !== "lab" || labHere).map((m) => (
                   <button
                     key={m.id}
                     type="button"
@@ -901,23 +1086,24 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
                   >
                     <span className="sw-mode__glow" aria-hidden="true" />
                     <span className="sw-mode__art" aria-hidden="true">
-                      <SigmaPet
+                      {m.id === "lab" ? <LabSigma works={hoveredMode === m.id} /> : <SigmaPet
                         state={hoveredMode === m.id ? m.pet : "idle"}
                         size={132}
                         animate={hoveredMode === m.id}
-                      />
+                      />}
                     </span>
                     <span className="sw-mode__content">
-                      <span className="sw-mode__title">{m.title}</span>
+                      <span className="sw-mode__title">{m.title}{m.id === "lab" && <NewBadge title />}</span>
                       <span className="sw-mode__text">{m.text}</span>
                     </span>
                   </button>
               ))}
             </div>
+            </>
             )}
           </div>
         ) : (
-          items.map((it) => {
+          items.map((it, at) => {
             switch (it.kind) {
               case "user":
                 return (
@@ -1086,12 +1272,32 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
                     {bkey === "brief@1" && <MarketBriefCard data={it.data as BriefBlockData} disabled={busy} onAction={act} />}
                     {bkey === "deploy@1" && <DeployCard data={it.data as DeployBlockData} />}
                     {bkey === "setup@1" && <SetupPickCard data={it.data as SetupBlockData} />}
+                    {bkey === "lab_card@1" && (
+                      <LabCard
+                        data={cardIn(it)!}
+                        working={labWorking?.id === keyOf(cardIn(it)!) ? labWorking.label : null}
+                        disabled={busy || labWorking !== null || keeping}
+                        shown={panelOpen && lab !== null && keyOf(lab) === keyOf(cardIn(it)!)}
+                        foreign={otherWallet(cardIn(it)!)}
+                        onTap={(tap) => void labTap(cardIn(it)!, tap)}
+                        onOpen={() => showCard(cardIn(it)!)}
+                        onKeep={simOn ? () => { showCard(cardIn(it)!); setLabStart(keyOf(cardIn(it)!)); } : undefined}
+                        onHide={simOn && listOn ? (on) => labHide(cardIn(it)!, on) : undefined}
+                      />
+                    )}
+                    {bkey === "lab_ideas@1" && <LabIdeas data={it.data as LabIdeasData} disabled={busy || labWorking !== null} onUse={(id) => void labUse(id)} onPrompt={fill} />}
+                    {bkey === "lab_wallet@1" && <WalletCard data={it.data as WalletReport} />}
+                    {bkey === "lab_sims@1" && ("stop" in (it.data as object)
+                      // Signing in asks the last question again: an older one is answered on its page.
+                      ? items.slice(at + 1).some((x) => x.kind === "user") ? <a className="fl-btn fl-btn--secondary fl-btn--sm" style={{ alignSelf: "flex-start" }} href="/sim">Open your strategies</a> : <WalletGate stop={(it.data as { stop: Stop }).stop} why="to see your strategies" onSignedIn={retry} onPressOnly />
+                      : <SimList data={it.data as SavedStrategies} />)}
                     {bkey === "sign_in@1" && <SignInCard disabled={busy} onSignedIn={retry} />}
                     {bkey === "order@1" && (
                       <OrderCard
                         data={it.data as OrderBlockData}
                         pending={placing === (it.data as OrderBlockData).orderId}
                         fullAccess={access === "full-access"}
+                        waits={whyOrderWaits(it.data as OrderBlockData, { live: liveOn, freshOrder })}
                         disabled={busy}
                         onPlace={() => void placeOrder((it.data as OrderBlockData).orderId)}
                         onClose={(positionId) => void closePaperPosition((it.data as OrderBlockData).orderId, positionId)}
@@ -1101,6 +1307,8 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
                   </BlockBoundary>
                 );
               }
+              case "lab_log":
+                return <LogLine key={it.id} log={it} />;
               case "panel":
                 return (
                   <MultiQuestionPanel
@@ -1123,6 +1331,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
             }
           })
         )}
+        {!empty && openingLine}
         {busy && (
           <div className="cp__working" role="status">
             <SigmaPet state="running" size={26} />
@@ -1148,7 +1357,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
             <h2 id="sw-access-title" className="sw-access-confirm__title">
               Turn on full access
             </h2>
-            <p>Sigma places the orders you type, with no confirmation step.</p>
+            <p>Sigma places plain orders you type, with no confirmation step. An order it does not fully understand waits for you.</p>
             <p className="sw-access-confirm__note">
               {liveStatus.enabled && liveStatus.delegated
                 ? `Real funds on Phoenix, any active market. Up to ${LIVE_CAPS.maxMarginUsdc} USDC margin per order at up to the market's maximum leverage, stop loss always on.`
@@ -1178,7 +1387,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
               key={s}
               type="button"
               className="sw-chip"
-              onClick={() => sendFromUser(s)}
+              onClick={() => fill(s)}
               disabled={busy}
             >
               {s}
@@ -1193,7 +1402,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
           rows={2}
           value={input}
           maxLength={2000}
-          placeholder={busy ? "Sigma is working. Stop it to send a new message." : !input && followUps[0] && !empty ? (inline || surface === "panel" ? followUps[0] : `${followUps[0]}  (Tab)`) : placeholder ?? "Ask about an agent, funding or your account"}
+          placeholder={busy ? "Sigma is working. Stop it to send a new message." : !input && followUps[0] && !empty ? (inline || surface === "panel" ? followUps[0] : `${followUps[0]}  (Tab)`) : placeholder ?? (lab ? "Describe a change to this strategy, or ask Sigma" : labOn && !inline ? "Describe a strategy, or ask about an agent or your account" : "Ask about an agent, funding or your account")}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={onKey}
           aria-label="Message"
@@ -1242,7 +1451,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
                   <Icon name="activate" size={13} />
                   <span>
                     <strong>Full access</strong>
-                    <small>Places the orders you type on the paper account and takes setup steps without asking.</small>
+                    <small>Places plain orders you type on the paper account and takes setup steps without asking. An order with words Sigma does not know waits for you.</small>
                   </span>
                 </button>
               </div>
@@ -1271,7 +1480,7 @@ export function Copilot({ sessionId, initialItems = [], initialQuestion = "", su
           {demoOn
             ? "Demo mode: Sigma explains and prepares. Actions use virtual USDC and nothing is signed."
             : liveOn
-              ? "Live full access: orders you type are placed on Phoenix with real funds, within the caps. Sigma cannot deposit or withdraw."
+              ? "Live full access: plain orders you type are placed on Phoenix with real funds, within the caps. Others wait for you. Sigma cannot deposit or withdraw."
               : "Sigma explains and prepares. You sign every transaction in your wallet."}
         </p>
       )}

@@ -4,7 +4,7 @@ import type { Market, Strategy } from "@/lib/types";
 import { computeOrder, type ComputedOrder, type MarketTerms, type OrderError } from "./compute";
 import { ambiguousThousands, coerceFields, numbersNotFromUser, parseOrderText, unusedUserNumbers, type OrderFields } from "./parse";
 import { liveCapErrors, withDefaultStop } from "./live";
-import { alternativesFor, symbolsOf, universeFromPlaneMarkets, type MarketUniverse } from "../markets";
+import { alternativesFor, outsideCrypto, symbolsOf, universeFromPlaneMarkets, type MarketUniverse } from "../markets";
 import { availableUsdc, closePaper, executePaper, isPaperAccount, newPaperAccount, unrealizedUsdc, type PaperAccount, type PaperFill } from "./paper";
 
 export type OrderExecution = "paper" | "live";
@@ -34,6 +34,13 @@ export type OrderBlockData = {
   fill: PaperFill | null;
   account: PaperSummary | null;
   sample: boolean;
+  /**
+   * True only when code read the whole sentence by itself: Full access may place such a draft without a tap (spec
+   * strategy-builder 15.1). Missing means a tap. The browser still checks that the message was just sent (lib/copilot/access.ts).
+   */
+  autoPlace?: boolean;
+  /** The words that code could not read, for the card. Empty when the model proposed the draft: it did read them. */
+  unread?: string[];
 };
 
 export type PaperSummary = {
@@ -149,11 +156,18 @@ export function draftOrder(input: {
       errors.push({ code: "missing_symbol", field: "symbol", message: "Which market? A live order never guesses it.", hint: "Name the market, for example \"long $50 SOL at 3x, stop loss 10%\"." });
     }
   }
+  // "With a stop loss" and no level: the ticket would show none, and nobody would say so. Live refuses such an order above.
+  if (execution === "paper") for (const field of parsed.withoutLevel) if (!fields[field]) {
+    const stop = field === "stopLoss";
+    errors.push({ code: "missing_level", field, message: stop ? "Where should the stop loss be? You asked for one without a level." : "Where should the take profit be? You asked for one without a level.", hint: stop ? "Add it, for example \"stop loss 10%\", or a price." : "Add it, for example \"take profit 8%\", or a price." });
+  }
   if (parsed.unsupportedSymbol && !fields.symbol) {
     const alts = alternativesFor(universe, parsed.unsupportedSymbol);
-    errors.push({ code: "unsupported_market", field: "symbol", message: `${parsed.unsupportedSymbol} is not an active market on Phoenix.`, hint: alts.length ? `Close or most traded markets: ${alts.join(", ")}.` : "Ask which markets Phoenix lists now." });
+    errors.push({ code: "unsupported_market", field: "symbol", message: outsideCrypto(parsed.unsupportedSymbol) ? `${parsed.unsupportedSymbol} is a stock or commodity market on Phoenix. Chat orders cover its crypto markets only.` : `${parsed.unsupportedSymbol} is not an active market on Phoenix.`, hint: alts.length ? `Close or most traded markets: ${alts.join(", ")}.` : "Ask which markets Phoenix lists now." });
   }
-  const base = { orderId: input.orderId, text: input.userText.slice(0, 300), execution, fill: null, sample: input.sample };
+  // What the model proposed, code did not read as an order, or left unread waits for a tap.
+  const byCode = input.proposed === undefined, autoPlace = byCode && parsed.isOrder && parsed.unread.length === 0;
+  const base = { orderId: input.orderId, text: input.userText.slice(0, 300), execution, fill: null, sample: input.sample, autoPlace, unread: (byCode ? parsed.unread : []).slice(0, 6).map((w) => w.slice(0, 24)) };
   if (errors.length) return { ...base, status: "invalid", order: null, errors, account: summarize(input.state.paper, input.markets) };
 
   // Live orders always carry a stop loss (ruling 12). The default is added after the number check,
@@ -232,4 +246,6 @@ export function draftSentence(d: OrderBlockData): string {
   return `Order ready: ${o.side} ${o.sizeBase} ${o.symbol} (${o.marginUsdc} USDC margin at ${o.leverage}x, a ${o.notionalUsdc} USDC position) on the paper account. The card shows every number.`;
 }
 
+export { isStandingRule } from "./standing";
+export { declined } from "./parse";
 export { parseOrderText };

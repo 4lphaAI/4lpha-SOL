@@ -1,6 +1,6 @@
 // Sigma scenario eval v2, against the real model. Skipped unless SIGMA_LIVE_EVAL=1 (it calls the LLM and costs money).
 //   SIGMA_LIVE_EVAL=1 npx vitest run test/eval/live-scenarios.test.ts
-// Optional: SIGMA_EVAL_ONLY=PICK-01,MKT-01   SIGMA_EVAL_CONCURRENCY=3   SIGMA_EVAL_LABEL=baseline
+// Optional: SIGMA_EVAL_LAB=1 (with Sigma Lab on)   LLM_ENV_FILE=../.env   SIGMA_EVAL_ONLY=PICK-01,MKT-01   SIGMA_EVAL_CONCURRENCY=3   SIGMA_EVAL_LABEL=baseline
 // Writes test/eval/SCORES-v2.md (summary, committed) and .data/eval-v2/<label>.json (transcripts, ignored by git).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -20,7 +20,7 @@ const WEB = path.resolve(__dirname, "..", "..");
 
 /** The LLM settings the app uses, read from web/.env.local at run time. Values are never printed. */
 function loadLlmEnv() {
-  const file = path.join(WEB, ".env.local");
+  const file = process.env.LLM_ENV_FILE ? path.resolve(WEB, process.env.LLM_ENV_FILE) : path.join(WEB, ".env.local");
   if (!existsSync(file)) return;
   for (const line of readFileSync(file, "utf8").split("\n")) {
     const m = /^\s*(LLM_API_KEY|LLM_BASE_URL|LLM_MODEL|LLM_PROVIDER)\s*=\s*(.*)\s*$/.exec(line);
@@ -78,6 +78,7 @@ async function runScenario(s: Scenario, plane: import("@/lib/copilot/engine").Pl
     session.page = readPageContext(s.page);
     // The full chat unless the scenario says it runs in a narrow panel.
     session.surface = s.surface ?? "full";
+    if (process.env.SIGMA_EVAL_LAB === "1") session.labCards = true;
     const before = session.messages.length;
     const events: CopilotEvent[] = [];
     const emit: Emit = (e) => events.push(e);
@@ -140,7 +141,8 @@ describe.skipIf(!LIVE)("Sigma scenario eval v2 (live model)", () => {
     const only = (process.env.SIGMA_EVAL_ONLY ?? "").split(",").map((x) => x.trim()).filter(Boolean);
     const all = (spec.scenarios as Scenario[]).filter((s) => !only.length || only.includes(s.id));
     const label = process.env.SIGMA_EVAL_LABEL ?? new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
-    const runs = await pool(all, Number(process.env.SIGMA_EVAL_CONCURRENCY ?? 3), (s) => runScenario(s, plane, llmClient()));
+    const patient = (real: ReturnType<typeof llmClient>): ReturnType<typeof llmClient> => ({ async chat(...a) { for (let left = 8; ; left--) try { return await real.chat(...a); } catch (e) { if (!left || !/busy/.test(String(e))) throw e; await new Promise((done) => setTimeout(done, 4_000 + Math.random() * 6_000)); } } });
+    const runs = await pool(all, Number(process.env.SIGMA_EVAL_CONCURRENCY ?? 3), (s) => runScenario(s, plane, patient(llmClient())));
 
     const rows = runs.map((r) => {
       const checks = r.turns.flatMap((t) => t.results);

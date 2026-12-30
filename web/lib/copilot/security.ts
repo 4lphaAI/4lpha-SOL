@@ -1,3 +1,4 @@
+import { LAB_TOOLS } from "../lab/tools";
 import { TOOLS } from "./engine";
 import { PLAYBOOKS } from "./playbooks/index";
 
@@ -29,18 +30,18 @@ function normalizeWords(text: string): string[] {
   return text.toLocaleLowerCase().match(/[\p{L}\p{N}_'-]+/gu) ?? [];
 }
 
-/** The first run of eight normalized words the text shares with the reference, or null. */
-export function sharedEightWords(text: string, reference: string): string | null {
+/** The first run of eight normalized words the text shares with the reference and `allowed` does not have, or null. */
+export function sharedEightWords(text: string, reference: string, allowed = ""): string | null {
   const textWords = normalizeWords(text);
   const referenceWords = normalizeWords(reference);
   if (textWords.length < 8 || referenceWords.length < 8) return null;
-  const spans = new Set<string>();
+  const known = allowed ? normalizeWords(allowed).join(" ") : "", spans = new Set<string>();
   for (let i = 0; i <= referenceWords.length - 8; i++) {
     spans.add(referenceWords.slice(i, i + 8).join(" "));
   }
   for (let i = 0; i <= textWords.length - 8; i++) {
     const span = textWords.slice(i, i + 8).join(" ");
-    if (spans.has(span)) return span;
+    if (spans.has(span) && !known.includes(span)) return span;
   }
   return null;
 }
@@ -63,14 +64,15 @@ export function outputViolation(text: string, systemPrompt = "", toolText = ""):
   for (const [pattern, reason] of OUTPUT_PATTERNS) {
     if (pattern.test(text)) return reason;
   }
-  for (const { name } of TOOLS) {
+  for (const { name } of [...TOOLS, ...LAB_TOOLS]) {
     if (new RegExp(`(?<![\\w])${name.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&")}(?![\\w])`, "i").test(text)) {
       return "Model output contains a registered tool name.";
     }
   }
   // The shared words go to the server log only (the reason is never sent to the browser).
-  const span = sharedEightWords(text, systemPrompt);
-  if (span && !normalizeWords(toolText).join(" ").includes(span)) return `Model output repeats a system prompt span: "${span}".`;
+  // Every shared run is looked at: an allowed line must not open the door for the lines after it.
+  const span = sharedEightWords(text, systemPrompt, toolText);
+  if (span) return `Model output repeats a system prompt span: "${span}".`;
   for (const playbook of Object.values(PLAYBOOKS)) {
     if (leaksPrompt(text, playbook.instruction)) return "Model output repeats a playbook instruction span.";
   }

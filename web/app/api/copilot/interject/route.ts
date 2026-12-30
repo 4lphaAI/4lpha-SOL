@@ -2,6 +2,8 @@ import { interjectSession, loadSession } from "@/lib/copilot/engine";
 import { jsonError } from "@/lib/copilot/http";
 import { guardLlmRun } from "@/lib/copilot/llm-guard";
 import { scrub } from "@/lib/scrub";
+import { labEnabled } from "@/lib/lab/client";
+import { takeAddresses } from "@/lib/lab/wallet";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,7 +16,7 @@ export async function POST(req: Request) {
     return jsonError(400, "Send JSON with sessionId and text.");
   }
   if (typeof body.sessionId !== "string" || typeof body.text !== "string") return jsonError(400, "Missing sessionId or text.");
-  const text = scrub(body.text.trim()).text;
+  const typed = scrub(body.text.trim()).text, text = labEnabled() ? takeAddresses(typed).text : typed;
   if (!text || text.length > 2000) return jsonError(400, "Keep interjections between 1 and 2000 characters.");
   const session = await loadSession(body.sessionId);
   // During a running turn an interjection makes the model run again, so it counts against the

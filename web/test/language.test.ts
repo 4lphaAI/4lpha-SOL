@@ -40,6 +40,13 @@ describe("answer language follows the latest typed message", () => {
     expect(languageText([user("What can the agent do with my funds?")])).toBe("What can the agent do with my funds?");
     expect(detectLanguage("mua sol khong")).toBeNull();
     expect(answerLanguageLine([user("mua sol khong")])).toBe("");
+    // A longer sentence without accents is clear enough, also with "long" in it.
+    expect(detectLanguage("long btc neu gia tren ma200 ngay va rsi 4h duoi 40, cat lo 5%")).toBe("Vietnamese");
+    expect(detectLanguage("long btc when it closes above the 200 day average, stop 5%")).toBe("English");
+    // Short ones by the pairs only Vietnamese has; one pair alone is not enough.
+    for (const text of ["mua sol khung 4h qua ban rsi, cat lo 4%", "mua 50$ nvda khung 15m dau phien my, cat lo 1%, dong cuoi phien my", "short eth don bay 3x chot loi 5%"]) expect(detectLanguage(text)).toBe("Vietnamese");
+    expect(detectLanguage("cat lo")).toBeNull();
+    expect(detectLanguage("buy sol 4h oversold rsi, stop 4%")).toBe("English");
   });
 });
 

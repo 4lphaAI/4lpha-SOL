@@ -22,6 +22,10 @@ export const KNOWN_BLOCK_KEYS = new Set<string>([
   "scan@1",
   "setup@1",
   "sign_in@1",
+  "lab_card@1",
+  "lab_ideas@1",
+  "lab_wallet@1",
+  "lab_sims@1",
 ]);
 
 /** True when this app knows how to render the block. */

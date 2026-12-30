@@ -1,0 +1,28 @@
+/* A published strategy as a card of the Marketplace: the frame and the big figure are those of a running agent (design.css). */
+.card { align-content: start; }
+.card a:not(:global(.run-open)):not(:global(.fl-btn)), .card :global(.fl-btn), .card form { position: relative; z-index: 1; }
+.card :global(.run-copy) { flex: none; margin-top: auto; }
+.card :global(.run-copy) + div { margin-top: calc(-1 * var(--space-2)); }
+.name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Every line is one line: all cards are equally high. */
+.trades, .quiet { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 var(--text-xs) / 1.5 var(--font-sans); color: var(--ink-2); }
+/* PnL and Value level with each other, the rest below. */
+.main { margin: 0; padding-top: 16px; border-top: 1px solid var(--line-1); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; white-space: nowrap; }
+.main dt { font: 400 var(--text-xs) / 1.4 var(--font-sans); color: var(--ink-2); }
+.main dd { margin: 4px 0 0; font: var(--weight-semibold) 28px / 1.2 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--ink-1); }
+.main > div:last-child { text-align: right; }
+.main > div:last-child dd { font-size: 20px; line-height: 33.6px; }
+.main [data-tone="up"] { color: var(--profit); }
+.main [data-tone="down"] { color: var(--loss); }
+.quiet { color: var(--ink-3); }
+.facts { margin: 0; display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 8px; white-space: nowrap; }
+.facts dt { font: 400 var(--text-xs) / 1.4 var(--font-sans); color: var(--ink-3); }
+.facts dd { margin: 2px 0 0; font: var(--weight-medium) var(--text-sm) / 1.35 var(--font-sans); color: var(--ink-1); font-variant-numeric: tabular-nums; }
+.list { container-type: inline-size; }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 16px; }
+.intro { margin: 0; font: 400 14px / 1.5 var(--font-sans); color: var(--ink-2); }
+.views { flex: none; display: inline-flex; padding: 3px; border-radius: var(--radius-sm); background: var(--raised-2); }
+.views button { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--ink-3); cursor: pointer; }
+.views button:hover { color: var(--ink-1); }
+.views button[aria-pressed="true"] { background: var(--raised-3); color: var(--ink-1); }
+@container (max-width: 360px) { .main dd { font-size: 24px; } .main > div:last-child dd { font-size: 17px; line-height: 28.8px; } }

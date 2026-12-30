@@ -105,7 +105,7 @@ function AccountActivity({ owner, snapshot, snapshotFailed, tab, setTab, panel, 
             {label}{count !== undefined && <small>{count}</small>}</button>;
         })}
       </div>
-      <a href="/" className="fl-btn fl-btn--secondary fl-btn--sm">Hire an agent</a></div>
+      <a href="/?family=all" className="fl-btn fl-btn--secondary fl-btn--sm">Hire an agent</a></div>
       {!owner && <div className="account-agent-empty">{empty}</div>}
       {owner && (tab === 'all' || tab === 'positions') && <>
         {tab === 'all' && <h3 className="account-group-title">Positions</h3>}

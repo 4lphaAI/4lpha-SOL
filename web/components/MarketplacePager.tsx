@@ -1,13 +1,14 @@
 import styles from "./MarketplacePager.module.css";
 
-type Props = { page:number; count:number; family?:string; market?:string; path?:string };
+type Props = { page:number; count:number; family?:string; market?:string; path?:string; query?:Record<string,string> };
 
-export function MarketplacePager({page,count,family="all",market="",path="/"}: Props) {
+export function MarketplacePager({page,count,family="all",market="",path="/",query:more}: Props) {
   if (count < 2) return null;
   const href = (number:number) => {
     const p = new URLSearchParams();
-    if (family !== "all" && path === "/") p.set("family",family);
+    if (path === "/") p.set("family",family);
     if (market) p.set("market",market);
+    for (const [key,value] of Object.entries(more ?? {})) p.set(key,value);
     if (number > 1) p.set("page",String(number));
     const query = p.toString();
     return path + (query ? "?"+query : "");

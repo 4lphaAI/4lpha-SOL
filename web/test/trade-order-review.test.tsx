@@ -28,6 +28,18 @@ describe("chat order card on the Trade screen (ruling 11)", () => {
     expect(html).not.toContain("Full access: placing");
   });
 
+  it("Full access: a card that waits says why and keeps its button, on this screen too", () => {
+    const waits = 'This order waits for you: Sigma did not understand "limit".';
+    for (const review of [undefined, { onReview: () => {}, note: "Fills the ticket." }]) {
+      const html = renderToStaticMarkup(<OrderCard data={data} fullAccess waits={waits} review={review} />);
+      expect(html).toContain("Sigma did not understand");
+      expect(html).not.toContain("Full access: placing");
+      expect(html).toContain(review ? "Review order" : "Place paper order");
+    }
+    expect(renderToStaticMarkup(<OrderCard data={data} waits={waits} />)).not.toContain("waits for you");
+    expect(renderToStaticMarkup(<OrderCard data={data} fullAccess waits={null} />)).toContain("Full access: placing");
+  });
+
   it("without a ticket for the market, explains and shows no button", () => {
     const html = renderToStaticMarkup(<OrderCard data={data} review={{ note: "The Manual ticket opens SOL, BTC, ETH and HYPE only." }} />);
     expect(html).not.toContain(">Review order<");

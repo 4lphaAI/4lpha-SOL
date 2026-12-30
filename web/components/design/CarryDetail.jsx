@@ -11,6 +11,8 @@ import { pct as reportPct, readSetup } from "../../lib/backtests";
 import { replayFor } from "../../lib/marketplaceReplay";
 import { WallpaperButton } from "../wallpaper/Wallpaper";
 import { XNavLink } from "../XNavLink";
+import { StratsNavLink } from "../StratsNavLink";
+import { NewBadge } from "../NewBadge";
 import { AppNavLink } from "../AppNavLink";
 import { QuickGuideButton } from "../guide/QuickGuide";
 import WalletButton from "../wallet/WalletButton";
@@ -306,10 +308,11 @@ export default class CarryDetailScreen extends DCLogic {
 <img src="/assets/design/logo-wordmark.png" alt="4lpha" style={{ height: "24px", width: "auto", display: "block" }} />
 </a>
 <nav className="sol-hide-sm" style={{ display: "flex", alignItems: "center", gap: "2px" }}>
-<a href="/chat" className="fl-navlink" style={nav}>{"Chat"}</a>
+<a href="/chat" className="fl-navlink" style={nav}>{"Chat"}<NewBadge /></a>
 <a href="/" className="fl-navlink fl-navlink--active" style={{ ...nav, color: "var(--brand)" }}>{"Marketplace"}</a>
 <a href="/trade/sol" className="fl-navlink" style={nav}>{"Trade"}</a>
 <a href="/agent" className="fl-navlink" style={nav}>{"Account"}</a>
+<StratsNavLink />
 <XNavLink />
 <a href="https://docs.4lpha.tech/sol" target="_blank" rel="noopener noreferrer" className="fl-navlink" style={{ ...nav, gap: "6px" }}>
 {"Docs"}
@@ -332,7 +335,7 @@ export default class CarryDetailScreen extends DCLogic {
 </header>
 <div style={{ position: "relative", zIndex: "30", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px 28px", padding: "10px 20px", borderBottom: "1px solid var(--line-1)", whiteSpace: "nowrap" }}>
 <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-<a href="/" className="fl-iconbtn fl-iconbtn--bordered" aria-label="Back to marketplace" style={{ textDecoration: "none" }}>
+<a href="/?family=all" className="fl-iconbtn fl-iconbtn--bordered" aria-label="Back to marketplace" style={{ textDecoration: "none" }}>
 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 7l-5 5 5 5" /></svg>
 </a>
 <TokenMark symbol={v.m.id} logo={v.m.coin} size={28} />

@@ -16,7 +16,8 @@ export interface DemoState {
   /** Outside Demo Mode: the page shows a demo account or agent (the server said so). */
   readonly publicDemo: boolean;
   start(next?: string): Promise<void>;
-  exit(): Promise<void>;
+  /** `next`: where to go on without the demo; the marketplace when left out. */
+  exit(next?: string): Promise<void>;
   reset(): Promise<void>;
 }
 
@@ -138,7 +139,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const exit = useCallback(async () => {
+  const exit = useCallback(async (next?: string) => {
     setBusy(true);
     try {
       await call("DELETE");
@@ -150,7 +151,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     } catch {
       // ignore
     }
-    location.assign("/");
+    location.assign(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
   }, []);
 
   const reset = useCallback(async () => {

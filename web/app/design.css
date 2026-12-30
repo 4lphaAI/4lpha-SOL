@@ -640,6 +640,8 @@ html{zoom:1.1}
 .sol-pill{display:inline-flex;align-items:center;height:32px;padding:0 14px;border:none;border-radius:8px;background:transparent;color:var(--ink-2);font:500 14px/1 var(--font-sans);cursor:pointer;transition:var(--transition-control)}
 .sol-pill:hover{color:var(--ink-1)}
 .sol-pill--on{background:var(--raised-3);color:var(--ink-1)}
+.sol-pill-count{margin-left:7px;font:500 12px/1 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--ink-3)}
+.sol-pill--on .sol-pill-count{color:var(--brand)}
 .run-dot{background:var(--profit);margin-right:6px}
 @media (prefers-reduced-motion:no-preference){
   .live-dot[data-live="true"]{animation:run-breathe 2.4s ease-in-out infinite}

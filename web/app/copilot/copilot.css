@@ -288,15 +288,28 @@
 .sw-nav__item--on { background: var(--raised-2); color: var(--ink-1); }
 .sw-nav__item--on svg { color: var(--brand); }
 
-.sw-sessions { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.sw-sessions__head { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--space-2) var(--space-3) var(--space-4); font: var(--type-eyebrow); letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--text-subtle); }
+/* Strategies above chats; both scroll together under the New chat button. */
+.sw-side__new { flex: none; justify-content: center; gap: var(--space-3); margin: 0 var(--space-2) var(--space-6); }
+.sw-side__lists { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--space-6); }
+.sw-side__h { display: flex; align-items: baseline; justify-content: space-between; margin: 0; padding: 0 var(--space-4) var(--space-2); font: var(--type-label); color: var(--text-subtle); }
+.sw-side__h span { font-weight: 400; cursor: help; }
+.sw-side__all { display: flex; align-items: center; gap: var(--space-2); margin-top: 2px; padding: var(--space-3) var(--space-4); border: 0; border-radius: var(--radius-sm); background: none; color: var(--brand); font: var(--weight-medium) var(--text-sm) / 1.4 var(--font-sans); text-align: left; text-decoration: none; cursor: pointer; }
+.sw-side__all:hover, .sw-side__all--on { background: var(--raised); }
+.sw-session__open.sw-strategy { display: flex; align-items: center; gap: var(--space-3); }
+.sw-strategy > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sw-strategy > i { flex: none; width: 6px; height: 6px; border-radius: var(--radius-pill); background: var(--ink-4); }
+.sw-strategy > i[data-live] { background: var(--profit); }
+.sw-strategy > b { flex: none; font: var(--weight-medium) var(--text-xs) / 1.4 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-subtle); }
+.sw-strategy > b[data-tone="up"] { color: var(--profit); }
+.sw-strategy > b[data-tone="down"] { color: var(--loss); }
 .sw-sessions__empty { padding: var(--space-3) var(--space-4); font: var(--type-label); color: var(--text-subtle); }
 .sw-sessions__list { list-style: none; margin: 0; padding: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
 .sw-session { display: flex; align-items: center; border-radius: var(--radius-sm); }
 .sw-session:hover, .sw-session--on { background: var(--raised); }
 .sw-session--on .sw-session__open { color: var(--ink-1); }
 .sw-session__open { flex: 1; min-width: 0; padding: var(--space-3) var(--space-4); border: none; background: none; text-align: left; color: var(--text-muted); font: var(--weight-regular) var(--text-sm) / var(--leading-snug) var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
-.sw-session__del { opacity: 0; }
+.sw-session { position: relative; }
+.sw-session__del { position: absolute; right: 2px; background: var(--raised); opacity: 0; }
 .sw-session:hover .sw-session__del, .sw-session__del:focus-visible { opacity: 1; }
 
 .sw-iconbtn { display: inline-flex; align-items: center; justify-content: center; width: var(--control-h-sm); height: var(--control-h-sm); border: none; border-radius: var(--radius-sm); background: none; color: var(--text-subtle); cursor: pointer; transition: var(--transition-control); }
@@ -321,37 +334,37 @@
 .sw-home__text { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .sw-home__dot { position: absolute; right: 1px; bottom: 1px; width: 11px; height: 11px; border-radius: var(--radius-pill); background: var(--brand); border: 2px solid var(--void); animation: cp-pulse 2.4s var(--ease-in-out) infinite; }
 .sw-home__title { margin: 0; font: var(--weight-semibold) var(--text-4xl) / var(--leading-tight) var(--font-sans); letter-spacing: var(--tracking-tight); color: var(--ink-1); }
-.sw-home__lede { margin: 0; max-width: 520px; text-align: left; color: var(--text-muted); font: var(--type-body-md); }
+.sw-home__lede { margin: 0; text-align: left; color: var(--ink-1); font: var(--weight-semibold) var(--text-4xl) / var(--leading-tight) var(--font-sans); letter-spacing: var(--tracking-tight); }
 
 .sw-modes { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(104px, 1fr) minmax(104px, 1fr); gap: 10px; margin-top: var(--space-4); }
 .sw-mode { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: var(--space-3); padding: var(--space-6); border: 1px solid var(--line-2); border-radius: var(--radius-lg); background: var(--raised); color: var(--ink-1); text-align: left; cursor: pointer; transition: border-color 260ms ease, background 260ms ease; }
-.sw-mode--mine { grid-column: 2; grid-row: 1 / span 2; justify-content: flex-end; align-items: center; text-align: center; }
+.sw-mode--lab { grid-column: 2; grid-row: 1 / span 2; justify-content: flex-end; align-items: center; text-align: center; }
 /* Hover: tinted border per card accent */
 .sw-mode--research:hover, .sw-mode--research:focus-visible { border-color: color-mix(in srgb, var(--cat-lp) 55%, var(--line-2)); }
 .sw-mode--setup:hover, .sw-mode--setup:focus-visible { border-color: color-mix(in srgb, var(--brand) 55%, var(--line-2)); }
-.sw-mode--mine:hover, .sw-mode--mine:focus-visible { border-color: color-mix(in srgb, var(--cat-health) 55%, var(--line-2)); }
+.sw-mode--lab:hover, .sw-mode--lab:focus-visible { border-color: color-mix(in srgb, var(--brand) 55%, var(--line-2)); }
 /* Radial glow overlay — fades in on hover */
 .sw-mode__glow { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity 260ms ease; border-radius: inherit; }
 .sw-mode:hover .sw-mode__glow, .sw-mode:focus-visible .sw-mode__glow { opacity: 1; }
 .sw-mode--research .sw-mode__glow { background: radial-gradient(80% 80% at 100% 0%, color-mix(in srgb, var(--cat-lp) 18%, transparent), transparent); }
 .sw-mode--setup .sw-mode__glow { background: radial-gradient(80% 80% at 100% 0%, color-mix(in srgb, var(--brand) 14%, transparent), transparent); }
-.sw-mode--mine .sw-mode__glow { background: radial-gradient(80% 80% at 50% 100%, color-mix(in srgb, var(--cat-health) 18%, transparent), transparent); }
+.sw-mode--lab .sw-mode__glow { background: radial-gradient(80% 80% at 50% 100%, color-mix(in srgb, var(--brand) 18%, transparent), transparent); }
 /* Sprite mascot in card corner */
 .sw-mode__art { position: absolute; pointer-events: none; opacity: 0.45; filter: grayscale(1); transform: scale(1); transition: opacity 260ms ease, filter 260ms ease, transform 300ms cubic-bezier(0.34,1.56,0.64,1); }
 .sw-mode--research .sw-mode__art, .sw-mode--setup .sw-mode__art { right: -6px; top: -4px; }
-.sw-mode--mine .sw-mode__art { bottom: -4px; left: 50%; transform: translateX(-50%); }
+.sw-mode--lab .sw-mode__art { bottom: -4px; left: 50%; transform: translateX(-50%); }
 .sw-mode:hover .sw-mode__art, .sw-mode:focus-visible .sw-mode__art { opacity: 1; filter: none; }
 .sw-mode--research:hover .sw-mode__art, .sw-mode--research:focus-visible .sw-mode__art { transform: scale(1.06); }
 .sw-mode--setup:hover .sw-mode__art, .sw-mode--setup:focus-visible .sw-mode__art { transform: scale(1.06); }
-.sw-mode--mine:hover .sw-mode__art, .sw-mode--mine:focus-visible .sw-mode__art { transform: translateX(-50%) scale(1.06); }
+.sw-mode--lab:hover .sw-mode__art, .sw-mode--lab:focus-visible .sw-mode__art { transform: translateX(-50%) scale(1.06); }
 /* Text content: z-index above art */
 .sw-mode__content { position: relative; z-index: 1; display: flex; flex-direction: column; gap: var(--space-2); max-width: 60%; }
-.sw-mode--mine .sw-mode__content { align-items: center; text-align: center; max-width: 70%; }
+.sw-mode--lab .sw-mode__content { align-items: center; text-align: center; max-width: 70%; }
 .sw-mode__title { font: 600 15px/1.2 var(--font-sans); color: var(--ink-1); }
 .sw-mode__text { font: 400 12px/1.45 var(--font-sans); color: var(--ink-2); }
 
 .sw-prompts { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-5); border: 1px solid var(--line-2); border-radius: var(--radius-md); background: var(--raised); box-shadow: var(--shadow-pop); }
-.sw-prompts.sw-mode--mine { justify-content: flex-start; align-items: stretch; text-align: left; }
+.sw-prompts.sw-mode--lab { justify-content: flex-start; align-items: stretch; text-align: left; }
 .sw-prompts__head { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--space-2) var(--space-3); font: var(--type-label); color: var(--text-subtle); }
 .sw-prompt { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-4) var(--space-4); border: none; border-radius: var(--radius-sm); background: none; color: var(--ink-1); text-align: left; font: var(--type-body-md); cursor: pointer; }
 .sw-prompt svg { color: var(--text-subtle); flex: 0 0 auto; }
@@ -410,15 +423,16 @@
   .sw--nav .sw-scrim { display: block; position: fixed; inset: 0; z-index: 20; border: none; background: rgb(0 0 0 / 0.72); }
   .sw-bar { padding: 0 var(--space-4); }
   .sw-main .cp { padding: 0 var(--page-gutter-mobile); }
-  .sw-home__title { font-size: var(--text-2xl); }
+  .sw-home__title, .sw-home__lede { font-size: var(--text-2xl); }
   .sw-home__head { flex-direction: column; text-align: center; }
   .sw-home__lede { text-align: center; }
   /* On mobile full page, stack cards in one column */
   .sw-modes { grid-template-columns: 1fr; grid-template-rows: auto; }
-  .sw-mode--mine { grid-column: auto; grid-row: auto; align-items: flex-start; text-align: left; }
-  .sw-mode--mine .sw-mode__content { align-items: flex-start; text-align: left; }
-  .sw-mode--mine .sw-mode__art { left: auto; right: -6px; top: -4px; bottom: auto; transform: none; }
-  .sw-mode--mine:hover .sw-mode__art { transform: scale(1.06); }
+  .sw-mode--lab { grid-column: auto; grid-row: auto; align-items: flex-start; text-align: left; }
+  .sw-mode--lab .sw-mode__content { align-items: flex-start; text-align: left; }
+  .sw-mode--lab .sw-mode__art { left: auto; right: -6px; top: -4px; bottom: auto; transform: none; }
+  .sw-mode--lab:hover .sw-mode__art { transform: scale(1.06); }
+  .sw-mode--lab { min-height: 116px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sw-side, .sw-home__dot, .cp__working__dots span { transition: none; animation: none; }
@@ -499,7 +513,7 @@
 .sw--compact .sw-home__avatar { width: 62px; height: 62px; }
 .sw--compact .sw-home__dot { width: 8px; height: 8px; }
 .sw--compact .sw-home__title { font-size: var(--text-xl); letter-spacing: 0; }
-.sw--compact .sw-home__lede { font-size: var(--text-sm); }
+.sw--compact .sw-home__lede { font-size: var(--text-xl); letter-spacing: 0; }
 .sw--compact .sw-modes { margin-top: var(--space-2); gap: 10px; grid-template-rows: minmax(100px, 1fr) minmax(100px, 1fr); }
 .sw--compact .sw-mode { padding: var(--space-5); }
 .sw--compact .sw-mode__text { font-size: 11px; }
@@ -558,6 +572,9 @@
    Tablet and phone: full width with a side margin, and nothing scrolls sideways except a table's own box. */
 .sw-main .cp { box-sizing: border-box; min-width: 0; }
 .sw-main .cp__msg--bot, .sw-main .cp__msg__body { min-width: 0; }
+/* Retry stands beside the answer instead of keeping an empty line under it. */
+.sw-main .cp__msg__body { position: relative; padding-right: 32px; }
+.sw-main .cp__msg-retry { position: absolute; top: -4px; right: 0; margin: 0; }
 .sw-main .rt__tablewrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .sw-main .rt__table { min-width: max-content; }
 .sw-main .cp__msg--bot { max-width: 100%; }
@@ -582,11 +599,18 @@ html:has(.sw-page), body:has(.sw-page) { overflow: hidden; }
 .sw-main .cp { min-height: 0; overflow: hidden; }
 .sw-main .cp__list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 
-/* My Agent card: the mascot sits at the top, the text at the bottom, so they never overlap. */
-.sw-mode--mine .sw-mode__art { top: 10px; bottom: auto; }
-.sw-mode--mine .sw-mode__content { max-width: 100%; }
-.sw--compact .sw-mode--mine .sw-mode__art { top: 12px; transform: translateX(-50%) scale(0.82); transform-origin: top center; }
-.sw--compact .sw-mode--mine:hover .sw-mode__art, .sw--compact .sw-mode--mine:focus-visible .sw-mode__art { transform: translateX(-50%) scale(0.88); }
+/* Sigma Lab card: the professor sits at the top, the text at the bottom, so they never overlap. */
+.sw-mode--lab .sw-mode__art { top: 10px; bottom: auto; }
+.sw-mode--lab .sw-mode__content { max-width: 100%; }
+.sw-mode--lab .sw-mode__art { --lab-h: 154px; top: -8px; }
+.sw-modes--two { grid-template-rows: minmax(104px, 1fr); }
+.sw-prompts__lab { --lab-h: 42px; margin: -8px 0 -4px; }
+@media (max-width: 760px) { /* The picture beside the text, as on the other cards. */
+  .sw:not(.sw--compact) .sw-mode--lab .sw-mode__art { --lab-h: 112px; top: 2px; right: -6px; left: auto; transform: none; }
+  .sw:not(.sw--compact) .sw-mode--lab .sw-mode__content { max-width: 66%; }
+}
+.sw--compact .sw-mode--lab .sw-mode__art { top: 12px; transform: translateX(-50%) scale(0.82); transform-origin: top center; }
+.sw--compact .sw-mode--lab:hover .sw-mode__art, .sw--compact .sw-mode--lab:focus-visible .sw-mode__art { transform: translateX(-50%) scale(0.88); }
 
 /* The floating Sigma launcher already covers every page: hide the dashboard's own fixed "Ask Copilot" pill. */
 a.fl-btn[href="/copilot"][style*="position: fixed"], a.fl-btn[href="/chat"][style*="position: fixed"] { display: none; }
@@ -683,3 +707,37 @@ body[data-sigma-inline] [data-sigma-launcher] { display: none; }
 .scan__sym { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .sw--compact .scan__table th, .sw--compact .scan__table td { padding: 7px 6px; font-size: 12px; white-space: normal; }
 .sw--compact .scan__table .mb-pill { height: 20px; padding: 0 6px; font-size: 10px; }
+
+/* One strategy in full (components/strategy/LabPanel.tsx; docs/specs/strategy-builder.md section 17.1). It stands next to
+   the chat where both have room: the sidebar takes 248px and the page is zoomed by 1.1, so from a window of 1220px (LAB_WIDE in Copilot.tsx). Else
+   it covers the chat it belongs to, once it was opened from the card. */
+.sw-split { position: relative; flex: 1; min-height: 0; display: flex; }
+.sw-panel { display: none; min-width: 0; min-height: 0; }
+.sw-panel:has(> .lab-over) { display: flex; }
+.lab-over { display: flex; flex: 1; min-width: 0; min-height: 0; }
+@media (min-width: 1220px) {
+  .sw-panel:has(> .lab-over) { flex: 1.15 1 0; border-left: 1px solid var(--line-1); }
+  .sw-split:has(> .sw-panel > .lab-over) > .cp { min-width: 380px; padding: 0 var(--space-6); }
+  /* The panel has these in sight already. */
+  .sw-split:has(> .sw-panel > .lab-over) [data-lab-next], .sw-panel [data-lab-over] { display: none; }
+}
+@media (max-width: 1219px) {
+  .sw-panel:has(> .lab-over) { position: absolute; inset: 0; z-index: 8; }
+}
+/* The floating chat has the room for it inside. */
+.cp:has(> .lab-over) { position: relative; }
+.cp > .lab-over { position: absolute; inset: 0; z-index: 8; }
+/* On the Trade screen and under a strategy the chat sits in a low box, so there it opens over the page. */
+.sigma-inline .cp > .lab-over { position: fixed; /* under the wallet window, which may open from it */ z-index: 90; align-items: center; justify-content: center; padding: var(--space-5); background: var(--overlay-scrim); }
+.sigma-inline .cp > .lab-over > * { flex: 0 1 640px; height: 760px; max-height: 100%; border: 1px solid var(--line-2); border-radius: var(--radius-lg); overflow: hidden; }
+
+/* The pages of 4lphaSim use the frame of the chat: the page scrolls inside it. The bar with the menu button is for phones. */
+.sw-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.sw-bar--phone { display: none; }
+/* The sidebar has this button; the bar keeps it where the sidebar is a drawer. */
+@media (min-width: 761px) { .sw-bar__new { display: none; } }
+@media (max-width: 760px) {
+  .sw-bar--phone { display: flex; }
+  /* The drawer begins under the header, which stays above it. */
+  .sw-side { top: var(--header-height, 56px); }
+}

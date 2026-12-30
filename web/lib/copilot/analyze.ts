@@ -13,7 +13,7 @@ import type { Strategy } from "../types";
 import { SYSTEM_PROMPT } from "./prompt";
 import { briefForModel, buildBrief, type BriefBlockData } from "./brief";
 import { toBars, volatility } from "./analysis";
-import { findMarket, withUniverseMarkets } from "./markets";
+import { findMarket, outsideCrypto, withUniverseMarkets } from "./markets";
 import { carryOnRegistry, universeOf, type PlaneReads } from "./engine";
 import { outputViolation } from "./security";
 import type { Bar } from "./trend";
@@ -183,7 +183,7 @@ function bars4h(raw: unknown, symbol: string): Bar[] {
 async function readMarket(plane: PlaneReads, asked: string): Promise<MarketRead> {
   const u = await universeOf(plane);
   const found = findMarket(u, asked);
-  if (!found) throw new AnalyzeError(`${asked} is not an active market on Phoenix.`);
+  if (!found) throw new AnalyzeError(outsideCrypto(asked) ? `${asked.toUpperCase()} is a stock or commodity market. This analysis reads crypto markets only.` : `${asked} is not an active market on Phoenix.`);
   const live = !plane.sample || !!plane.liveMarkets;
   if (!live || u.source === "fixture") throw new AnalyzeError("Live market data is not available right now. Try again in a minute.");
   const symbol = found.symbol;
