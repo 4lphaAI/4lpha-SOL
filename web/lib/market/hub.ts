@@ -96,7 +96,7 @@ export function barFromCandle(raw: unknown): Bar | null {
   return [bar.time, bar.open, bar.high, bar.low, bar.close].every(Number.isFinite) ? bar : null;
 }
 
-class PhoenixHub {
+export class PhoenixHub {
   private ws: WebSocket | null = null;
   private open = false;
   private retry = 0;
@@ -179,18 +179,21 @@ class PhoenixHub {
     }
     const ws = new WebSocket(WS_URL);
     this.ws = ws;
+    // A socket that `shutdown` let go may still speak while a new one is in its place: it must not be taken for that one.
     ws.onopen = () => {
+      if (this.ws !== ws) return ws.close();
       this.open = true;
       this.retry = 0;
       this.stopFallback();
       this.statsSubscribed = false;
       for (const t of this.refs.keys()) this.wsSubscribe(t);
     };
-    ws.onmessage = (e) => this.onMessage(typeof e.data === "string" ? e.data : "");
+    ws.onmessage = (e) => this.ws === ws && this.onMessage(typeof e.data === "string" ? e.data : "");
     ws.onerror = () => {
       // onclose follows.
     };
     ws.onclose = () => {
+      if (this.ws !== ws) return;
       this.ws = null;
       this.open = false;
       if (!this.refs.size) return;
