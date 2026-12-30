@@ -14,7 +14,7 @@ import { GET as creator } from "@/app/api/lab/creators/[id]/route";
 import { DELETE as erase, GET as myName, POST as rename } from "@/app/api/lab/profile/route";
 import { POST as open } from "@/app/api/lab/strategies/[id]/route";
 import { POST as save } from "@/app/api/lab/strategies/route";
-import { EntryCard, EntryTable, keptView } from "@/components/strategy/Community";
+import { GuideBadge, EntryCard, EntryTable, keptView } from "@/components/strategy/Community";
 import { MarketplacePager } from "@/components/MarketplacePager";
 import Main from "@/components/design/Main";
 import { EntryView } from "@/components/strategy/CommunityEntry";
@@ -198,9 +198,13 @@ describe("the tabs of the Marketplace", () => {
 });
 describe("on screen", () => {
   it("a card says how long it has run next to the return, and what it is worth", () => {
-    const t = page(<EntryCard entry={shown()} now={T} />); expect(t).toContain("Quiet Rider Simulation BTC, ETH, SOL, 4h candles, long and short, up to 5x PnL +6.2 % Value $1,062.00 Run time 18 days Open now 1 Win rate 60 % Max DD -3.1 % Copied by 14. Copy");
-    // Who built it is on its page alone, and the operator took the other words off (2026-12-30).
-    expect(t).not.toMatch(/Rekt Randy|virtual USDC|since|trades|open,/); expect(t).not.toMatch(/best|top|great|expected|earn|backtest/i);
+    const t = page(<EntryCard entry={shown()} now={T} />); expect(t).toContain("Quiet Rider Simulation BTC, ETH, SOL, 4h candles, long and short, up to 5x PnL +6.2 % Value $1,062.00 Run time 18 days Open now 1 Win rate 60 % Max DD -3.1 % Copy");
+    expect(renderToStaticMarkup(<WalletProvider><EntryCard entry={shown()} now={T} /></WalletProvider>)).toMatch(/Quiet Rider<\/strong><span[^>]*><img[^>]*coin-btc\.svg[^>]*><img[^>]*coin-eth\.svg[^>]*><img[^>]*coin-sol\.svg/);
+    // Who built it and how many copied it is on its page alone, and the operator took the other words off (2026-12-30).
+    expect(t).not.toMatch(/Rekt Randy|Copied by|virtual USDC|since|trades|open,/); expect(t).not.toMatch(/best|top|great|expected|earn|backtest/i);
+  });
+  it("has a badge that opens the guide beside the app", () => {
+    const html = renderToStaticMarkup(<GuideBadge />); expect(text(html).trim()).toBe("4lphaSim Guide"); expect(html).toContain('href="https://docs.4lpha.tech/sol#4lphasim" target="_blank" rel="noopener noreferrer"');
   });
   it("opens as rows, and as cards for one who picked them", () => {
     expect(keptView()).toBe("rows");
@@ -208,7 +212,7 @@ describe("on screen", () => {
     vi.unstubAllGlobals();
   });
   it("does not hide that an entry is young, was liquidated or waits", () => {
-    const t = page(<EntryCard entry={shown({ since: T - 5 * 3_600_000, days: 0, liquidations: 2, winPct: null, note: { kind: "held", since: T } })} now={T} />); for (const x of ["Run time 5 hours", "Copied by 14. Liquidated 2 times. Waiting for prices.", "Win rate -"]) expect(t).toContain(x);
+    const t = page(<EntryCard entry={shown({ since: T - 5 * 3_600_000, days: 0, liquidations: 2, winPct: null, note: { kind: "held", since: T } })} now={T} />); for (const x of ["Run time 5 hours", "Simulation Liquidated 2 times. Waiting for prices. BTC, ETH, SOL, 4h candles", "Win rate -"]) expect(t).toContain(x);
     expect([0, 59, 60, 1_439, 1_440, 4_320].map((m) => runTime(T - m * 60_000, T))).toEqual(["0 min", "59 min", "1 hour", "23 hours", "1 day", "3 days"]);
   });
   it("as rows it has every figure, and a head to sort by", () => {
