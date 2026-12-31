@@ -40,10 +40,10 @@ type Provider = { baseUrl: string; models: string[]; temperature?: number };
 /**
  * The kind of key decides where it is sent, so a change of key is the whole change of provider and a key never reaches the
  * other one. Anthropic (temporary, operator 2026-12-31) serves the same format; it writes the model with a hyphen, refuses a
- * temperature for Haiku 5.5 and has no qwen, so a call that failed is made once more on Haiku.
+ * temperature for Haiku 5.5 and has no qwen, so Haiku 4.5 is the fallback there (1 / 5 USD per 1M tokens, ten times the price).
  */
 export function providerFor(key: string): Provider {
-  if (key.startsWith("sk-ant-")) return { baseUrl: "https://api.anthropic.com/v1", models: ["claude-haiku-5-5", "claude-haiku-5-5"] };
+  if (key.startsWith("sk-ant-")) return { baseUrl: "https://api.anthropic.com/v1", models: ["claude-haiku-5-5", "claude-haiku-4-5"] };
   return { baseUrl: (process.env.LLM_BASE_URL?.trim() || "https://llm.bankr.bot/v1").replace(/\/$/, ""), models: modelOrder(process.env.LLM_MODEL), temperature: 0.3 };
 }
 

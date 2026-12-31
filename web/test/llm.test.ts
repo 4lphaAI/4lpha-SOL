@@ -93,11 +93,11 @@ describe("openAiCompatibleClient", () => {
       expect(sent()[0]!.body.model).toBe("claude-haiku-5-5");
       expect(sent()[0]!.body).not.toHaveProperty("temperature");
     });
-    it("asks Haiku once more when it is down, never a third time, and not after a refused key", async () => {
+    it("falls back to Haiku 4.5 when Haiku 5.5 is down, never a third call, and not after a refused key", async () => {
       const models = setup([new Response("", { status: 529 }), new Response("", { status: 529 }), ok("late")]);
       vi.stubEnv("LLM_API_KEY", "sk-ant-not-real");
       await expect(openAiCompatibleClient().chat([{ role: "user", content: "x" }], [])).rejects.toThrow("not available");
-      expect(models).toEqual(["claude-haiku-5-5", "claude-haiku-5-5"]);
+      expect(models).toEqual(["claude-haiku-5-5", "claude-haiku-4-5"]);
       const refused = setup([new Response("", { status: 401 }), ok("late")]);
       vi.stubEnv("LLM_API_KEY", "sk-ant-not-real");
       await expect(openAiCompatibleClient().chat([{ role: "user", content: "x" }], [])).rejects.toThrow("refused");
