@@ -181,8 +181,6 @@ export interface Performance {
   readonly range: ChartRange;
   /** The leaders of the list, among those that have traded. */
   readonly lines: readonly PerformanceLine[];
-  /** The price of a market since `begins`, to hold the lines against. */
-  readonly benchmark: { readonly symbol: MarketSymbol; readonly returnPct: number; readonly parts: PerformanceLine['parts'] } | null;
   /** Of the whole list, not only of the lines. The last two count those that have traded. */
   readonly total: number;
   readonly traded: number;

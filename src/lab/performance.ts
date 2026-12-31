@@ -10,8 +10,6 @@ export const MOST_LINES = 10;
 export const MOST_POINTS = 300;
 const MINUTE = 60_000, SPAN: Record<ChartRange, number> = { '1d': DAY, '7d': 7 * DAY, '30d': 30 * DAY, all: Number.POSITIVE_INFINITY };
 export interface Written { readonly equity: readonly EquityPoint[]; readonly events: readonly RunEvent[] }
-/** Prices of a market: when, and how much. In order. */
-export type Prices = readonly (readonly [at: number, price: number])[];
 
 /** Cut wherever a whole step passed without a point. `step`: how far apart points are written around that time. */
 export function partsOf(points: readonly ChartPoint[], step: (at: number) => number): ChartPoint[][] {
@@ -49,24 +47,15 @@ export function pointsOf({ entry, run, shown }: Standing, { equity, events }: Wr
   if (!entry.note && now > out.at(-1)![0]) out.push([now, entry.returnPct]);
   return out;
 }
-function benchmarkOf(prices: Prices, live: number | null, begins: number, from: number, now: number): Performance['benchmark'] {
-  // What it cost when the first line begins.
-  const before = prices.findLast((p) => p[0] <= begins), base = before && begins - before[0] <= HOUR ? before : null;
-  if (!base) return null;
-  const points: ChartPoint[] = [[begins, 0]];
-  for (const [at, price] of prices) if (at > begins && at < now) points.push([at, round((price / base[1] - 1) * 100)]);
-  if (live !== null) points.push([now, round((live / base[1] - 1) * 100)]);
-  return { symbol: 'BTC', returnPct: points.at(-1)![1], parts: drawn(points, () => QUARTER, from, now) };
-}
 const median = (x: readonly number[]): number | null => { const s = [...x].sort((a, b) => a - b), m = s.length >> 1; return !s.length ? null : s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2; };
 
 /** `standing`: the list in its own order, which has those without a trade last. */
 export const chosen = (standing: readonly Standing[]): readonly Standing[] => standing.filter(({ entry: e }) => e.trades + e.open > 0).slice(0, MOST_LINES);
-export function performanceOf(standing: readonly Standing[], written: ReadonlyMap<string, Written>, btc: { readonly prices: Prices; readonly live: number | null }, range: ChartRange, now: number): Performance {
+export function performanceOf(standing: readonly Standing[], written: ReadonlyMap<string, Written>, range: ChartRange, now: number): Performance {
   const returns = standing.flatMap(({ entry: e }) => (e.trades + e.open > 0 ? [e.returnPct] : [])), some = chosen(standing), begins = some.length ? Math.min(...some.map((x) => x.shown.at)) : now, from = Math.max(begins, now - SPAN[range]);
   const lines = some.map((x): PerformanceLine => {
     const step = (at: number) => (at - x.run.startedAt < DAY ? QUARTER : HOUR);
     return { entry: x.entry, parts: drawn(pointsOf(x, written.get(x.run.id) ?? { equity: [], events: [] }, now), step, from, now) };
   });
-  return { at: now, begins, from, range, lines, benchmark: some.length ? benchmarkOf(btc.prices, btc.live, begins, from, now) : null, total: standing.length, traded: returns.length, positive: returns.filter((x) => x > 0).length, medianPct: median(returns) };
+  return { at: now, begins, from, range, lines, total: standing.length, traded: returns.length, positive: returns.filter((x) => x > 0).length, medianPct: median(returns) };
 }

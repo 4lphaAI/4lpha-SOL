@@ -3,14 +3,10 @@
 import type { ChartPoint, Performance } from "@4lpha/strategy-engine";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
-/** `date`: when it happened. `age`: how long each strategy had been public by then, so that all begin at the same place. */
-export type Axis = "date" | "age";
-/** A line ready to draw: `x` is a time or an age in ms. */
+/** A line ready to draw. */
 export interface Drawn { readonly id: string; readonly parts: readonly (readonly ChartPoint[])[] }
-export function drawnOf(p: Performance, axis: Axis): readonly Drawn[] {
-  return p.lines.map(({ entry, parts }) => ({ id: entry.id, parts: axis === "date" ? parts : parts.map((part) => part.map(([at, pct]) => [at - entry.since, pct] as const)) }));
-}
-export const domainOf = (p: Performance, axis: Axis): readonly [number, number] => (axis === "date" ? [p.from, Math.max(p.at, p.from + 1)] : [0, Math.max(1, ...p.lines.map((l) => p.at - l.entry.since))]);
+export const drawnOf = (p: Performance): readonly Drawn[] => p.lines.map(({ entry, parts }) => ({ id: entry.id, parts }));
+export const domainOf = (p: Performance): readonly [number, number] => [p.from, Math.max(p.at, p.from + 1)];
 
 /** Round numbers around the values, with zero always among them. */
 export function scaleOf(values: readonly number[], most = 5): { readonly low: number; readonly high: number; readonly ticks: readonly number[] } {
@@ -27,12 +23,8 @@ const date = words({ day: "numeric", month: "short" });
 export const moment = words({ day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const STEPS = [1, 2, 3, 6, 12, 24, 48, 120, 168, 240, 336, 720, 1_440, 2_160].map((h) => h * HOUR);
 /** `most`: how many labels have room. Dates and hours are those of the reader. */
-export function ticksOf([from, to]: readonly [number, number], axis: Axis, most: number): readonly Tick[] {
+export function ticksOf([from, to]: readonly [number, number], most: number): readonly Tick[] {
   const step = STEPS.find((s) => (to - from) / s <= most) ?? Math.ceil((to - from) / most / DAY) * DAY, out: Tick[] = [];
-  if (axis === "age") {
-    for (let at = 0; at <= to; at += step) out.push({ at, text: step >= DAY || (at % DAY === 0 && at) ? `Day ${at / DAY}` : `${at / HOUR} h` });
-    return out;
-  }
   const d = new Date(from);
   d.setHours(0, 0, 0, 0);
   // Counted in hours and days of the calendar, so that midnight stays midnight when the clock changes.
@@ -42,7 +34,6 @@ export function ticksOf([from, to]: readonly [number, number], axis: Axis, most:
   }
   return out;
 }
-export const ageText = (ms: number): string => { const h = Math.floor(ms / HOUR), d = Math.floor(h / 24), m = Math.floor((ms % HOUR) / 60_000); return d ? `Day ${d}, ${h % 24} h` : h ? `${h} h ${m} min` : `${m} min`; };
 
 export const pathOf = (parts: Drawn["parts"], x: (v: number) => number, y: (v: number) => number): string =>
   // A point that stands alone is a dot: a line of no length with round ends.

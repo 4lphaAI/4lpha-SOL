@@ -14,7 +14,7 @@ const LIST_MS = 5_000, MOST_TRADES = 100;
 /** What was written about a line of the chart is read again this often: a point is added each quarter hour at most. */
 const WRITTEN_MS = 60_000, CHART_EVENTS = 500;
 
-export function addCommunity(app: Hono, { store, runner, mark, prices = () => [], now = Date.now, publishing = false }: RunsOptions, fail: Fail, body: (c: Context) => Promise<Record<string, unknown> | null>): { /** What it shows is worked out again. */ readonly forget: () => void } {
+export function addCommunity(app: Hono, { store, runner, mark, now = Date.now, publishing = false }: RunsOptions, fail: Fail, body: (c: Context) => Promise<Record<string, unknown> | null>): { /** What it shows is worked out again. */ readonly forget: () => void } {
   let list: { readonly at: number; readonly got: Promise<readonly Standing[]> } | null = null;
   const standing = () => {
     if (!list || now() - list.at >= LIST_MS) {
@@ -59,7 +59,7 @@ export function addCommunity(app: Hono, { store, runner, mark, prices = () => []
     if (!isChartRange(range)) return fail(c, 'validation_failed');
     const { got, at } = standing(), all = await got, ids = chosen(all).map((x) => x.run.id), rows = await Promise.all(ids.map(writtenOf));
     for (const id of written.keys()) if (!ids.includes(id)) written.delete(id);
-    return c.json({ data: performanceOf(all, new Map(ids.map((id, i) => [id, rows[i]!])), { prices: prices(), live: mark('BTC') }, range, at) });
+    return c.json({ data: performanceOf(all, new Map(ids.map((id, i) => [id, rows[i]!])), range, at) });
   }));
   app.get('/v1/lab/community/:id', open(async (c) => {
     const id = idOf(c, 'e'), e = id ? await store.entry(id) : null;
