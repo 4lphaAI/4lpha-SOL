@@ -165,5 +165,29 @@ export function bySort(sort: SimSort, up: boolean): (a: SimFigures | null, b: Si
   const of = (x: SimFigures | null): number | null => (!x ? null : { value: x.equity, return: x.returnPct, win: x.winPct, drop: -x.maxDrawdownPct, trades: x.trades, open: x.open, time: -x.since }[sort]);
   return (a, b) => { const x = of(a), y = of(b); return x === y ? 0 : x === null ? 1 : y === null ? -1 : up ? x - y : y - x; };
 }
+/** What the chart on top of the list can show. `all`: from where its first line begins. */
+export const CHART_RANGES = ['1d', '7d', '30d', 'all'] as const;
+export type ChartRange = (typeof CHART_RANGES)[number];
+export const isChartRange = (x: unknown): x is ChartRange => (CHART_RANGES as readonly unknown[]).includes(x);
+/** When, and the return since the strategy was public, in percent. */
+export type ChartPoint = readonly [at: number, pct: number];
+/** `parts`: between two of them nobody saw the account, so nothing is drawn there. */
+export interface PerformanceLine { readonly entry: PublicEntry; readonly parts: readonly (readonly ChartPoint[])[] }
+export interface Performance {
+  readonly at: number;
+  /** When the first of its lines begins, and from when on this range shows them. */
+  readonly begins: number;
+  readonly from: number;
+  readonly range: ChartRange;
+  /** The leaders of the list, among those that have traded. */
+  readonly lines: readonly PerformanceLine[];
+  /** The price of a market since `begins`, to hold the lines against. */
+  readonly benchmark: { readonly symbol: MarketSymbol; readonly returnPct: number; readonly parts: PerformanceLine['parts'] } | null;
+  /** Of the whole list, not only of the lines. The last two count those that have traded. */
+  readonly total: number;
+  readonly traded: number;
+  readonly positive: number;
+  readonly medianPct: number | null;
+}
 export interface CommunityPage { readonly entries: readonly PublicEntry[]; readonly total: number; readonly page: number; readonly pages: number }
 export interface PublicProfile extends PublicPerson { readonly live: readonly PublicEntry[]; readonly ended: readonly PublicLine[] }

@@ -5,6 +5,7 @@ import { cardSentence, parseSpec, ruleChanges, type MarketSymbol, type Place, ty
 import type { Fail } from './app.ts';
 import { originsOf, sinceShown } from './community.ts';
 import { missingIn } from './live.ts';
+import type { Prices } from './performance.ts';
 import type { Runner } from './runner.ts';
 import { LIMITS, StoreRefused, type LabStore, type Origin, type Run, type Strategy } from './store.ts';
 import { MOST_ROWS, summaryOf, viewOf } from './view.ts';
@@ -13,6 +14,8 @@ export interface RunsOptions {
   readonly store: LabStore;
   readonly runner: Runner;
   readonly mark: (symbol: MarketSymbol) => number | null;
+  /** Recorded prices of BTC, for the chart on top of the Community list. */
+  readonly prices?: () => Prices;
   readonly now?: () => number;
   /** The Community list is open. The switch and the nickname work without it. */
   readonly publishing?: boolean;

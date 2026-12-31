@@ -1,25 +1,38 @@
 // The Community list over HTTP (docs/specs/strategy-builder.md sections 9 and 19.2): reading it needs nobody, the switch,
 // copying and the nickname need the owner that the web server names.
 import { type Context, type Hono } from 'hono';
-import { isMarket, isSimSort, publicName, type MarketSymbol, type PublicEntry, type PublicProfile, type SimSort } from '../../packages/strategy-engine/index.ts';
+import { isChartRange, isMarket, isSimSort, publicName, type MarketSymbol, type PublicEntry, type PublicProfile, type SimSort } from '../../packages/strategy-engine/index.ts';
 import type { Fail } from './app.ts';
-import { entryView, lineOf, originsOf, pageOf, rank } from './community.ts';
+import { entryView, lineOf, originsOf, pageOf, rank, type Standing } from './community.ts';
+import { chosen, performanceOf, type Written } from './performance.ts';
 import { ID, OWNER, OWNER_HEADER, type RunsOptions } from './runs-http.ts';
 import { isLive, StoreRefused } from './store.ts';
 import { MOST_ROWS } from './view.ts';
 
 /** One list for everybody, worked out this often. */
 const LIST_MS = 5_000, MOST_TRADES = 100;
+/** What was written about a line of the chart is read again this often: a point is added each quarter hour at most. */
+const WRITTEN_MS = 60_000, CHART_EVENTS = 500;
 
-export function addCommunity(app: Hono, { store, runner, mark, now = Date.now, publishing = false }: RunsOptions, fail: Fail, body: (c: Context) => Promise<Record<string, unknown> | null>): { /** What it shows is worked out again. */ readonly forget: () => void } {
-  let list: { readonly at: number; readonly got: Promise<readonly PublicEntry[]> } | null = null;
-  const ranked = (): Promise<readonly PublicEntry[]> => {
+export function addCommunity(app: Hono, { store, runner, mark, prices = () => [], now = Date.now, publishing = false }: RunsOptions, fail: Fail, body: (c: Context) => Promise<Record<string, unknown> | null>): { /** What it shows is worked out again. */ readonly forget: () => void } {
+  let list: { readonly at: number; readonly got: Promise<readonly Standing[]> } | null = null;
+  const standing = () => {
     if (!list || now() - list.at >= LIST_MS) {
-      const mine = { at: now(), got: rank(store, runner, mark, now()) };
+      const at = now(), mine = { at, got: rank(store, runner, mark, at) };
       list = mine;
       mine.got.catch(() => { if (list === mine) list = null; });
     }
-    return list.got;
+    return list;
+  };
+  const ranked = async (): Promise<readonly PublicEntry[]> => (await standing().got).map((x) => x.entry);
+  const written = new Map<string, { readonly at: number; readonly got: Promise<Written> }>();
+  const writtenOf = (id: string): Promise<Written> => {
+    const known = written.get(id);
+    if (known && now() - known.at < WRITTEN_MS) return known.got;
+    const mine = { at: now(), got: Promise.all([store.equity(id), store.events(id, CHART_EVENTS)]).then(([equity, events]) => ({ equity, events })) };
+    written.set(id, mine);
+    mine.got.catch(() => { if (written.get(id) === mine) written.delete(id); });
+    return mine.got;
   };
   const idOf = (c: Context, kind: 'e' | 'u' | 's'): string | null => { const x = c.req.param('id') ?? ''; return x.startsWith(`${kind}_`) && ID.test(x) ? x : null; };
   /** `always`: also with the list closed, so that what is public can be taken back. */
@@ -38,6 +51,15 @@ export function addCommunity(app: Hono, { store, runner, mark, now = Date.now, p
     const page = Number(c.req.query('page') ?? 1), market = c.req.query('market') || null, by = c.req.query('sort') || null, dir = c.req.query('dir') || 'down';
     if (!Number.isInteger(page) || page < 1 || page > 1_000 || (market !== null && !isMarket(market)) || (by !== null && !isSimSort(by)) || !['up', 'down'].includes(dir)) return fail(c, 'validation_failed');
     return c.json({ data: pageOf(await ranked(), page, market as MarketSymbol | null, by === null ? null : { by: by as SimSort, up: dir === 'up' }) });
+  }));
+  // Before the route of one entry, which would take its name for an id. Who is in it is asked of the list every time, so that
+  // a strategy that turned private is gone from here at the same moment.
+  app.get('/v1/lab/community/chart', open(async (c) => {
+    const range = c.req.query('range') || 'all';
+    if (!isChartRange(range)) return fail(c, 'validation_failed');
+    const { got, at } = standing(), all = await got, ids = chosen(all).map((x) => x.run.id), rows = await Promise.all(ids.map(writtenOf));
+    for (const id of written.keys()) if (!ids.includes(id)) written.delete(id);
+    return c.json({ data: performanceOf(all, new Map(ids.map((id, i) => [id, rows[i]!])), { prices: prices(), live: mark('BTC') }, range, at) });
   }));
   app.get('/v1/lab/community/:id', open(async (c) => {
     const id = idOf(c, 'e'), e = id ? await store.entry(id) : null;

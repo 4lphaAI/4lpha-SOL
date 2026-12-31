@@ -10,10 +10,11 @@
 import { serve } from '@hono/node-server';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { HOUR, MARKET_SYMBOLS, MARKETS, QUARTER, type CostCurve, type Costs, type MarketSymbol } from '../packages/strategy-engine/index.ts';
+import { DAY, HOUR, MARKET_SYMBOLS, MARKETS, QUARTER, type CostCurve, type Costs, type MarketSymbol } from '../packages/strategy-engine/index.ts';
 import { createLab, type MarketStatus } from '../src/lab/app.ts';
 import { createFeed, type Feed } from '../src/lab/feed.ts';
 import { NOBODY_QUIET, quietOf, type Quiet } from '../src/lab/live.ts';
+import type { Prices } from '../src/lab/performance.ts';
 import { createPool } from '../src/lab/pool.ts';
 import { check, DATA_DIR, minutes, MONTHS_KEPT, openInterest, readBook, record, stored, update, updateVolume } from '../src/lab/record.ts';
 import { BEAT_MS, createRunner, type Runner } from '../src/lab/runner.ts';
@@ -42,8 +43,11 @@ if (simulating && !database && !here) refuse('LAB_DATABASE_URL is needed when LA
 const source = createSource();
 const known = new Map<MarketSymbol, { status: MarketStatus; cost: CostCurve; paidTo: number; tradedTo: number }>();
 let version = 0;
+/** What BTC cost at each hour, and at each quarter hour of the last two days, for the chart of 4lphaSim. */
+let btc: Prices = [];
 async function look(symbol: MarketSymbol): Promise<void> {
   const file = await stored(symbol, dir).catch(() => null), first = file?.coarse[0] ?? file?.fine[0], last = file?.fine.at(-1);
+  if (symbol === 'BTC' && file && last) btc = file.fine.flatMap((x) => { const at = x[0] + QUARTER; return at % HOUR === 0 || at > last[0] - 2 * DAY ? [[at, x[4]] as const] : []; });
   if (file && first && last) known.set(symbol, { status: { symbol, from: first[0], to: last[0] + QUARTER }, cost: file.cost, paidTo: file.funding.at(-1)?.[0] ?? 0, tradedTo: (file.volume['15m']?.at(-1)?.[0] ?? 0) + QUARTER });
 }
 /** When a market was asked for and had nothing new, on Phoenix and on the venue of the volume. */
@@ -79,7 +83,7 @@ if (simulating && runnerPool) {
     minutes: (symbol, from, to) => minutes(source.read, symbol, from, to),
   });
 }
-const runs = store && runner && feed ? { store, runner, publishing, mark: (symbol: MarketSymbol) => { const m = feed!.mark(symbol); return m && Date.now() - m.at < 5 * 60_000 ? m.price : null; } } : undefined;
+const runs = store && runner && feed ? { store, runner, publishing, prices: () => btc, mark: (symbol: MarketSymbol) => { const m = feed!.mark(symbol); return m && Date.now() - m.at < 5 * 60_000 ? m.price : null; } } : undefined;
 const app = createLab({ pool, token, markets, recording, log: say, ...(runs ? { runs } : {}) });
 const server = serve({ fetch: app.fetch, hostname: host, port }, () => say('lab_ready', `${host}:${port}, ${known.size} markets, recording ${recording ? 'on' : 'off'}, simulations ${simulating ? (database ? 'in Postgres' : 'in a file') : 'off'}, community ${publishing ? 'on' : 'off'}`));
 

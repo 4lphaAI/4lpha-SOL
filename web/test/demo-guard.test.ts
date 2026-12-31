@@ -149,7 +149,7 @@ const PUBLIC = [
   // Sigma Lab: past prices and virtual USDC only, so it works the same with and without Demo Mode (strategy-builder.md 9.5).
   "lab",
   // The Community list belongs to no account: everybody reads the same.
-  "lab/community", "lab/community/[id]", "lab/creators/[id]",
+  "lab/community", "lab/community/chart", "lab/community/[id]", "lab/creators/[id]",
 ];
 const MARKER = /demoProxy|demoAccount|demoWalletUsdc|demoManualCheck|demoAgentRoute|demoChatExecute|demoCopilotRun|hasDemoCookie|gate\(req, (?:true|false)\)/;
 

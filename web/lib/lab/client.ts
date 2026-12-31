@@ -1,5 +1,5 @@
 // The lab (scripts/lab-server.ts), called only from the web server. The browser never sees its address or token.
-import type { Activity, CommunityPage, Habits, HabitTrade, PublicEntryView, PublicLine, PublicPerson, PublicProfile, SavedStrategies, SimSort, SimSummary, SimView, Spec } from "@4lpha/strategy-engine";
+import type { Activity, ChartRange, CommunityPage, Habits, HabitTrade, Performance, PublicEntryView, PublicLine, PublicPerson, PublicProfile, SavedStrategies, SimSort, SimSummary, SimView, Spec } from "@4lpha/strategy-engine";
 
 export class LabError extends Error {
   constructor(readonly code: string, message: string) { super(message); this.name = "LabError"; }
@@ -58,6 +58,8 @@ export const readSim = (owner: string, id: string) => mine<SimView>(owner, "GET"
 const seen = <T>(path: string) => call<T>(`/v1/lab/${path}`, null, { method: "GET", sim: true, patience: 10_000 }).then((r) => r.data);
 export type EntryAnswer = { live: PublicEntryView | null; ended: PublicLine | null; by: PublicPerson };
 export const readCommunity = (page: number, market: string | null, sort: { by: SimSort; up: boolean } | null = null) => seen<CommunityPage>(`community?page=${page}${market ? `&market=${encodeURIComponent(market)}` : ""}${sort ? `&sort=${sort.by}&dir=${sort.up ? "up" : "down"}` : ""}`);
+/** The chart on top of that list. */
+export const readPerformance = (range: ChartRange) => seen<Performance>(`community/chart?range=${range}`);
 export const readEntry = (id: string) => seen<EntryAnswer>(`community/${encodeURIComponent(id)}`);
 export const readCreator = (id: string) => seen<PublicProfile>(`creators/${encodeURIComponent(id)}`);
 export const copyEntry = (owner: string, id: string) => mine<{ strategy: string; version: number }>(owner, "POST", `community/${encodeURIComponent(id)}/copy`);

@@ -14,6 +14,7 @@ import { PublicRunCard } from "../PublicRunCard";
 import { SiteHeader } from "../SiteHeader";
 import TickerScreen from "./Ticker";
 import { Community } from "../strategy/Community";
+import { PerformanceChart } from "../strategy/PerformanceChart";
 
 export default class MainScreen extends DCLogic {
   constructor(props) {
@@ -150,7 +151,7 @@ export default class MainScreen extends DCLogic {
 </div>
 {" "}
 {v.tab === 'running' && <p style={{ margin: "0 0 16px", fontSize: "14px", color: "var(--ink-2)" }}>All active agents hired on 4lpha with real funds.</p>}
-{v.tab === 'community' ? (this.state.community ? <Community key={this.state.page} page={this.state.page} onTotal={sims => this.setState({ sims })} />
+{v.tab === 'community' ? (this.state.community ? <><PerformanceChart /><Community key={this.state.page} page={this.state.page} onTotal={sims => this.setState({ sims })} /></>
   : <p role="status">{this.state.community === null ? 'Loading...' : '4lphaSim is not open right now.'}</p>)
 : v.tab !== 'running' ? <MarketplaceGrid cards={v.cards} /> : v.cards.length
   ? <div className="marketplace-grid">{v.cards.map(run => <PublicRunCard key={run.id} id={run.id} />)}</div>

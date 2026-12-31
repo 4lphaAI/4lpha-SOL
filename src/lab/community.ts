@@ -2,7 +2,7 @@
 // in which order, and what is left out: whose wallet it is, and what the account did before others could see it.
 import { bySort, cardSentence, DAY, leverageOf, type CommunityPage, type MarketSymbol, type PublicEntry, type PublicEntryView, type PublicLine, type SimSort, type SkippedSignal } from '../../packages/strategy-engine/index.ts';
 import type { Runner } from './runner.ts';
-import { heldThen, isLive, type Entry, type EquityPoint, type LabStore, type Origin, type RunEvent, type RunTrade } from './store.ts';
+import { heldThen, isLive, type Entry, type EquityPoint, type LabStore, type Origin, type Run, type RunEvent, type RunTrade, type Shown } from './store.ts';
 import { gainNow, summaryOf, viewOf } from './view.ts';
 
 export const PAGE = 12;
@@ -41,9 +41,11 @@ export function lineOf(e: Entry): PublicLine | null {
 const idle = (e: PublicEntry): number => (e.trades + e.open ? 0 : 1);
 /** By return, the older one first when equal. One that has not traded yet has no result to compare: those come last. */
 const byReturn = (a: PublicEntry, b: PublicEntry): number => idle(a) - idle(b) || b.returnPct - a.returnPct || a.since - b.since || (a.id < b.id ? -1 : 1);
-export async function rank(store: LabStore, runner: Pick<Runner, 'latest'>, mark: Mark, now: number): Promise<readonly PublicEntry[]> {
+/** An entry as everybody sees it, with the account it comes from, which stays here. */
+export interface Standing { readonly entry: PublicEntry; readonly run: Run; readonly shown: Shown }
+export async function rank(store: LabStore, runner: Pick<Runner, 'latest'>, mark: Mark, now: number): Promise<readonly Standing[]> {
   const live = await store.live(), origins = await originsOf(store, live.map((e) => e.origin), live);
-  return live.map((e) => liveOf({ ...e, run: runner.latest(e.run) }, mark, now, origins)).sort(byReturn);
+  return live.map((e) => { const run = runner.latest(e.run); return { entry: liveOf({ ...e, run }, mark, now, origins), run, shown: e.shown }; }).sort((a, b) => byReturn(a.entry, b.entry));
 }
 /** `sort`: a column that the reader pressed. Without one the list keeps its own order, and equal ones keep it with one too. */
 export function pageOf(ranked: readonly PublicEntry[], page: number, market: MarketSymbol | null, sort: { readonly by: SimSort; readonly up: boolean } | null = null): CommunityPage {

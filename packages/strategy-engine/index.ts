@@ -11,7 +11,7 @@ export { equityAt, gainAt, type Account, type ExitReason, type Position, type Tr
 export { runBacktest, type Backtest, type BacktestOptions } from './backtest.ts';
 export { changeRules, costBps, HALT_SETTLES_MS, newRun, recordedDesk, signalAt, walk, type BarSignal, type Closing, type CostCurve, type Costs, type Desk, type Ended, type MarketState, type Moment, type OlderRules, type RunState, type SkippedSignal, type SkipReason, type Step, type StepBar, type Walk } from './run.ts';
 export type * from './sim.ts';
-export { bySort, isSimSort, SIM_SORTS } from './sim.ts';
+export { bySort, CHART_RANGES, isChartRange, isSimSort, SIM_SORTS } from './sim.ts';
 export { foldName, NAME_PROBLEMS, publicName, suggestName, type NameProblem } from './names.ts';
 export { backtestFacts, cardFacts, liquidationMove, skippedFact, WHY_SKIPPED, type CardFact } from './facts.ts';
 export { TEMPLATES, type Template } from './templates.ts';
