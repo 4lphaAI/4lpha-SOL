@@ -182,7 +182,6 @@ export default function MobilePage() {
       <footer className={styles.footer}>
         <div className={styles.footerInner}>
           <p className={styles.attribution}>
-            <Image src="/assets/coingecko.svg" alt="" width={16} height={16} unoptimized />
             <span>
               Spot prices in the screenshots: data provided by <a href={COINGECKO}>CoinGecko</a>
             </span>
