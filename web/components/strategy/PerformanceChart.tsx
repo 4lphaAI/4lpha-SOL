@@ -18,7 +18,8 @@ const Pct = ({ x, digits }: { readonly x: number; readonly digits?: number }) =>
 
 type Plot = { readonly data: Performance; readonly axis: Axis; readonly slots: Readonly<Record<string, number>>; readonly focus: string | null; readonly onNear: (id: string | null) => void; readonly onPick: (id: string | null) => void; /** Before the browser has measured the box. */ readonly first?: { readonly width: number; readonly height: number } };
 export function PerformancePlot({ data, axis, slots, focus, onNear, onPick, first = { width: 0, height: 0 } }: Plot) {
-  const box = useRef<HTMLDivElement>(null), [{ width, height }, setSize] = useState(first), [at, setAt] = useState<number | null>(null);
+  // Which line was pressed. A finger leaves the plot before its click arrives, so what is near by then does not count.
+  const box = useRef<HTMLDivElement>(null), pressed = useRef<string | null>(null), [{ width, height }, setSize] = useState(first), [at, setAt] = useState<number | null>(null);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -48,7 +49,7 @@ export function PerformancePlot({ data, axis, slots, focus, onNear, onPick, firs
   const label = `Return of ${count(lines.length, "strategy", "strategies")} since each became public. ${data.lines.map((l) => `${l.entry.name} ${percent(l.entry.returnPct)}`).join(", ")}.`;
   return (
     <div ref={box} className={p.plot}>
-      {width > 0 && <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} onPointerMove={look} onPointerDown={look} onClick={() => onPick(focus)} onPointerLeave={(e) => { if (e.pointerType !== "touch") setAt(null); onNear(null); }}>
+      {width > 0 && <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} onPointerMove={look} onPointerDown={(e) => { pressed.current = look(e); }} onClick={() => onPick(pressed.current)} onPointerLeave={(e) => { if (e.pointerType !== "touch") setAt(null); onNear(null); }}>
         {scale.ticks.map((v) => <g key={v}><line className={`${p.grid} ${v === 0 ? p.zero : ""}`} x1={LEFT} x2={width - RIGHT} y1={y(v)} y2={y(v)} /><text x={LEFT - 8} y={y(v) + 4} textAnchor="end">{v}%</text></g>)}
         {ticksOf([from, to], axis, Math.max(2, Math.floor(wide / 90))).map((t) => <text key={t.at} x={x(t.at)} y={height - 6} textAnchor={x(t.at) < LEFT + 20 ? "start" : x(t.at) > width - RIGHT - 20 ? "end" : "middle"}>{t.text}</text>)}
         {shown !== null && <line className={p.cross} x1={x(shown)} x2={x(shown)} y1={TOP} y2={height - BOTTOM} />}

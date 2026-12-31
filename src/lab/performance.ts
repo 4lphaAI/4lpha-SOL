@@ -56,7 +56,7 @@ function benchmarkOf(prices: Prices, live: number | null, begins: number, from: 
   const points: ChartPoint[] = [[begins, 0]];
   for (const [at, price] of prices) if (at > begins && at < now) points.push([at, round((price / base[1] - 1) * 100)]);
   if (live !== null) points.push([now, round((live / base[1] - 1) * 100)]);
-  return { symbol: 'BTC', returnPct: points.at(-1)![1], parts: drawn(points, () => HOUR, from, now) };
+  return { symbol: 'BTC', returnPct: points.at(-1)![1], parts: drawn(points, () => QUARTER, from, now) };
 }
 const median = (x: readonly number[]): number | null => { const s = [...x].sort((a, b) => a - b), m = s.length >> 1; return !s.length ? null : s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2; };
 

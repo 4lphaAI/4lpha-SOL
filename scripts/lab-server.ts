@@ -10,7 +10,7 @@
 import { serve } from '@hono/node-server';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { DAY, HOUR, MARKET_SYMBOLS, MARKETS, QUARTER, type CostCurve, type Costs, type MarketSymbol } from '../packages/strategy-engine/index.ts';
+import { HOUR, MARKET_SYMBOLS, MARKETS, QUARTER, type CostCurve, type Costs, type MarketSymbol } from '../packages/strategy-engine/index.ts';
 import { createLab, type MarketStatus } from '../src/lab/app.ts';
 import { createFeed, type Feed } from '../src/lab/feed.ts';
 import { NOBODY_QUIET, quietOf, type Quiet } from '../src/lab/live.ts';
@@ -43,11 +43,11 @@ if (simulating && !database && !here) refuse('LAB_DATABASE_URL is needed when LA
 const source = createSource();
 const known = new Map<MarketSymbol, { status: MarketStatus; cost: CostCurve; paidTo: number; tradedTo: number }>();
 let version = 0;
-/** What BTC cost at each hour, and at each quarter hour of the last two days, for the chart of 4lphaSim. */
+/** What BTC cost at each quarter hour, for the chart of 4lphaSim. All of them: the price that its line counts from must not change. */
 let btc: Prices = [];
 async function look(symbol: MarketSymbol): Promise<void> {
   const file = await stored(symbol, dir).catch(() => null), first = file?.coarse[0] ?? file?.fine[0], last = file?.fine.at(-1);
-  if (symbol === 'BTC' && file && last) btc = file.fine.flatMap((x) => { const at = x[0] + QUARTER; return at % HOUR === 0 || at > last[0] - 2 * DAY ? [[at, x[4]] as const] : []; });
+  if (symbol === 'BTC' && file && last) btc = file.fine.map((x) => [x[0] + QUARTER, x[4]] as const);
   if (file && first && last) known.set(symbol, { status: { symbol, from: first[0], to: last[0] + QUARTER }, cost: file.cost, paidTo: file.funding.at(-1)?.[0] ?? 0, tradedTo: (file.volume['15m']?.at(-1)?.[0] ?? 0) + QUARTER });
 }
 /** When a market was asked for and had nothing new, on Phoenix and on the venue of the volume. */
