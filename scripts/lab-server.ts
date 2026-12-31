@@ -62,7 +62,9 @@ const markets = (): MarketStatus[] => MARKET_SYMBOLS.flatMap((s) => { const x = 
 const costs = (): Costs => Object.fromEntries([...known].map(([s, x]) => [s, x.cost]));
 
 for (const symbol of MARKET_SYMBOLS) await look(symbol);
-const pool = createPool({ dir });
+/** The chat asks now and then: its threads begin with a question and end after so long without one. */
+const CHAT_IDLE_MS = 10 * 60_000;
+const pool = createPool({ dir, idleMs: CHAT_IDLE_MS, onThreads: (count) => say('chat_threads', String(count)) });
 
 // Simulations have a thread of their own, so that backtests do not hold them up.
 let store: LabStore | null = null, runner: Runner | null = null, feed: Feed | null = null;

@@ -129,6 +129,26 @@ describe('worker threads', () => {
       await first; const next = await pool.activity(named('ok')) as unknown as { loads: number }; assert.ok(next.loads >= 2, String(next.loads));
     } finally { await pool.close(); }
   });
+  it('begins with a question and ends when nobody asks, where it is told to', async () => {
+    const seen: number[] = [], pool = createPool({ ...fake, threads: 2, runMs: 2_000, idleMs: 300, onThreads: (n) => seen.push(n) });
+    const until = async (n: number) => { for (let i = 0; i < 200 && seen.at(-1) !== n; i++) await new Promise((r) => setTimeout(r, 25)); assert.equal(seen.at(-1), n); };
+    type Said = { threadId: number; loads: number };
+    try {
+      pool.reload(); await new Promise((r) => setTimeout(r, 50)); assert.deepEqual(seen, [], 'new prices wake nobody');
+      const first = await pool.activity(named('ok')) as unknown as Said; assert.deepEqual([seen, first.loads], [[1], 1]);
+      const again = await pool.activity(named('ok')) as unknown as Said; assert.deepEqual([seen, again.threadId], [[1], first.threadId], 'one that is there answers before a new one begins');
+      // Longer than it may be idle, and new prices on the way: a question at work is never cut off.
+      const [x, y] = await Promise.all([pool.activity(named('slow')), pool.activity(named('slow'))]) as unknown as Said[]; assert.notEqual(x!.threadId, y!.threadId); assert.equal(seen.at(-1), 2);
+      const asked = Date.now(); for (let i = 0; i < 4; i++) { pool.reload(); await new Promise((r) => setTimeout(r, 40)); }
+      await until(0); assert.ok(Date.now() - asked < 3_000, 'new prices are no question'); assert.deepEqual(seen, [1, 2, 1, 0]);
+      const later = await pool.activity(named('ok')) as unknown as Said; assert.deepEqual([seen.at(-1), later.loads], [1, 1], 'a new thread has read the prices'); assert.notEqual(later.threadId, first.threadId);
+      await assert.rejects(pool.activity(named('crash')), why('failed')); assert.ok(await pool.activity(named('ok'))); await until(0);
+    } finally { await pool.close(); }
+  });
+  it('lets nobody go who is at work longer than the idle time', async () => {
+    const pool = createPool({ ...fake, runMs: 2_000, idleMs: 20 });
+    try { for (let i = 0; i < 3; i++) assert.ok(await pool.activity(named('slow'))); const all = await Promise.all(['slow', 'ok', 'slow', 'ok'].map((n) => pool.activity(named(n)))); assert.equal(all.length, 4); } finally { await pool.close(); }
+  });
   it('gives the other cards of a batch their answer when one fails', () => {
     const data = { BTC: history(recorded(5, 20).fine) }, spec = card(), [bad, good] = live([{ ...spec, entry: [[{ block: 'nothing' as 'candle', params: {} }]] }, spec], T0 + 19 * DAY, T0 + 20 * DAY, { data, costs: {} });
     assert.equal(bad, null); assert.ok(good!.signals.length > 50);
