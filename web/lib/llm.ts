@@ -1,5 +1,6 @@
 // One small LLM interface (provider is open decision 4). The default client speaks the OpenAI-compatible
-// chat completions format, which the Bankr LLM gateway serves at https://llm.bankr.bot/v1.
+// chat completions format, which the Bankr LLM gateway serves at https://llm.bankr.bot/v1. An Anthropic key goes to
+// Anthropic instead (see providerFor): a stopgap, the operator returns to Bankr by putting a Bankr key back.
 // The key is read from the server environment at call time and never logged or returned.
 import { mockLab } from "./lab/mock";
 
@@ -32,6 +33,18 @@ export const DEFAULT_MODEL: AllowedModel = "claude-haiku-5.5";
 export function modelOrder(wanted?: string): AllowedModel[] {
   const primary = process.env.SIGMA_LIVE_EVAL === "1" ? ALLOWED_MODELS.find((m) => m === wanted?.trim()) ?? DEFAULT_MODEL : DEFAULT_MODEL;
   return [primary, ...ALLOWED_MODELS.filter((m) => m !== primary)];
+}
+
+type Provider = { baseUrl: string; models: string[]; temperature?: number };
+
+/**
+ * The kind of key decides where it is sent, so a change of key is the whole change of provider and a key never reaches the
+ * other one. Anthropic (temporary, operator 2026-12-31) serves the same format; it writes the model with a hyphen, refuses a
+ * temperature for Haiku 5.5 and has no qwen, so a call that failed is made once more on Haiku.
+ */
+export function providerFor(key: string): Provider {
+  if (key.startsWith("sk-ant-")) return { baseUrl: "https://api.anthropic.com/v1", models: ["claude-haiku-5-5", "claude-haiku-5-5"] };
+  return { baseUrl: (process.env.LLM_BASE_URL?.trim() || "https://llm.bankr.bot/v1").replace(/\/$/, ""), models: modelOrder(process.env.LLM_MODEL), temperature: 0.3 };
 }
 
 /**
@@ -75,7 +88,7 @@ export function shouldFallback(status: number): boolean {
   return status === 404 || status === 408 || status >= 500;
 }
 
-async function callModel(model: AllowedModel, key: string, baseUrl: string, messages: ChatMessage[], tools: ToolSpec[]): Promise<Attempt> {
+async function callModel(model: string, key: string, { baseUrl, temperature }: Provider, messages: ChatMessage[], tools: ToolSpec[]): Promise<Attempt> {
   let res: Response;
   try {
     res = await fetch(`${baseUrl}/chat/completions`, {
@@ -84,7 +97,7 @@ async function callModel(model: AllowedModel, key: string, baseUrl: string, mess
       body: JSON.stringify({
         model,
         max_tokens: MAX_OUTPUT_TOKENS,
-        temperature: 0.3,
+        ...(temperature === undefined ? {} : { temperature }),
         messages: messages.map(toWire),
         tools: tools.map((t) => ({ type: "function", function: t })),
         tool_choice: "auto",
@@ -140,15 +153,15 @@ export function openAiCompatibleClient(): LlmClient {
   return {
     async chat(messages, tools) {
       const key = process.env.LLM_API_KEY?.trim();
-      const baseUrl = (process.env.LLM_BASE_URL?.trim() || "https://llm.bankr.bot/v1").replace(/\/$/, "");
       if (!key) throw new LlmError("The copilot is not configured yet.");
+      const provider = providerFor(key);
       let last = "The copilot's model is not available.";
-      for (const model of modelOrder(process.env.LLM_MODEL)) {
-        const a = await callModel(model, key, baseUrl, messages, tools);
+      for (const model of provider.models) {
+        const a = await callModel(model, key, provider, messages, tools);
         if (a.ok) return a.result;
         last = a.message;
         if (!a.fallback) break;
-        console.warn(`[llm] ${model} failed, trying the fallback model`);
+        console.warn(`[llm] ${model} failed, trying the next model of the list`);
       }
       throw new LlmError(last);
     },

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MAX_OUTPUT_TOKENS, modelOrder, openAiCompatibleClient, shouldFallback, wholeLines } from "@/lib/llm";
+import { MAX_OUTPUT_TOKENS, modelOrder, openAiCompatibleClient, providerFor, shouldFallback, wholeLines } from "@/lib/llm";
 
 describe("modelOrder", () => {
   it("defaults to haiku, then qwen", () => expect(modelOrder(undefined)).toEqual(["claude-haiku-5.5", "qwen3.8-flash"]));
@@ -80,6 +80,35 @@ describe("openAiCompatibleClient", () => {
     expect(wholeLines("No end at all")).toBe(""); expect(wholeLines("The return was 12.5% and the win rate was 4")).toBe("");
     expect(wholeLines("Done. All of it.")).toBe("Done. All of it.");
     expect(wholeLines("**It ran.** The return w")).toBe("**It ran.**"); expect(wholeLines("It ran (twice.)")).toBe("It ran (twice.)"); expect(wholeLines("回测完成。收益")).toBe("回测完成。");
+  });
+
+  describe("an Anthropic key", () => {
+    const sent = () => vi.mocked(fetch).mock.calls.map(([url, init]) => ({ url: String(url), body: JSON.parse(String(init?.body)) as Record<string, unknown> }));
+    it("goes to Anthropic only, with its model name and no temperature, whatever LLM_BASE_URL says", async () => {
+      setup([ok("hi")]);
+      vi.stubEnv("LLM_API_KEY", "sk-ant-not-real"); vi.stubEnv("LLM_BASE_URL", "https://llm.bankr.bot/v1");
+      expect((await openAiCompatibleClient().chat([{ role: "user", content: "x" }], [])).content).toBe("hi");
+      expect(sent()).toHaveLength(1);
+      expect(sent()[0]!.url).toBe("https://api.anthropic.com/v1/chat/completions");
+      expect(sent()[0]!.body.model).toBe("claude-haiku-5-5");
+      expect(sent()[0]!.body).not.toHaveProperty("temperature");
+    });
+    it("asks Haiku once more when it is down, never a third time, and not after a refused key", async () => {
+      const models = setup([new Response("", { status: 529 }), new Response("", { status: 529 }), ok("late")]);
+      vi.stubEnv("LLM_API_KEY", "sk-ant-not-real");
+      await expect(openAiCompatibleClient().chat([{ role: "user", content: "x" }], [])).rejects.toThrow("not available");
+      expect(models).toEqual(["claude-haiku-5-5", "claude-haiku-5-5"]);
+      const refused = setup([new Response("", { status: 401 }), ok("late")]);
+      vi.stubEnv("LLM_API_KEY", "sk-ant-not-real");
+      await expect(openAiCompatibleClient().chat([{ role: "user", content: "x" }], [])).rejects.toThrow("refused");
+      expect(refused).toHaveLength(1);
+    });
+    it("any other key keeps Bankr, its models and the temperature", async () => {
+      setup([ok("hi")]);
+      await openAiCompatibleClient().chat([{ role: "user", content: "x" }], []);
+      expect(sent()[0]).toMatchObject({ url: "https://llm.bankr.bot/v1/chat/completions", body: { model: "claude-haiku-5.5", temperature: 0.3 } });
+      expect(providerFor("bk_not_real").models).toEqual(["claude-haiku-5.5", "qwen3.8-flash"]);
+    });
   });
 
   it("falls back on a network error or timeout", async () => {

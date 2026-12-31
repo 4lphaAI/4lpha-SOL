@@ -170,8 +170,8 @@ const sections: LegalSection[] = [
             Solana.
           </li>
           <li>
-            <strong>AI providers</strong>: Sigma messages and the context needed to answer them go through an AI gateway (Bankr)
-            to the model provider that generates the reply.
+            <strong>AI providers</strong>: Sigma messages and the context needed to answer them go to the model provider that
+            generates the reply, directly or through an AI gateway (Bankr).
           </li>
           <li>
             <strong>Google Fonts</strong>: our website loads its typeface from Google, which receives your IP address and
