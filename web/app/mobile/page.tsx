@@ -30,8 +30,8 @@ type Shot = { src: string; alt: string; width: number; height: number };
 
 /** From mobile/store/screenshots 1-6: 1080 x 1836 with the Demo Mode banner cut out; demo.png keeps it (1080 x 1920). */
 const SHOTS = {
-  markets: { src: "/mobile/screens/markets.png", alt: "Markets: Phoenix mark prices next to CoinGecko spot prices", width: 1080, height: 1836 },
-  chart: { src: "/mobile/screens/chart.png", alt: "SOL-PERP candles with the CoinGecko spot line", width: 1080, height: 1836 },
+  markets: { src: "/mobile/screens/markets.png", alt: "Markets: Phoenix perps with live prices", width: 1080, height: 1836 },
+  chart: { src: "/mobile/screens/chart.png", alt: "SOL-PERP candles", width: 1080, height: 1836 },
   trade: { src: "/mobile/screens/trade.png", alt: "Order ticket and an open position", width: 1080, height: 1836 },
   sigma: { src: "/mobile/screens/sigma.png", alt: "Sigma turns a sentence into an order draft", width: 1080, height: 1836 },
   agents: { src: "/mobile/screens/agents.png", alt: "Grid agents with win rate, median and worst 10% from backtests", width: 1080, height: 1836 },
@@ -39,7 +39,7 @@ const SHOTS = {
 } satisfies Record<string, Shot>;
 
 const FEATURES: Feature[] = [
-  { title: "Live markets", line: "Every Phoenix perp, next to its CoinGecko spot price.", ...SHOTS.chart },
+  { title: "Live markets", line: "Phoenix perps with live prices, candles and funding.", ...SHOTS.chart },
   { title: "Your wallet signs", line: "Trade from Solflare, Phantom or Seed Vault. We never hold your funds.", ...SHOTS.trade },
   { title: "Ask Sigma", line: "Type an order in plain words. Review it, then sign.", ...SHOTS.sigma },
   { title: "Agents", line: "Pick a strategy by its backtest, shown as history.", ...SHOTS.agents },
@@ -184,7 +184,7 @@ export default function MobilePage() {
           <p className={styles.attribution}>
             <Image src="/assets/coingecko.svg" alt="" width={16} height={16} unoptimized />
             <span>
-              Spot prices: data provided by <a href={COINGECKO}>CoinGecko</a>
+              Spot prices in the screenshots: data provided by <a href={COINGECKO}>CoinGecko</a>
             </span>
           </p>
           <p className={styles.risk}>

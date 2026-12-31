@@ -227,7 +227,7 @@ const sections: LegalSection[] = [
             delay or prevent orders, stops, rebalancing or withdrawals.
           </li>
           <li>
-            <strong>Data.</strong> Prices, funding rates and other data from Phoenix, CoinGecko and other sources can be late,
+            <strong>Data.</strong> Prices, funding rates and other data from Phoenix and other sources can be late,
             wrong or missing.
           </li>
           <li>
@@ -270,11 +270,11 @@ const sections: LegalSection[] = [
       <>
         <p>
           The Service relies on services we do not control, including Phoenix, the Solana network, wallet apps (such as
-          Solflare, Phantom and the Seeker wallet), Privy, Helius, Jupiter, CoinGecko, AI model providers and app stores. Their
+          Solflare, Phantom and the Seeker wallet), Privy, Helius, Jupiter, AI model providers and app stores. Their
           own terms and privacy policies apply to your use of them, and we are not responsible for them.
         </p>
         <p>
-          Market data shown in the Service comes from Phoenix and from CoinGecko, and is labelled with its source where it
+          Market data shown in the Service comes mainly from Phoenix, and is labelled with its source where it
           appears.
         </p>
       </>

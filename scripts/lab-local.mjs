@@ -53,7 +53,7 @@ process.on('SIGINT', () => end(0)); process.on('SIGTERM', () => end(0)); process
 run('lab', ['scripts/lab-server.ts'], root, { LAB_PORT: String(LAB), LAB_RECORD_ENABLED: '1', LAB_SIM_ENABLED: '1', LAB_PUBLISH_ENABLED: '1', ...(process.env.LAB_DATA_DIR ? { LAB_DATA_DIR: process.env.LAB_DATA_DIR } : {}) });
 run('sign-in', ['src/main.ts'], root, { PORT: String(PLANE), PLANE_LOOPBACK_ONLY: '1', SIWS_DOMAIN: `localhost:${WEB}`, SESSION_SECRET: randomBytes(48).toString('hex'), OWNER_ACTIONS_ENABLED: '0', MANUAL_TRADING_ENABLED: '0' });
 run('web', ['node_modules/next/dist/bin/next', 'dev', '--hostname', 'localhost', '--port', String(WEB), '--experimental-https', '--experimental-https-key', key, '--experimental-https-cert', cert], join(root, 'web'),
-  { NEXT_TELEMETRY_DISABLED: '1', PLANE_URL: `http://127.0.0.1:${PLANE}`, LAB_ENABLED: '1', LAB_URL: `http://127.0.0.1:${LAB}`, ...named(['WEB_SOLANA_RPC_URL', 'COINGECKO_API']), ...model });
+  { NEXT_TELEMETRY_DISABLED: '1', PLANE_URL: `http://127.0.0.1:${PLANE}`, LAB_ENABLED: '1', LAB_URL: `http://127.0.0.1:${LAB}`, ...named(['WEB_SOLANA_RPC_URL']), ...model });
 
 for (let i = 0; i < 240 && !(await taken(WEB) && await taken(LAB) && await taken(PLANE)); i++) await delay(500);
 console.log(`\nReady: https://localhost:${WEB}/copilot   (${mock ? 'scripted stand-in, free' : 'the app\'s model: typed sentences use its key'})\nCtrl+C stops everything.\n`);

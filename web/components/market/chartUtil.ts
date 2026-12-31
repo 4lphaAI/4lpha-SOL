@@ -23,13 +23,6 @@ export function withAlpha(rgb: string, alpha: number): string {
   return m ? `rgba(${m[1]}, ${m[2]}, ${m[3]}, ${alpha})` : rgb;
 }
 
-export function fmtNum(v: number): string {
-  if (!Number.isFinite(v)) return "-";
-  if (v >= 1000) return v.toLocaleString("en-US", { maximumFractionDigits: 0 });
-  if (v >= 1) return v.toFixed(2);
-  return v.toPrecision(4);
-}
-
 export const CHART_BASE = {
   autoSize: true,
   localization: { locale: "en-US" },

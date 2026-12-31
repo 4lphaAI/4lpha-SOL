@@ -77,13 +77,6 @@ export interface OrderBook {
   readonly mid: number | null;
 }
 
-export interface SpotSeries {
-  readonly source: "coingecko";
-  readonly poolAddress: string;
-  readonly poolName: string;
-  readonly bars: readonly Bar[];
-}
-
 /** Groups daily bars into weeks starting Monday 00:00 UTC. */
 export function weekly(bars: readonly Bar[]): Bar[] {
   const out: Bar[] = [];
@@ -117,18 +110,12 @@ export interface FundingResponse {
   readonly apr30d: number | null;
 }
 
-export type SpotResponse = SpotSeries;
-
 export interface CandlesResponse {
   readonly symbol: string;
   readonly timeframe: Timeframe;
   readonly source: "phoenix";
   readonly price: "mark";
   readonly bars: readonly Bar[];
-  /** Spot candles from CoinGecko, when a key is configured and the market has a pool. */
-  readonly spot: SpotSeries | null;
-  /** Why spot is missing, when it is. */
-  readonly spotMissing?: string;
 }
 
 export interface ApiEnvelope<T> {

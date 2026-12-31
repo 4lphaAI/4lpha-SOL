@@ -1,7 +1,7 @@
 "use client";
 // Generated from the Claude Design export "Trade.dc.html" (2026-12-05) by dc2jsx.
 // Hand-edited after generation: chart, header stats, order book and mark price read live
-// Phoenix data (and CoinGecko spot) through /api/market. Account, orders and copilot are still placeholders.
+// Phoenix data through /api/market. Account, orders and copilot are still placeholders.
 /* eslint-disable */
 import React from "react";
 import SigmaInline from "../copilot/SigmaInline";

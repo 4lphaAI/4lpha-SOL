@@ -67,7 +67,7 @@ function SpotRow({ spot }: { spot: SpotPositionRow }) {
       <span className="acct-symbol">{spot.symbol} spot</span> <Side side="buy" /></td>
     <td className="acct-up">{spot.size} {spot.symbol}</td>
     <td>{usd(spot.mark == null ? NaN : size * spot.mark)}</td>
-    <td>{price(spot.entry)}</td><td>{price(spot.mark)}</td><td>--</td>
+    <td>{price(spot.entry)}</td><td title="Phoenix index price">{price(spot.mark)}</td><td>--</td>
     <td className={tone(pnl)}>{usd(pnl, true)}{pct != null && <small> ({pct.toFixed(2)}%)</small>}</td>
     <td className="acct-l">--</td>
   </tr>;

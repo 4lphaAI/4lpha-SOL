@@ -160,7 +160,7 @@ export type ToolActivity = {
 };
 
 export type SourceRef = {
-  provider: "phoenix" | "hyperliquid" | "4lpha-backtest" | "phoenix-docs" | "coingecko";
+  provider: "phoenix" | "hyperliquid" | "4lpha-backtest" | "phoenix-docs";
   label: string;
   url?: string;
   asOf?: string;

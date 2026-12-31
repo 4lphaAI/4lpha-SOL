@@ -170,9 +170,6 @@ const sections: LegalSection[] = [
             Solana.
           </li>
           <li>
-            <strong>CoinGecko</strong>: our servers request market data from CoinGecko. We do not send it your personal data.
-          </li>
-          <li>
             <strong>AI providers</strong>: Sigma messages and the context needed to answer them go through an AI gateway (Bankr)
             to the model provider that generates the reply.
           </li>

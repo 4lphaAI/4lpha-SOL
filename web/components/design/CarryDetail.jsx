@@ -1,6 +1,6 @@
 "use client";
 // Arbitrage (Neutral Carry) on the Grid standard (docs/agents-ui/README.md): the same header strip, one Phoenix mark
-// chart with the spot line and B/S fill markers, the agents panel and the Ask AI / Manual panel. The plane validates
+// chart with B/S fill markers and the owner's spot leg under it, the agents panel and the Ask AI / Manual panel. The plane validates
 // every setting and builds every transaction; the owner signs the start and each swap.
 /* eslint-disable */
 import { TokenMark } from "../market/MarketPicker";
@@ -22,7 +22,7 @@ import AgentModeTabs, { linkedMarket } from "../market/AgentModeTabs";
 import AgentMarketMenu from "../market/AgentMarketMenu";
 import { subscribeTickers, subscribeCandles, subscribeTradeMarkets, subscribeFunding, designTf, fmtUsdCompact, fmtPct, untilNextHour } from "../../lib/market/live";
 import FundingChart from "../market/FundingChart";
-import CarrySpotChart from "../market/CarrySpotChart";
+import CarrySpotLine from "../market/CarrySpotLine";
 import TickerScreen from "./Ticker";
 import CarryChart from "./CarryChart";
 import CarryTicket from "./CarryTicket";
@@ -153,9 +153,8 @@ export default class CarryDetailScreen extends DCLogic {
     const fu = currentFunding(st.fund?.[id]);
     const aprOf = (x) => (x === null || x === undefined ? '--' : fmtPct(x, 1));
     const f7 = fu ? aprOf(fu.apr7d) : '--';
-    // The spot leg's price comes from the spot chart (CoinGecko pool), at most 3 minutes old.
-    const obs = st.spotLast?.[id + ':' + st.tf];
-    const spot = tk && obs && Date.now() - obs.receivedAt < 180000 ? obs.value : NaN;
+    // The spot leg is priced at Phoenix's index: the market's spot price, not the token's (cbBTC, wETH) own.
+    const spot = d.index > 0 ? d.index : NaN;
     const spr = d.price > 0 && spot > 0 ? (d.price - spot) / spot * 100 : NaN;
     const spread = Number.isFinite(spr) ? fmtPct(spr) : '--';
     const portfolio = {
@@ -164,7 +163,7 @@ export default class CarryDetailScreen extends DCLogic {
         cell: 'display: flex; flex-direction: column; gap: 8px' + (i === 2 ? '; align-items: flex-end' : (i === 1 ? '; align-items: center' : '')) })),
       rows: [
         { label: 'Next funding', value: d.funding, color: tone(d.funding), tip: "This hour's funding rate on Phoenix, now. Positive: longs pay shorts." },
-        { label: 'Spread now', value: spread, color: 'var(--ink-1)', tip: 'Perp mark vs spot. Information only: the agent enters on funding, not on the spread.' },
+        { label: 'Spread now', value: spread, color: 'var(--ink-1)', tip: 'Perp mark vs Phoenix index price. Information only: the agent enters on funding, not on the spread.' },
         { label: 'Min holding period', value: '7 days', color: 'var(--ink-1)', tip: 'The agent holds at least this long before a funding exit, to earn back its costs.' },
       ],
     };
@@ -260,7 +259,7 @@ export default class CarryDetailScreen extends DCLogic {
     return {
       m, stats, rootStyle, termStyle, chartStyle, posStyle, sideStyle, bodyStyle,
       chartTabs, tfs, chartTf: CHART_TF, modeTabs, isAi, isManual: !isAi, portfolio,
-      setSpotLast: (value) => this.setState(p => ({ spotLast: { ...p.spotLast, [id + ':' + st.tf]: value == null ? null : { value, receivedAt: Date.now() } } })),
+      indexPrice: spot > 0 ? spot : null,
       isChart: st.chart === 'chart', isFunding: st.chart === 'funding',
       availableText, runningN, posTabs,
       posTab: st.pos === 'history' ? 'history' : st.pos === 'positions' ? 'positions' : st.pos === 'funding' ? 'funding' : 'running', onAgentsRunning: this.onAgentsRunning,
@@ -369,12 +368,8 @@ export default class CarryDetailScreen extends DCLogic {
 </div>
 {v.isChart && <>
 <div className="sol-chart-key">{v.tfs.map(t => <button type="button" key={t.label} onClick={t.pick} style={css(t.style)}>{t.label}</button>)}</div>
-<div className="cd-charts" style={{ flex: "1", minHeight: "0", display: "grid", gridTemplateColumns: "1fr 1fr" }}>
-<div style={{ display: "flex", flexDirection: "column", minHeight: 0, minWidth: 0 }}>
 <CarryChart key={v.m.id + v.chartTf} symbol={v.m.id} timeframe={v.chartTf} fill />
-</div>
-<CarrySpotChart key={"spot" + v.m.id + v.chartTf} symbol={v.m.id} timeframe={v.chartTf} title={v.m.coll + " spot"} timeframes={[]} border onLast={v.setSpotLast} />
-</div>
+<CarrySpotLine market={v.m.id} indexPrice={v.indexPrice} />
 </>}
 {v.isFunding ? <FundingChart key={v.m.id} symbol={v.m.id} /> : null}
 </section>
@@ -413,7 +408,7 @@ export default class CarryDetailScreen extends DCLogic {
 <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px" }}>
 <span style={{ width: "12px", fontSize: "10px", fontWeight: "600", color: "var(--profit)" }}>{"B"}</span>
 <span style={{ fontWeight: "600" }}>{v.portfolio.coll}</span>
-<span style={{ fontSize: "11px", color: "var(--ink-3)" }}>{"spot"}</span>
+<span style={{ fontSize: "11px", color: "var(--ink-3)" }} title="Phoenix index price">{"spot (index)"}</span>
 <span style={{ flex: "1" }} />
 <span style={{ color: "var(--profit)" }}>{v.portfolio.spot}</span>
 </div>

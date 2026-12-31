@@ -19,6 +19,8 @@ import { usdcText } from '../lib/agent/draft';
 import { carryActive, spotLeg, useSpotEntry } from '../lib/agent/carrySpot';
 import { SWAP_ASSETS, isSwapMarket } from '../lib/agent/swap';
 import type { ActivityItem, AgentView } from '../lib/agent/types';
+import { freshTicker, subscribeTickers } from '../lib/market/live';
+import type { Ticker } from '../lib/market/types';
 import type { Snapshot, publicHistory } from '../lib/account/phoenix';
 import './account/account.css';
 import './public-run-view.css';
@@ -107,12 +109,14 @@ function RunWorkspace({a}: {a: AgentView}) {
     const bounds = range ? [range.lowerPrice, range.upperPrice].map((p, i) => ({ price: Number(p), title: i ? 'Upper' : 'Lower', color: '#8394a1' })) : [];
     return a.strategyId === 'grid' || a.regime?.mode === 'grid' ? [...bounds, ...gridOrderLevels(orders ?? [])] : bounds;
   },[a,ended,orders]);
-  // Arbitrage: the spot leg (the run's swap record and the price its swap paid) for the spot chart.
+  // Arbitrage: the spot leg (the run's swap record and the price its swap paid), estimated at Phoenix's index price.
   const spotEntry = useSpotEntry(a, client.activity);
   const spot = spotLeg(a, spotEntry);
-  const [spotMark, setSpotMark] = useState<number | null>(null);
+  const [ticks, setTicks] = useState<readonly Ticker[]>([]);
+  useEffect(() => subscribeTickers(setTicks), []);
+  const index = freshTicker(ticks, a.market)?.indexPrice ?? 0;
   const spotRow = carryActive(a) && isSwapMarket(a.market) && a.swap && Number(a.swap.remaining) > 0
-    ? { market: a.market, symbol: SWAP_ASSETS[a.market].symbol, size: a.swap.remaining, entry: spot?.entry ?? null, mark: spotMark } : undefined;
+    ? { market: a.market, symbol: SWAP_ASSETS[a.market].symbol, size: a.swap.remaining, entry: spot?.entry ?? null, mark: index > 0 ? index : null } : undefined;
   useEffect(() => {
     const ctl = new AbortController();
     client.activity(a.agentId,undefined,ctl.signal).then(next => { if (!ctl.signal.aborted) setPage(next); })
@@ -123,8 +127,7 @@ function RunWorkspace({a}: {a: AgentView}) {
     <MarketBar market={a.market} subtitle={strategyName(a.strategyId)} back={{href:"/?family=running",label:"Back to running agents"}} />
     <main className="run-view-layout">
       <div className="run-view-main">
-        <PublicMarketChart symbol={a.market} positions={selected?.positions} levels={levels} marks={marks}
-          spot={carryActive(a) && isSwapMarket(a.market) ? { title: SWAP_ASSETS[a.market].symbol + ' spot', position: spot, onLast: setSpotMark } : undefined} />
+        <PublicMarketChart symbol={a.market} positions={selected?.positions} levels={levels} marks={marks} />
         <section className="run-view-tables" aria-label="Public agent and positions">
           <div className="run-view-tabs" role="group" aria-label="Agent views">{['Overview',...(!ended ? ['Positions','Open orders'] : []),'Funding','Activity'].map(v =>
             <button key={v} type="button" className={'sol-tab' + (tab === v ? ' sol-tab--on' : '')}

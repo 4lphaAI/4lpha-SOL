@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readSpotEntry, spotBadge, spotLeg, swapInPrice } from '../lib/agent/carrySpot';
+import { readSpotEntry, spotSummary, spotLeg, swapInPrice } from '../lib/agent/carrySpot';
 import type { ActivityItem, AgentView } from '../lib/agent/types';
 
 const item = (text: string, t = '2026-12-08T03:00:00Z', kind = 'swapped'): ActivityItem => ({ t, kind, text, signature: 'sig' });
@@ -48,12 +48,12 @@ describe('Arbitrage spot leg', () => {
     expect(spotLeg(agent({ strategyId: 'regime', regime: { mode: 'carry' } } as Partial<AgentView>), 1443)).not.toBeNull();
   });
 
-  it('labels the leg and its PnL at the chart price', () => {
-    const b = spotBadge({ symbol: 'wETH', size: 0.01, entry: 1440 }, 1450);
+  it('labels the leg and its PnL at a given price', () => {
+    const b = spotSummary({ symbol: 'wETH', size: 0.01, entry: 1440 }, 1450);
     expect(b.label).toBe('Spot 0.01 wETH @ $1,440.00');
     expect(b.pnl).toBeCloseTo(0.1, 9);
     expect(b.pnlText).toBe('PnL +$0.10');
-    expect(spotBadge({ symbol: 'wETH', size: 0.01, entry: 1440 }, 1430).pnlText).toBe('PnL -$0.10');
-    expect(spotBadge({ symbol: 'wETH', size: 0.01, entry: 1440 }, null).pnlText).toBe('PnL --');
+    expect(spotSummary({ symbol: 'wETH', size: 0.01, entry: 1440 }, 1430).pnlText).toBe('PnL -$0.10');
+    expect(spotSummary({ symbol: 'wETH', size: 0.01, entry: 1440 }, null).pnlText).toBe('PnL --');
   });
 });

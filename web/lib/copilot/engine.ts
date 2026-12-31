@@ -18,8 +18,7 @@ import { filterLinks } from "./links";
 import { collapseDoubledWords, CONTINUE_NOTE, endsMidAnswer } from "./answerText";
 import { walkToolResult } from "./sources";
 import { resolvePlaybook } from "./playbooks";
-import { briefForModel, buildBrief, compareToSpot, spotForModel } from "./brief";
-import type { CgSpot } from "./spot";
+import { briefForModel, buildBrief } from "./brief";
 import { describePage, surfaceInstruction, type PageContext, type Surface } from "./page";
 import { scanFromBriefs, surveyDone, surveyQuestions } from "./survey";
 import { detectLanguage, languageInstruction, languageText } from "./language";
@@ -58,8 +57,6 @@ export type PlaneReads = {
   balances?(owner: string): Promise<unknown>;
   /** Every active Phoenix market and the collateral registry (lib/copilot/markets.ts). Without it, the plane's markets. */
   universe?(): Promise<MarketUniverse>;
-  /** CoinGecko spot for a market (lib/copilot/spot.ts), or null. Without it, the brief has no spot line. */
-  spot?(symbol: string, phoenixPrice: number): Promise<CgSpot | null>;
 };
 
 export type Emit = (e: CopilotEvent) => void;
@@ -132,8 +129,6 @@ export type Session = {
 };
 
 const MAX_STEPS = 12;
-/** market_snapshot adds CoinGecko spot only when the user named at most this many markets (one CoinGecko read each). */
-const SNAPSHOT_SPOT_MAX = 4;
 const MAX_TURN_MS = 90_000;
 /** Calls of one tool per turn. Small models can loop on a tool whose answer they do not like. */
 const MAX_CALLS_PER_TOOL = 3;
@@ -229,7 +224,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: "market_snapshot",
-    description: "Current Phoenix mark price, funding labelled 'now', volume and collateral room per market, plus CoinGecko's spot price when you name 1 to 4 symbols. Call it with the symbols for a plain price question.",
+    description: "Current Phoenix mark price, funding labelled 'now', volume and collateral room per market. Call it with the symbols for a plain price question.",
     parameters: { type: "object", properties: { symbols: { type: "array", items: { type: "string" } } } },
   },
   {
@@ -693,7 +688,7 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       if (!found && u.markets.length) return JSON.stringify(notAMarket(asked, u));
       const symbol = found?.symbol ?? asked.toUpperCase();
       const candlesOf = (sym: string, tf: "1h" | "4h" | "1d") => (plane.candles ? plane.candles(sym, tf).catch(() => null) : Promise.resolve(null));
-      const [markets, candles, candles1h, candles1d, btcCandles, funding, strategies, cgSpot] = await Promise.all([
+      const [markets, candles, candles1h, candles1d, btcCandles, funding, strategies] = await Promise.all([
         plane.markets().then((l) => withUniverseMarkets(l, u)).catch(() => withUniverseMarkets([], u)),
         candlesOf(symbol, "4h"),
         candlesOf(symbol, "1h"),
@@ -701,10 +696,9 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
         symbol === "BTC" ? Promise.resolve(null) : candlesOf("BTC", "4h"),
         plane.funding(symbol, "phoenix").catch(() => null),
         plane.strategies().catch(() => [] as Strategy[]),
-        plane.spot && found ? plane.spot(symbol, found.price).catch(() => null) : Promise.resolve(null),
       ]);
       const carry = carryOnRegistry(strategies.find((x) => x.id === "neutral-carry"), u);
-      const brief = buildBrief({ symbol, markets, candles, candles1h, candles1d, btcCandles, indexPrice: found?.indexPrice ?? null, cgSpot, funding, carry, live: !plane.sample || !!plane.liveMarkets });
+      const brief = buildBrief({ symbol, markets, candles, candles1h, candles1d, btcCandles, indexPrice: found?.indexPrice ?? null, funding, carry, live: !plane.sample || !!plane.liveMarkets });
       const grid = strategies.find((x) => x.id === "grid");
       const ways = {
         normalOrder: true,
@@ -725,7 +719,7 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       }
       const forModel = briefForModel(brief);
       if (tradePanel) forModel.note = "No card is shown on this screen. Write the read as 2 or 3 short plain sentences with the key figures; no table, no list, never mention a card.";
-      const sources = [sourceRef("phoenix", "Phoenix market data", markets), ...(brief.coingecko ? [{ provider: "coingecko" as const, label: `CoinGecko spot (${brief.coingecko.source.replace(/^CoinGecko(?: on-chain)?, /, "")})`, ...(brief.coingecko.asOf ? { asOf: brief.coingecko.asOf } : {}) }] : [])];
+      const sources = [sourceRef("phoenix", "Phoenix market data", markets)];
       return JSON.stringify({ ...forModel, waysToActWith4lpha: ways, sources });
     }
     case "market_snapshot": {
@@ -733,26 +727,10 @@ async function runTool(session: Session, call: ToolCall, plane: PlaneReads, emit
       const wanted = (Array.isArray(args.symbols) ? args.symbols : []).map((x) => (typeof x === "string" ? findMarket(u, x.trim())?.symbol : undefined)).filter((x): x is string => !!x);
       const keep = new Set(wanted.length ? wanted : scanSymbols(u));
       const data = withUniverseMarkets(await plane.markets().catch(() => []), u).filter((m) => keep.has(m.symbol));
-      // CoinGecko spot next to the Phoenix mark, for the few markets the user named (a scan of every market reads none).
-      const spots =
-        plane.spot && wanted.length > 0 && wanted.length <= SNAPSHOT_SPOT_MAX
-          ? (
-              await Promise.all(
-                data.map(async (m) => {
-                  const mark = Number(m.markPrice);
-                  if (!Number.isFinite(mark) || mark <= 0) return null;
-                  const c = compareToSpot(mark, await plane.spot!(m.symbol, mark).catch(() => null));
-                  return c ? { symbol: m.symbol, ...spotForModel(c) } : null;
-                }),
-              )
-            ).filter((s): s is NonNullable<typeof s> => s !== null)
-          : [];
-      const spotSources: SourceRef[] = spots.map((s) => ({ provider: "coingecko", label: `CoinGecko spot (${s.series.replace(/^CoinGecko(?: on-chain)?, /, "")})`, ...(s.asOf ? { asOf: s.asOf } : {}) }));
       return JSON.stringify({
-        note: "fundingApr and fundingRate1h are the rate now, not an expected return. Rates are already in percent." + (spots.length ? " coingeckoSpot holds CoinGecko's spot price per market: follow its howToUse." : ""),
+        note: "fundingApr and fundingRate1h are the rate now, not an expected return. Rates are already in percent.",
         markets: percentify(data),
-        ...(spots.length ? { coingeckoSpot: spots } : {}),
-        sources: [sourceRef("phoenix", "Phoenix market data", data), ...spotSources],
+        sources: [sourceRef("phoenix", "Phoenix market data", data)],
       });
     }
     case "funding_history": {

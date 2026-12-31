@@ -1,16 +1,9 @@
-import { coingeckoSpot } from "../../../../../lib/market/coingecko";
-import { fail, ok, upstream } from "../../../../../lib/market/respond";
-import { isMarket, isTimeframe } from "../../../../../lib/market/types";
+// The web shows no spot series any more. Released Android builds (1.0.3 and older) still poll this route: an empty
+// series makes them show no spot at their normal pace, where an error would make them retry every 5 seconds.
+import { fail, ok } from "../../../../../lib/market/respond";
+import { isMarket } from "../../../../../lib/market/types";
 
-export async function GET(request: Request, ctx: { params: Promise<{ symbol: string }> }) {
+export async function GET(_request: Request, ctx: { params: Promise<{ symbol: string }> }) {
   const { symbol } = await ctx.params;
-  const tf = new URL(request.url).searchParams.get("tf") ?? "1h";
-  if (!isMarket(symbol)) return fail(404, "not_found", "Unknown market.");
-  if (!isTimeframe(tf)) return fail(400, "validation_failed", "Unsupported timeframe.");
-  try {
-    const r = await coingeckoSpot(symbol, tf);
-    return r.spot ? ok(r.spot, 30) : fail(503, "spot_unavailable", r.missing);
-  } catch (err) {
-    return upstream(err);
-  }
+  return isMarket(symbol) ? ok({ poolName: "", bars: [] }, 300) : fail(404, "not_found", "Unknown market.");
 }

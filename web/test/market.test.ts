@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isTradeSymbol, phoenixCandles, phoenixOrderBook, phoenixTickers, phoenixTradeMarkets } from "../lib/market/phoenix";
-import { coingeckoHealth } from "../lib/market/coingecko-api";
-import { coingeckoSpot } from "../lib/market/coingecko";
 import { fmtPct, untilNextHour } from "../lib/market/live";
 import { cached, clearMarketCache } from "../lib/market/cache";
 import { weekly } from "../lib/market/types";
@@ -93,52 +91,16 @@ describe("Trade markets", () => {
   });
 });
 
-describe("CoinGecko spot", () => {
-  it("shares a real ping and replaces a previous success when the next check fails", async () => {
-    vi.stubEnv("COINGECKO_API", "test-key");
-    vi.useFakeTimers();
-    try {
-      const fetch = mockFetch({ gecko_says: "OK" });
-      const first = await coingeckoHealth();
-      expect(first).toMatchObject({ configured: true, ok: true, checkedAt: Date.now() });
-      expect(await coingeckoHealth()).toEqual(first);
-      expect(fetch).toHaveBeenCalledTimes(1);
-      expect(fetch).toHaveBeenCalledWith("https://pro-api.coingecko.com/api/v3/ping", expect.objectContaining({
-        headers: { accept: "application/json", "x-cg-pro-api-key": "test-key" },
-      }));
-      vi.advanceTimersByTime(300001);
-      mockFetch({}, 429);
-      expect(await coingeckoHealth()).toMatchObject({ configured: true, ok: false });
-    } finally { vi.useRealTimers(); }
-  });
-  it("says what is missing without a key and never calls the network", async () => {
-    vi.stubEnv("COINGECKO_API", "");
-    vi.stubEnv("COINGECKO_DEMO_API", "");
-    vi.stubEnv("WEB_ROOT_ENV_FILE", "./no-such-root.env");
+describe("spot routes kept for released Android builds", () => {
+  it("answer an empty series without any upstream call", async () => {
     const fn = mockFetch({});
-    const r = await coingeckoSpot("SOL", "1h");
-    expect(await coingeckoHealth()).toMatchObject({ configured: false, ok: false });
-    expect(r.spot).toBeNull();
+    const spot = await import("../app/api/market/spot/[symbol]/route");
+    const prices = await import("../app/api/market/cg-prices/route");
+    const res = await spot.GET(new Request("http://x/api/market/spot/SOL?tf=1m"), { params: Promise.resolve({ symbol: "SOL" }) });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ data: { poolName: "", bars: [] } });
+    expect(await prices.GET().json()).toEqual({ data: { prices: {}, missing: [] } });
     expect(fn).not.toHaveBeenCalled();
-  });
-
-  it("reads the HYPE collateral pool too", async () => {
-    vi.stubEnv("COINGECKO_API", "test-key");
-    const fn = mockFetch({ data: { attributes: { ohlcv_list: [[3600, 1, 2, 0.5, 1.5, 8]] } } });
-    const r = await coingeckoSpot("HYPE", "1h");
-    expect(String((fn.mock.calls[0] as unknown[])[0])).toContain("/pools/31KrYUDzgEQhEgr1JSNVfHAknWACcF97CtUaU8enKQsy/ohlcv/hour");
-    expect(r.spot?.poolName).toBe("Orca wHYPE/SOL");
-  });
-
-  it("reads pool candles with the pro key in a header, not the URL", async () => {
-    vi.stubEnv("COINGECKO_API", "test-key");
-    const fn = mockFetch({ data: { attributes: { ohlcv_list: [[7200, 2, 3, 1, 2.5, 9], [3600, 1, 2, 0.5, 1.5, 8]] } } });
-    const r = await coingeckoSpot("SOL", "4h");
-    const [url, init] = fn.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toContain("pro-api.coingecko.com/api/v3/onchain/networks/solana/pools/Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE/ohlcv/hour?aggregate=4");
-    expect(url).not.toContain("test-key");
-    expect((init.headers as Record<string, string>)["x-cg-pro-api-key"]).toBe("test-key");
-    expect(r.spot?.bars.map((b) => b.time)).toEqual([3600, 7200]);
   });
 });
 
@@ -192,11 +154,10 @@ describe("web keys from the root .env", () => {
     const text = [
       "# comment",
       "PRIVY_APP_SECRET=never-load-me",
-      "COINGECKO_API=\"cg-key\"",
+      "PLANE_URL=\"http://127.0.0.1:8787\"",
       "export WEB_SOLANA_RPC_URL=https://rpc.example/?api-key=x # trailing",
-      "COINGECKO_DEMO_API=",
       "FEE_PAYER_SECRET=[1,2,3]",
     ].join("\r\n");
-    expect(parseWebKeys(text)).toEqual({ COINGECKO_API: "cg-key", WEB_SOLANA_RPC_URL: "https://rpc.example/?api-key=x" });
+    expect(parseWebKeys(text)).toEqual({ PLANE_URL: "http://127.0.0.1:8787", WEB_SOLANA_RPC_URL: "https://rpc.example/?api-key=x" });
   });
 });

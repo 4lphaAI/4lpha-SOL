@@ -44,7 +44,7 @@ describe('public run viewer', () => {
       swap: { remaining: '0.235988662', receiptMismatch: false },
     } as AgentView);
     const html = renderToStaticMarkup(<PublicRunView id={run.agentId} />);
-    expect(html).toContain('SOL spot chart');
+    expect(html).not.toContain('spot chart');
     expect(html).toContain('0.235988662 SOL');
     expect(html).toContain('>Buy<');
   });

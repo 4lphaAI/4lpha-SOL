@@ -1,7 +1,7 @@
 "use client";
 // Footer ticker, rewritten by hand from the Claude Design export "Ticker.dc.html" (2026-12-05).
 // Live Phoenix stats for the four agent markets (shared stream), token logos from Phoenix's CDN,
-// and status dots for the Phoenix feed, Helius RPC and the CoinGecko API.
+// and status dots for the Phoenix feed and Helius RPC.
 /* eslint-disable react/no-did-mount-set-state -- the setState calls run later, in subscription callbacks */
 import React from "react";
 import { TokenMark } from "../market/MarketPicker";
@@ -30,9 +30,6 @@ export default class TickerScreen extends React.Component {
     this.unT = subscribeTickers((tickers) => this.setState({ tickers, now: Date.now() }));
     this.unM = subscribeTradeMarkets((markets) => this.setState({ markets }));
     this.checkRpc();
-    this.geckoRequest = new AbortController();
-    this.checkCoinGecko();
-    this.geckoTimer = setInterval(() => this.checkCoinGecko(), 60000);
     this.rpcTimer = setInterval(() => this.checkRpc(), 30000);
     this.clock = setInterval(() => this.setState({ now: Date.now() }), 5000);
   }
@@ -40,20 +37,7 @@ export default class TickerScreen extends React.Component {
     if (this.unT) this.unT();
     if (this.unM) this.unM();
     clearInterval(this.rpcTimer);
-    clearInterval(this.geckoTimer);
-    this.geckoRequest.abort();
     clearInterval(this.clock);
-  }
-  async checkCoinGecko() {
-    const signal = this.geckoRequest.signal;
-    try {
-      const res = await fetch('/api/market/coingecko/health', { cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) });
-      if (!res.ok) throw Error('Health check unavailable');
-      const {data} = await res.json();
-      if (!signal.aborted) this.setState({ gecko: data });
-    } catch {
-      if (!signal.aborted) this.setState({ gecko: { configured: true, ok: false } });
-    }
   }
   async checkRpc() {
     try {
@@ -70,17 +54,12 @@ export default class TickerScreen extends React.Component {
     const logo = (sym) => (markets.find((m) => m.symbol === sym) || {}).logo || LOCAL_LOGO[sym] || null;
     const phoenixOn = seenAt ? now - seenAt < FRESH_MS : null;
     const rpcOn = rpc ? (rpc.configured ? rpc.ok : null) : null;
-    const gecko = this.state.gecko;
-    const geckoOn = gecko?.configured ? gecko.ok === true && now - gecko.checkedAt < 360000 : null;
-    const geckoTitle = !gecko ? "Checking CoinGecko API" : !gecko.configured ? "CoinGecko API is not configured" :
-      geckoOn ? "CoinGecko API responded at " + new Date(gecko.checkedAt).toLocaleTimeString() : "CoinGecko API health check unavailable";
     const rpcTitle = !rpc ? "Checking the Solana RPC" : !rpc.configured ? "Add WEB_SOLANA_RPC_URL to the root .env" : rpc.ok ? "Helius RPC is healthy" : "Helius RPC is not answering";
     return (
       <footer aria-label="Market prices" style={{ display: "flex", alignItems: "center", gap: "22px", height: "34px", padding: "0 20px", borderTop: "1px solid var(--line-1)", background: "rgb(21 25 29 / 0.94)", backdropFilter: "saturate(1.1) blur(12px)", color: "var(--ink-1)", overflowX: "auto", whiteSpace: "nowrap" }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: "14px", flexShrink: 0 }}>
           <Dot logo="/assets/design/phoenix.png" on={phoenixOn} label="Phoenix" title={phoenixOn ? "Live Phoenix data" : "Waiting for Phoenix data"} />
           <Dot logo="/assets/helius.png" on={rpcOn} label="Helius RPC" title={rpcTitle} />
-          <Dot logo="/assets/coingecko.svg" on={geckoOn} label="CoinGecko" title={geckoTitle} />
         </span>
         <span aria-hidden="true" style={{ color: "var(--ink-3)" }}>|</span>
         {MARKETS.map((symbol) => {

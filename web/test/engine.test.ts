@@ -97,40 +97,6 @@ describe("copilot loop", () => {
     expect(content).toContain("There is no Sign in button under your answer");
   });
 
-  it("market_snapshot gives CoinGecko spot next to the Phoenix mark for named markets", async () => {
-    const markets = (await plane.markets()) as Array<{ symbol: string; markPrice: string }>;
-    const sol = markets.find((m) => m.symbol === "SOL")!;
-    const spotCalls: string[] = [];
-    const withSpot: PlaneReads = {
-      ...plane,
-      spot: async (symbol) => {
-        spotCalls.push(symbol);
-        return { usd: Number(sol.markPrice) / 1.01, kind: "pool", label: "Orca SOL/USDC", asOf: "2026-12-13T10:00:00.000Z" };
-      },
-    };
-    const s = await getSession("test-snapshot-spot");
-    const client: LlmClient = { async chat() { return { content: "", toolCalls: [{ id: "snap-1", name: "market_snapshot", arguments: '{"symbols":["SOL"]}' }] }; } };
-    await userTurn(s, "giá SOL bao nhiêu", client, withSpot, collect().emit);
-    const result = s.messages.find((m) => m.role === "tool");
-    const out = (JSON.parse(result && result.role === "tool" ? result.content : "{}") as { untrusted_data: unknown }).untrusted_data as { coingeckoSpot?: Array<{ symbol: string; markVsSpot: string; series: string; howToUse: string }>; sources: Array<{ provider: string }> };
-    expect(spotCalls).toEqual(["SOL"]);
-    expect(out.coingeckoSpot).toHaveLength(1);
-    expect(out.coingeckoSpot![0]).toMatchObject({ symbol: "SOL", markVsSpot: "+100.0 bps", series: "CoinGecko on-chain, Orca SOL/USDC" });
-    expect(out.coingeckoSpot![0]!.howToUse).toContain("names CoinGecko");
-    expect(out.sources.some((x) => x.provider === "coingecko")).toBe(true);
-  });
-
-  it("market_snapshot of every market reads no CoinGecko spot", async () => {
-    let spotCalls = 0;
-    const withSpot: PlaneReads = { ...plane, spot: async () => { spotCalls++; return null; } };
-    const s = await getSession("test-snapshot-all");
-    const client: LlmClient = { async chat() { return { content: "", toolCalls: [{ id: "snap-1", name: "market_snapshot", arguments: "{}" }] }; } };
-    await userTurn(s, "show me the markets", client, withSpot, collect().emit);
-    const result = s.messages.find((m) => m.role === "tool");
-    expect(spotCalls).toBe(0);
-    expect(result && result.role === "tool" ? result.content : "").not.toContain("coingeckoSpot");
-  });
-
   it("registers and runs buffer_check with fixture agent status", async () => {
     expect(TOOLS.some((tool) => tool.name === "buffer_check")).toBe(true);
     expect(toolActivity("buffer_check")).toMatchObject({ action: "analyze", visibility: "primary" });
