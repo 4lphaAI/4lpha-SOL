@@ -166,6 +166,11 @@ describe("a filter as a way out closes while it is true", () => {
 });
 
 describe("other silent paths", () => {
+  it("the times of a volume rule do not become the leverage", () => {
+    const d = make("DOGE 1h. Go long when MACD crosses up. Volume must be at least 1.5x its 20 candle average. Stop loss 3% of price. 20% of equity each, 5x leverage.", { markets: ["DOGE"], direction: "long", timeframe: "1h", stopPct: 3, percentOf: "price", marginPct: 20, leverage: 5,
+      conditions: [c("macd_cross", {}, "MACD crosses up"), c("volume_spike", { bars: 20, ratio: 1.5 }, "Volume must be at least 1.5x its 20 candle average.")] });
+    expect(lines(d)).toMatch(/20 % of equity each, 5x leverage/); expect(lines(d)).toMatch(/at least 1.5x its average of 20 bars/); expect([asked(d), d.gaps]).toEqual([[], []]);
+  });
   it("removing one part does not swallow another", () => {
     const first = "Long BTC 15m above the 20 EMA, stop 1%", card = make(first, { ...base, conditions: [ma] });
     const say = "bỏ stop, và đừng trade buổi sáng", d = draftFrom({ remove: ["stop"], conditions: [c("session", {}, "đừng trade buổi sáng")] }, say, "c2", card);

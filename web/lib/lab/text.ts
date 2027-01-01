@@ -279,6 +279,10 @@ function counted(t: Text, token: NumberToken): Reading | null {
   return TOGETHER.test(right) || (AT_MOST.test(left) && OPEN.test(right)) ? { field: "positions", value, unit: null, token } : null;
 }
 
+/** What a number of times multiplies, where it is no leverage: "2x ATR", "1.5x its 20 candle average". */
+const MULTIPLIED = /^ ?(?:(?:the |its |cua )?(?:atr|average|avg|normal|usual|volume|vol|khoi luong|trung binh|muc|binh thuong|stop|sl|risk|r(?![a-z])|cat lo|dung lo|rui ro)|(?:the|its) (?:last |previous |past )?\d+[ -]?(?:candles?|bars?|days?|hours?|periods?|[mhd])?[ -](?:average|avg|mean))/;
+/** "Volume must be at least", "khối lượng phải lớn hơn": the number that follows belongs to the volume. */
+const VOLUME_IS = /(?<![\p{L}])(?:volume|vol|khoi luong)(?: (?:that|which|must|should|has|have|needs?|to|be|is|are|was|at|least|above|over|more|higher|greater|bigger|than|or|equal|a|minimum|of|phai|can|nen|dat|duoc|lon|cao|nhieu|hon|hoac|bang|it|nhat|toi|thieu|tren|tu))* ?$/u;
 /** Only readings that leave no doubt: a keyword right before or right after the number. */
 export function readingsOf(t: Text, tokens = numbersOf(t)): Reading[] {
   const out: Reading[] = [];
@@ -303,7 +307,7 @@ export function readingsOf(t: Text, tokens = numbersOf(t)): Reading[] {
     const hit = post && (LIMITS.includes(post.field) || (post.field === "trail" && pre?.field === "stop")) ? post : numberFirst ? (post ?? pre) : (pre ?? post);
     if (hit && takes(hit.field, token)) { out.push({ field: hit.field, value: token.values[0]!, unit: token.unit, token }); continue; }
     // "3x" alone is leverage, unless it multiplies something ("2x ATR", "gấp 3 lần khối lượng").
-    if (token.unit === "times" && (/x$/.test(t.folded.slice(token.start, token.end)) || TIMES_BEFORE.test(t.folded.slice(Math.max(0, token.start - 3), token.start))) && !/^ ?(?:the |its |cua )?(?:atr|average|avg|normal|usual|volume|vol|khoi luong|trung binh|muc|binh thuong|stop|sl|risk|r(?![a-z])|cat lo|dung lo|rui ro)/.test(right) && !/(?:volume|vol|khoi luong|gap|atr|width|do rong)[^,.;]{0,16}$/.test(left)) {
+    if (token.unit === "times" && (/x$/.test(t.folded.slice(token.start, token.end)) || TIMES_BEFORE.test(t.folded.slice(Math.max(0, token.start - 3), token.start))) && !MULTIPLIED.test(t.folded.slice(token.end, token.end + 48)) && !/(?:volume|vol|khoi luong|gap|atr|width|do rong)[^,.;]{0,16}$/.test(left) && !VOLUME_IS.test(left)) {
       out.push({ field: "leverage", value: token.values[0]!, unit: "times", token }); continue;
     }
     const many = counted(t, token);

@@ -18,6 +18,9 @@ describe("the number next to its word", () => {
   it.each([
     ["stop loss 3%, take profit 10%", { stop: 3, takeProfit: 10 }], ["3% stop and 10% target", { stop: 3, takeProfit: 10 }], ["cắt lỗ 2% chốt lời 5% đòn bẩy 3x", { stop: 2, takeProfit: 5, leverage: 3 }], ["cat lo 2% chot loi 5%", { stop: 2, takeProfit: 5 }],
     ["trailing stop 4%", { trail: 4 }], ["dừng lỗ động 4%", { trail: 4 }], ["risk 1% per trade", { riskPct: 1 }], ["mỗi lệnh 20% vốn", { marginPct: 20 }], ["max 4 positions", { positions: 4 }], ["volume at least 3x its average", {}], ["stop at 2x ATR", { stop: 2 }],
+    // A volume of so many times its average is no leverage, however many words stand between the two.
+    ["Volume must be at least 1.5x its 20 candle average", {}], ["5x leverage, volume has to be more than 2x the 20-bar average", { leverage: 5 }], ["volume should be at least 1.5x", {}], ["only when it trades 1.5x its 20 candle average", {}],
+    ["khối lượng phải lớn hơn hoặc bằng 1.5x", {}], ["long BTC 3x 20 day average crosses the 50 day average", { leverage: 3 }], ["volume tăng mạnh thì mình đánh 3x", { leverage: 3 }], ["when volume is high and the trend is up, 3x", { leverage: 3 }],
   ])("%s", (s, want) => { expect(readings(s)).toEqual(want); });
 });
 
