@@ -7,6 +7,7 @@ import {
 import { apply, BLOCK_NAMES, changesBetween, emptyDraft, fairShare, followRanking, inUnit, nameFor, nextQuestion, rankingOf, rowsOf, turnTo, wider, type Draft, type DraftCondition, type DraftSignal, type Edit, type Gap, type Option, type Question } from "./draft";
 import { backOf, basketOf, isBack, looksBack, rhythmOf, STEADY, steadyIn, thenCloses, type Basket, type Groups, type Rhythm } from "./groups";
 import { isQuestion } from "../copilot/order/parse";
+import { nameIn, withoutName, type Named } from "./name";
 import { bareHour, besideTheList, closesKind, comparison, denied, find, IDEAS, ITS_CLOSE, ITS_OPEN, marketsOf, NO_STOP, NO_TARGET, NOT_WEEKLY, numbersOf, PART_OF_DAY, read, readingsOf, rulesOnTurn, says, sidesOf, SOME_PIECE, timeframesOf, turnAnswer, UNSUPPORTED, US_CLOSE, US_HALVES, US_OPEN, US_SESSION, type NumberToken, type Reading, type Text } from "./text";
 
 type Fields = Record<string, unknown>;
@@ -772,13 +773,24 @@ const NO_SIDE = /(?<!\p{L})(?:don'?t|do not|never|no|no more|stop|không|đừng
 const ONE_SIDE = /(?<!\p{L})(?:(?:long|short)s?(?: side)? only|only (?:go |trade |take |do )?(?:long|short)s?|just (?:long|short)s?|(?:chỉ|chi|mỗi) (?:đánh |vào |danh |vao |trade )?(?:long|short|mua|bán khống|ban khong)|(?:long|short|bán khống|ban khong) thôi)(?!\p{L})(?! (?:on|when|if|at|in|khi|nếu|lúc)(?!\p{L}))/iu;
 
 export type Proposal = Fields;
+/**
+ * The words of a name are no rule: "Layer 1 Spread" has no number and "Crypto Stocks Follow BTC" no market. Only where the
+ * message names its market nowhere else does the name tell it.
+ */
+function rulesOf(text: string, name: Named | null, base?: Draft): string {
+  if (!name) return text;
+  const rest = withoutName(text, name), on = (x: string) => { const m = marketsOf(read(x)); return m.named.length > 0 || m.group !== null; };
+  return base || on(rest) || !on(text) ? rest : text;
+}
 /** Fields the model may name; everything else in its call is ignored. */
 /**
- * `text` is what the user wrote this turn; `earlier` their few messages before it, which may back a value up but raise no
+ * `message` is what the user wrote this turn; `before` their few messages before it, which may back a value up but raise no
  * question of their own.
  */
 /** `offer`: what Sigma wrote last. "Ok, remove it" means the part named there. */
-export function draftFrom(given: Proposal, text: string, id: string, base?: Draft, earlier = "", offer = ""): Draft {
+export function draftFrom(given: Proposal, message: string, id: string, base?: Draft, before = "", offer = ""): Draft {
+  const heardName = nameIn(message, given.name), naming = base && heardName?.of ? null : heardName, named = naming ?? nameIn(before, given.name);
+  const text = rulesOf(message, naming, base), earlier = naming ? before : rulesOf(before, named, base);
   const edge = read(text).original.length, r = new Reader(earlier ? `${text.trim()}. ${earlier}` : text), { t } = r;
   const quoted = (list: unknown) => items(list).filter((x) => RANKINGS.includes(x.block)).flatMap((x) => r.quote(x.words) ?? []), opens = quoted(given.conditions), shuts = quoted(given.exitWhen);
   const heard = basketOf(read(text), { opens, closes: isFields(given.scan) ? [] : shuts }), there = base !== undefined && rankingOf(base) !== null;
@@ -1475,7 +1487,7 @@ export function draftFrom(given: Proposal, text: string, id: string, base?: Draf
   // "Sell at 21:00" may turn rules around, so what the rules themselves ask comes first.
   d.questions = [...d.questions.filter((q) => q.id !== "sell"), ...d.questions.filter((q) => q.id === "sell")];
   // A name that code gave goes along with the markets; one that was picked or typed stays.
-  if (!base || base.name === nameFor(base)) d.name = nameFor(d);
+  if (named?.name) d.name = named.name; else if (!base || base.name === nameFor(base)) d.name = nameFor(d);
   if (base) d.changes = changesBetween(base, d);
   return d;
 }

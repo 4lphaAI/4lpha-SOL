@@ -95,7 +95,7 @@ export async function reopen(state: LabState, owner: string, strategy: string, b
   let free = Math.max(...full.versions.map((v) => v.version), ...left.map((p) => p.draft.version));
   const past = left.map((p) => (!p.saved && full.versions.some((v) => v.version === p.draft.version) ? { ...p, draft: { ...p.draft, version: ++free } } : p)).sort((a, b) => a.draft.version - b.draft.version);
   state.cards = state.cards.filter((c) => !before.includes(c));
-  const rules = old ? { ...card.draft, name: full.name, version: free + 1, changes: changesBetween(storedCard(newest).draft, card.draft) } : { ...card.draft, version, changes: [] }, made = put(state, { ...rules, id: newId(state) });
+  const rules = old ? { ...card.draft, name: full.name, version: free + 1, changes: changesBetween({ ...storedCard(newest).draft, name: full.name }, { ...card.draft, name: full.name }) } : { ...card.draft, version, changes: [] }, made = put(state, { ...rules, id: newId(state) });
   if (old) { past.push({ draft: { ...storedCard(newest).draft, version }, saved: true }); past.sort((a, b) => a.draft.version - b.draft.version); }
   if (past.length) made.past = past.slice(-10);
   const first = full.versions.at(-1)!;

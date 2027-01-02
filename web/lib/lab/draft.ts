@@ -419,6 +419,8 @@ export function changesBetween(before: Draft, after: Draft): Draft["changes"] {
     const pair = merged.find((y) => y.label === x.label && ((y.after === "Removed" && x.before === "None") || (y.label === "And" && x.label === "Open when")));
     if (pair) { pair.after = x.after; if (!x.follows) delete pair.follows; } else merged.push({ ...x, label: x.label === "And" ? "Open when" : x.label });
   }
+  // A name that code gives changes along with the rules and is no change of its own.
+  if (before.name !== after.name && after.name !== nameFor(after)) merged.unshift({ label: "Name", before: before.name, after: after.name });
   return merged;
 }
 

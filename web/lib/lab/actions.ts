@@ -79,7 +79,7 @@ export function tapCard(state: LabState, id: string, version: number, tap: Tap, 
   const next = change(card, tap);
   if (!next) return { card: cardData(card, { error: "That choice is not on this card any more." }) };
   const named = tap.action === "back" || card.saved || card.draft.name !== nameFor(card.draft) ? (card.saved ? card.draft.name : next.name) : nameFor(next);
-  const after: Draft = { ...next, name: named, version: nextNumber(card), changes: changesBetween(card.draft, next) };
+  const after: Draft = { ...next, name: named, version: nextNumber(card), changes: changesBetween(card.draft, { ...next, name: named }) };
   card.past = pastOf(card);
   card.draft = after; card.activity = null;
   return { card: cardData(card) };

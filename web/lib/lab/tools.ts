@@ -1,7 +1,7 @@
 // What Sigma can do with strategies (docs/specs/strategy-builder.md sections 4 and 8). The model names rules and copies
 // numbers; check.ts decides what gets on the card, and everything the user reads about the card itself is written by code.
 import { LAB_START, PROMPTS } from "./prompts";
-import { BLOCKS, cardSentence, COINS, isMarket, MARKET_SYMBOLS, marketNames, parseSpec, STOCKS, TEMPLATES, TIMEFRAMES, type BlockName, type Lang, type Spec, type Timeframe } from "@4lpha/strategy-engine";
+import { BLOCKS, cardSentence, COINS, isMarket, MARKET_SYMBOLS, marketNames, NAME_PROBLEMS, parseSpec, STOCKS, TEMPLATES, TIMEFRAMES, type BlockName, type Lang, type Spec, type Timeframe } from "@4lpha/strategy-engine";
 import type { ChatMessage, ToolSpec } from "../llm";
 import { unchangedLine } from "./figures";
 import { walletFacts } from "./habits";
@@ -16,6 +16,7 @@ import { trades, useTemplate } from "./actions";
 import { draftFrom, REMOVABLE } from "./check";
 import { LabError, listSaved, readSim } from "./client";
 import { BLOCK_NAMES, checked, locked, nameFor, nextQuestion, rowsOf, type Draft } from "./draft";
+import { nameIn, withoutName } from "./name";
 import { cardData, cardOf, lastCard, newId, put, type LabCardData, type LabState, type StoredCard } from "./state";
 import { aboutSims, asksWhyNot } from "./simAsk";
 import { calledIn, overview, runMeant, simFacts, whyNot } from "./simSay";
@@ -52,6 +53,7 @@ const rule = (exit: boolean) => ({
   },
 });
 const FIELDS = {
+  name: { type: "string", description: "The name the user gives the strategy, copied from their words ('called Gold Trend', 'đổi tên thành Vàng 1h'). Leave it out when they give none." },
   markets: { type: "array", items: { type: "string", enum: [...MARKET_SYMBOLS] }, description: "Markets the user named." },
   scan: { type: "object", description: "Only when the user wants the market picked by rank ('top 5 coins by volume').", properties: { top: num("How many coins."), rankBy: { type: "string", enum: ["volume", "open_interest", "change", "funding"] }, minVolumeUsd: num("24h volume in USD."), minOpenInterestUsd: num("Open interest in USD."), exclude: { type: "array", items: { type: "string" } } } },
   timeframe: { type: "string", enum: Object.keys(TIMEFRAMES) },
@@ -164,7 +166,9 @@ const takesIt = (t: Text, name: string, candles: boolean): boolean => {
 const ASKS_ABOUT = /^(?:how|what|why|when|does|do|did|is|are|was|explain|tell|compare|sao|tai sao|vi sao|giai thich|so sanh)(?!\p{L})|(?<!\p{L})(?:my|cua (?:toi|tao|minh|em|t)|sao roi|the nao|ra sao|doing|la gi|khac (?:gi|nhau)|hoat dong)(?!\p{L})/u;
 
 /** What this message asks of Sigma Lab, when code can tell: it stands in for the playbook, which knows only the four agents. */
-export function labInstruction(text: string, hasCard: boolean, offered: readonly string[] = [], simulations = false, names: readonly string[] = []): { text: string; /** Tools that would start another path. */ without: readonly string[] } | null {
+export function labInstruction(message: string, hasCard: boolean, offered: readonly string[] = [], simulations = false, names: readonly string[] = []): { text: string; /** Tools that would start another path. */ without: readonly string[] } | null {
+  // "Call it Buy The Dip" is no rule: the words of a name are left out of what is read here.
+  const named = nameIn(message), text = named ? withoutName(message, named) : message;
   if (AGENTS.test(text)) return null;
   // "Make me an RSI strategy" names what it should run on: a card with questions, not a list.
   // The word "strategy" alone is no rule, and neither is a question about what the price does.
@@ -180,6 +184,8 @@ export function labInstruction(text: string, hasCard: boolean, offered: readonly
   if (sims === "stop") return { without: ["survey_user"], text: "The user wants a simulation ended or a saved strategy deleted. You cannot do it: say so in one sentence, with where to do it. " + SIM_END + " Call no tool." };
   // "Chạy thử đi" with a card in hand is what Simulate does.
   if (hasCard && simulations && !rule && (sims === "start" || (!isQuestion(text) && says(t, ["chạy thử", "thử xem"])))) return { without: ["survey_user"], text: "The user wants the strategy card simulated. You cannot start it: say so in one sentence. " + SIM_START + " When the message also changes the card ('make it 3x and simulate'), call change_custom_strategy first. Otherwise call no tool." };
+  // "Đổi tên thành Cú Đêm" is about the card in hand, whatever the name says.
+  if (hasCard && !rule && !isQuestion(message) && named && !named.of) return { without: ["survey_user"], text: "The user gives the strategy card a name. Call change_custom_strategy with name, as they wrote it, and with whatever else the message changes. No market reading before it." };
   // "Backtest" with a card in the chat is about the card, not a wish to read the market.
   if (hasCard && !rule && !isQuestion(text) && wantsTest(text)) return { without: ["survey_user"], text: "The user wants the strategy card tested on past prices or next to other versions. That is not offered: say so in one or two sentences with what there is instead. " + NO_BACKTEST + " When the message also changes the card ('make it 3x and test'), call change_custom_strategy first. Otherwise call no tool." };
   const idea = MAKES.test(text) && IDEAS.some((i) => i.blocks.length > 0 && says(t, i.terms));
@@ -285,7 +291,8 @@ export function buttonAnswer(state: LabState | undefined, text: string, messages
 
 /** `runs`: the card belongs to a simulation, which only changes when the user saves. */
 function sentence(d: Draft, lang: Lang, changed: boolean, runs = false): string {
-  const vi = lang === "vi", q = nextQuestion(d), parsed = checked(d);
+  const vi = lang === "vi", q = nextQuestion(d), parsed = checked(d), renamed = changed && d.changes.some((c) => c.label === "Name");
+  if (renamed && d.changes.length === 1 && !q && !d.gaps.length) return vi ? `Đã đổi tên thành ${d.name}, luật giữ nguyên.${runs ? " Bấm Save changes trên thẻ để lưu tên mới." : ""}` : `It is called ${d.name} now, with the same rules.${runs ? " Press Save changes on the card to keep the new name." : ""}`;
   // A promise is no rule that is still to come.
   const promises = d.gaps.length > 0 && d.gaps.every((g) => g.id === "promise"), said = d.gaps.map((g) => `"${g.words}"`).join(", "), near = d.gaps.some((g) => g.near);
   // A market that is not offered is no rule.
@@ -298,6 +305,14 @@ function sentence(d: Draft, lang: Lang, changed: boolean, runs = false): string 
   if (gaps || q) return `${vi ? (changed ? (moved ? `Đã sửa thẻ, giờ chạy trên ${moved}.` : "Đã sửa thẻ.") : "Đã dựng thẻ từ ý của bạn.") : changed ? (moved ? `The card is changed. It trades ${moved} now.` : "The card is changed.") : "Here is your idea as a card."}${gaps}${q ? (vi ? " Còn một câu hỏi trên thẻ, trả lời xong thì nút Simulate mới bật." : " One question on the card: Simulate turns on when it is answered.") : ""}`;
   return `${parsed.ok ? cardSentence(parsed.spec, lang) : ""} ${runs ? (vi ? "Đúng ý thì bấm Save changes trên thẻ, tài khoản đang chạy sẽ chạy tiếp theo luật này." : "If that is right, press Save changes on the card: its account goes on with these rules.") : vi ? "Đúng ý thì bấm Simulate, hoặc nhắn chỗ cần sửa." : "If that is right, press Simulate, or tell me what to change."}`.trim();
 }
+
+/** A name that may not stand in public is not taken, and the user is told. */
+function nameNote(text: string, given: unknown, lang: Lang, changes = false): string {
+  const n = nameIn(text, given);
+  if (!n?.why || (changes && n.of)) return "";
+  return lang === "vi" ? ` Tên đó không dùng được: ${n.why === "reserved" ? "tên có 4lpha, Sigma, official hoặc admin được giữ riêng" : "tên cần 3 đến 40 ký tự, chỉ gồm chữ cái, số và dấu cách"}.` : ` That name cannot be used. ${NAME_PROBLEMS[n.why]}`;
+}
+const noted = (out: string, note: string): string => (note ? JSON.stringify({ ...JSON.parse(out), name: note.trim() }) : out);
 
 // Without accents: the message is compared in its folded form.
 const PLACES = [["first|1st|dau(?: tien)?", "1|one|mot|nhat"], ["second|2nd", "2|two|hai"], ["third|3rd", "3|three|ba"], ["fourth|4th", "4|four|tu|bon"], ["fifth|5th", "5|five|nam"]] as const;
@@ -392,20 +407,21 @@ export async function runLabTool(s: LabSession, name: string, args: Record<strin
     if (missing.length && words.first) { state.count--; return { out: JSON.stringify({ retry: true, missing, note: "These parts of the user's message are not in your call. Call the tool once more with every field, each part in the field it belongs to. Do not write text." }) }; }
     const made = put(state, draft);
     emitCard(emit, cardData(made));
-    return { out: shown(draft), say: sentence(draft, lang, false) + noTest(words.now, lang) };
+    const note = nameNote(words.now, args.name, lang);
+    return { out: noted(shown(draft), note), say: sentence(draft, lang, false) + note + noTest(words.now, lang) };
   }
   if (!card) return { out: JSON.stringify({ error: "no_card", note: "There is no strategy card in this chat yet. Draft one from the user's words, or suggest ready strategies." }) };
   if (name === "change_custom_strategy") {
-    const draft = draftFrom(args, words.now, card.draft.id, card.draft, "", saidLast(s.messages)), missing = lost(draft, card.draft);
+    const draft = draftFrom(args, words.now, card.draft.id, card.draft, "", saidLast(s.messages)), missing = lost(draft, card.draft), note = nameNote(words.now, args.name, lang, true);
     // "Turn them around" leaves the card as it reads already, and still answers its question.
     const settled = nextQuestion(card.draft)?.id === "turn" && nextQuestion(draft)?.id !== "turn";
-    if (words.first && (missing.length || (!settled && !draft.changes.length && !draft.gaps.length && !draft.questions.length))) return { out: JSON.stringify({ retry: true, missing, note: missing.length ? "These parts of the user's message are not in your call. Call the tool once more with every field that changes." : "Nothing on the card changed. Use only numbers and names the user wrote, or call the tool the request needs." }) };
+    if (words.first && (missing.length || (!settled && !note && !draft.changes.length && !draft.gaps.length && !draft.questions.length))) return { out: JSON.stringify({ retry: true, missing, note: missing.length ? "These parts of the user's message are not in your call. Call the tool once more with every field that changes." : "Nothing on the card changed. Use only numbers and names the user wrote, or call the tool the request needs." }) };
     // Never "the card is changed" when it is not.
     if (!settled && !draft.changes.length && draft.questions.length === card.draft.questions.length && draft.gaps.length === card.draft.gaps.length && !nextQuestion(draft) && !draft.gaps.length)
-      return { out: JSON.stringify({ card: "unchanged" }), say: unchangedLine(lang) };
+      return { out: noted(JSON.stringify({ card: "unchanged" }), note), say: note.trim() || unchangedLine(lang) };
     const made = put(state, draft);
     emitCard(emit, cardData(made));
-    return { out: shown(draft), say: sentence(draft, lang, true, made.saved?.run !== undefined) + noTest(words.now, lang) };
+    return { out: noted(shown(draft), note), say: sentence(draft, lang, true, made.saved?.run !== undefined) + note + noTest(words.now, lang) };
   }
   return { out: JSON.stringify({ error: "unknown_tool" }) };
 }
