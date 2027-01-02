@@ -23,18 +23,16 @@ type LineProps = {
   readonly onHide?: (on: boolean) => void;
   /** The strategy has newer rules than this card. */
   readonly older?: boolean;
-  /** Saving this change puts the strategy on the Community list for the first time: until now its rules were not its own. */
-  readonly appears?: boolean;
 };
 /** What the bar says; the buttons follow from it. */
-export function KeepLine({ data, run, working, disabled, foreign, onGo, onHide, older = false, appears = false }: LineProps) {
+export function KeepLine({ data, run, working, disabled, foreign, onGo, onHide, older = false }: LineProps) {
   // One that has ended is over: the same rules begin a new strategy.
   const saved = foreign || run === "gone" || run === "ended" ? null : data.saved, sim = saved?.run ?? null, changed = sim !== null && saved!.version !== data.version, off = disabled || working !== null, href = sim && `/sim/${saved!.strategy ?? sim.id}`;
   if (!sim) return (
     <div className={s.keep}>
       <button type="button" className="fl-btn fl-btn--primary fl-btn--sm" disabled={off} onClick={() => onGo("simulate")}>{working ? "Starting…" : "Simulate"}</button>
       {onHide && <PrivateSwitch on={data.hide === true} disabled={off} onChange={onHide} />}
-      <span className={s.quiet}>{run === "ended" && !foreign ? "Its last simulation has ended, so this is a new strategy. " : ""}It runs from now on, at live prices, with 1,000 virtual USDC.{onHide ? ` ${whoSees(data.hide === true, data.same)}` : ""}</span>
+      <span className={s.quiet}>{run === "ended" && !foreign ? "Its last simulation has ended, so this is a new strategy. " : ""}It runs from now on, at live prices, with 1,000 virtual USDC.{onHide ? ` ${whoSees(data.hide === true)}` : ""}</span>
     </div>
   );
   if (older) return <div className={s.keep}><a className="fl-btn fl-btn--sm fl-btn--primary" href={href!}>Open simulation</a><span className={s.quiet}>It runs by newer rules than these.</span></div>;
@@ -42,7 +40,7 @@ export function KeepLine({ data, run, working, disabled, foreign, onGo, onHide, 
     <div className={s.keep}>
       {changed && <button type="button" className="fl-btn fl-btn--primary fl-btn--sm" disabled={off} onClick={() => onGo("save")}>{working ? "Saving…" : "Save changes"}</button>}
       <a className={`fl-btn fl-btn--sm ${changed ? "fl-btn--secondary" : "fl-btn--primary"}`} href={href!}>Open simulation</a>
-      <span className={s.quiet}>{changed && "Its simulation goes on with the same account. Open positions keep the exit they were opened with."}{changed && appears ? " With this change everyone can see and copy it in 4lphaSim: turn on Private on its page first if nobody should." : ""}{changed || run !== "running" ? "" : "It runs on virtual USDC at live prices, also when this page is closed."}</span>
+      <span className={s.quiet}>{changed && "Its simulation goes on with the same account. Open positions keep the exit they were opened with."}{changed || run !== "running" ? "" : "It runs on virtual USDC at live prices, also when this page is closed."}</span>
     </div>
   );
 }
@@ -58,8 +56,8 @@ type Props = {
   /** The button was pressed on the card in the chat; `onStarted` takes that back, so that it happens once. */
   readonly start?: boolean;
   readonly onStarted?: () => void;
-} & Pick<LineProps, "onHide" | "older" | "appears">;
-export function KeepBar({ sessionId, data, disabled, listed, onWorking, onCard, onHide, older, appears, start = false, onStarted }: Props) {
+} & Pick<LineProps, "onHide" | "older">;
+export function KeepBar({ sessionId, data, disabled, listed, onWorking, onCard, onHide, older, start = false, onStarted }: Props) {
   const { address } = useWallet(), demo = useDemo().status !== "off", wallet = demo ? null : address;
   const [working, setWorking] = useState<KeepAction | null>(null), [stop, setStop] = useState<{ at: Stop; action: KeepAction } | null>(null), [error, setError] = useState<{ version: number; text: string } | null>(null);
   const [seen, setSeen] = useState<{ id: string; state: RunState } | null>(null);
@@ -95,7 +93,7 @@ export function KeepBar({ sessionId, data, disabled, listed, onWorking, onCard, 
   if (data.locked) return null;
   return (
     <section className={s.keepBar} aria-label="4lphaSim">
-      <KeepLine data={data} run={state} working={working} disabled={disabled} foreign={foreign} onGo={(a) => void go(a)} onHide={onHide} older={older} appears={appears} />
+      <KeepLine data={data} run={state} working={working} disabled={disabled} foreign={foreign} onGo={(a) => void go(a)} onHide={onHide} older={older} />
       {stop && <WalletGate stop={stop.at} why={stop.action === "save" ? "to save this strategy" : "to simulate this strategy"} onSignedIn={() => void go(stop.action)} {...(listed ? { next: `/chat?chat=${sessionId}` } : {})} />}
       {error && error.version === data.version && <p className={s.error} role="alert">{error.text}</p>}
     </section>

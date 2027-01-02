@@ -20,8 +20,9 @@
 .facts { margin: 0; display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 8px; white-space: nowrap; }
 .facts dt { font: 400 var(--text-xs) / 1.4 var(--font-sans); color: var(--ink-3); }
 .facts dd { margin: 2px 0 0; font: var(--weight-medium) var(--text-sm) / 1.35 var(--font-sans); color: var(--ink-1); font-variant-numeric: tabular-nums; }
-.list { container-type: inline-size; }
-.bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 16px; }
+.list, .top { container-type: inline-size; }
+.top { margin: 0 0 var(--space-6); }
+.bar { display: flex; justify-content: flex-end; margin: 0 0 16px; }
 .intro { margin: 0; font: 400 14px / 1.5 var(--font-sans); color: var(--ink-2); }
 .intro .guide { display: inline-flex; align-items: center; gap: var(--space-2); padding: 3px 10px; border: 1px solid var(--line-1); border-radius: var(--radius-pill); background: var(--raised-2); font: var(--weight-medium) var(--text-xs) / 1.4 var(--font-sans); color: var(--ink-1); text-decoration: none; white-space: nowrap; vertical-align: middle; }
 .intro .guide:hover { background: var(--raised-3); }

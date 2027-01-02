@@ -155,9 +155,9 @@ function contract(name: string, create: () => Promise<LabStore>, skip: string | 
         await store.setPrivate(me, strategy, true); assert.deepEqual([await store.entry(entry), await listed(entry)], [null, false]); await store.setPrivate(me, strategy, false); assert.deepEqual((await store.entry(entry))!.shown, shown);
         await save(store, me, card({ timeframe: '4h' }), { strategy, version: 2 }); assert.equal(await listed(entry), true, 'saving says nothing about the switch'); await save(store, me, card({ timeframe: '1h' }), { strategy, version: 3, private: true }); assert.equal(await listed(entry), false);
       });
-      it('leaves out the rules of a ready strategy and of a copy until something in them is changed', async () => {
-        const me = owner(), ready = TEMPLATES[0]!.spec, a = await put(me, { ...ready, name: 'Mine' }), b = await put(me, { ...ready, timeframe: '1h' }); assert.deepEqual([await listed(a.entry), await listed(b.entry)], [false, true]);
-        const you = owner(), c = await store.copy(you, b.entry, T), { run } = await store.start(you, c.strategy, T), own = (await store.strategies(you))[0]!; assert.deepEqual([own.versions[0]!.own, run.public, await listed(own.entry)], [false, false, false]);
+      it('lists a ready strategy and a copy too, and keeps in mind whether something in them was changed', async () => {
+        const me = owner(), ready = TEMPLATES[0]!.spec, a = await put(me, { ...ready, name: 'Mine' }), b = await put(me, { ...ready, timeframe: '1h' }); assert.deepEqual([await listed(a.entry), await listed(b.entry)], [true, true]);
+        const you = owner(), c = await store.copy(you, b.entry, T), { run } = await store.start(you, c.strategy, T), own = (await store.strategies(you))[0]!; assert.deepEqual([own.versions[0]!.own, run.public, await listed(own.entry)], [false, true, true]);
         const twisted = { ...ready, name: 'Other', timeframe: '1h' as const, entry: ready.entry.map((x) => [...x, ...x]) }; await save(store, you, twisted, { strategy: c.strategy, version: 2 }); assert.equal((await store.strategies(you))[0]!.versions[0]!.own, false, 'written in another way is no change');
         await save(store, you, { ...ready, timeframe: '15m' }, { strategy: c.strategy, version: 3 }); const [row] = await store.load([run.id]); await store.commit(change(row!, { version: 3 })); assert.equal((await store.running()).find((r) => r.id === run.id)!.public, true);
       });
@@ -167,7 +167,7 @@ function contract(name: string, create: () => Promise<LabStore>, skip: string | 
       });
       it('a copy that is saved again from its card is still a copy', async () => {
         const me = owner(), you = owner(), a = await put(me, rules(7), { name: 'Original' }), origin = { id: a.entry, name: 'Original', version: 1 }, from = { origin, spec: { ...rules(7), name: 'Original' } };
-        const b = await put(you, { ...rules(7), name: 'Mine' }, { from }), s = (await store.strategies(you))[0]!; assert.deepEqual([s.origin, s.versions.map((v) => [v.version, v.own]), await listed(b.entry), b.run.version], [origin, [[2, false], [1, false]], false, 2]);
+        const b = await put(you, { ...rules(7), name: 'Mine' }, { from }), s = (await store.strategies(you))[0]!; assert.deepEqual([s.origin, s.versions.map((v) => [v.version, v.own]), await listed(b.entry), b.run.version], [origin, [[2, false], [1, false]], true, 2]);
         const c = await put(you, rules(8), { from }); assert.deepEqual([await listed(c.entry), (await store.entry(c.entry))!.origin], [true, origin]); const same = await put(you, { ...rules(7), name: 'Original' }, { from }); assert.deepEqual((await store.strategies(you)).find((x) => x.id === same.strategy)!.versions.map((v) => v.version), [1]);
       });
       it('allows in public all that may run', async () => {

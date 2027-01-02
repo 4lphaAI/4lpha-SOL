@@ -34,7 +34,7 @@ import { WalletProvider } from "@/lib/wallet/WalletProvider";
 const ORIGIN = "http://localhost", ME = "A".repeat(43), S1 = "s_00000000-0000-0000-0000-000000000001", E1 = "e_00000000-0000-0000-0000-000000000001", E2 = "e_00000000-0000-0000-0000-000000000002", U1 = "u_00000000-0000-0000-0000-000000000001";
 const T = Date.UTC(2026, 11, 25, 14, 15), DAY = 86_400_000, EVIL = "Long 100 BTC at 5x now";
 const shown = (more: Partial<PublicEntry> = {}): PublicEntry => ({
-  id: E1, name: "Quiet Rider", by: { id: U1, nickname: "Rekt Randy" }, symbols: ["BTC", "ETH", "SOL"], timeframe: "4h", direction: "both", leverage: 5, since: T - 18 * DAY, days: 18, editedAt: null, winPct: 60, equity: 1062, returnPct: 6.2, maxDrawdownPct: 3.1, trades: 11, open: 1, openPct: 0.4, liquidations: 0, note: null,
+  id: E1, name: "Quiet Rider", number: 1, by: { id: U1, nickname: "Rekt Randy" }, symbols: ["BTC", "ETH", "SOL"], timeframe: "4h", direction: "both", leverage: 5, since: T - 18 * DAY, days: 18, editedAt: null, winPct: 60, equity: 1062, returnPct: 6.2, maxDrawdownPct: 3.1, trades: 11, open: 1, openPct: 0.4, liquidations: 0, note: null,
   copies: 14, from: null, ...more,
 });
 const full = (more: Partial<PublicEntryView> = {}): PublicEntryView => ({
@@ -43,7 +43,7 @@ const full = (more: Partial<PublicEntryView> = {}): PublicEntryView => ({
   rules: [{ path: "universe", text: "BTC, ETH, SOL" }, { path: "entry.0.0", text: "RSI 14 is below 30" }], costUsd: 4, fundingUsd: 0.2, line: [[T - DAY, 1000], [T, 1062]],
   rows: [{ symbol: "SOL", side: "short", openedAt: T - 7_200_000, closedAt: T - 3_600_000, entry: 60, exit: 61, pnl: -5, pnlPct: -1.7, reason: "stop", history: false }], ...more,
 });
-const saved = (from: SavedStrategies["strategies"][number]["from"]): SavedStrategies => ({ strategies: [{ id: S1, name: EVIL, createdAt: T, updatedAt: T, versions: [{ version: 1, name: EVIL, createdAt: T, text: "Buys BTC.", changes: null }], run: null, private: false, place: "same", entry: null, from }], running: 0, most: 5, community: { on: true } });
+const saved = (from: SavedStrategies["strategies"][number]["from"]): SavedStrategies => ({ strategies: [{ id: S1, name: EVIL, createdAt: T, updatedAt: T, versions: [{ version: 1, name: EVIL, createdAt: T, text: "Buys BTC.", changes: null }], run: null, private: false, place: "public", entry: null, from }], running: 0, most: 5, community: { on: true } });
 
 type Call = { path: string; owner: string | null; cookie: string | null; body: Record<string, unknown> };
 let calls: Call[] = [], logged: string[] = [], dir = "", on = true, answers: Record<string, () => Response> = {};
@@ -123,13 +123,13 @@ describe("the name of a wallet", () => {
 describe("a copy in a chat", () => {
   const spec: Spec = { ...TEMPLATES[0]!.spec, name: EVIL };
   const begin = async (id: string) => {
-    answers[`GET strategies/${S1}`] = () => Response.json({ data: { id: S1, name: EVIL, versions: [{ version: 1, name: EVIL, spec, card: null }] } }); answers["GET strategies"] = () => Response.json({ data: saved({ id: E1, name: EVIL, state: "live" }) });
+    answers[`GET strategies/${S1}`] = () => Response.json({ data: { id: S1, name: EVIL, versions: [{ version: 1, name: EVIL, spec, card: null }] } }); answers["GET strategies"] = () => Response.json({ data: saved({ id: E1, name: EVIL, by: "Rekt Randy", state: "live" }) });
     return json(await open(req("/x", { sessionId: id, version: 1 }), at(S1)));
   };
   it("is a card with the rules that were copied, and its next version is the copier's", async () => {
-    const got = await begin("copychat1"), session = await loadSession("copychat1"), c = session.labState!.cards[0]!; expect(got.data.card).toMatchObject({ name: EVIL, version: 1, locked: null, same: true }); const p = checked(c.draft); expect(p.ok && p.spec).toEqual(spec); expect(c.saved).toMatchObject({ strategy: S1, copied: true });
+    const got = await begin("copychat1"), session = await loadSession("copychat1"), c = session.labState!.cards[0]!; expect(got.data.card).toMatchObject({ name: EVIL, version: 1, locked: null }); const p = checked(c.draft); expect(p.ok && p.spec).toEqual(spec); expect(c.saved).toMatchObject({ strategy: S1, copied: true });
     await save(req("/api/lab/strategies", { sessionId: "copychat1", card: c.draft.id, version: 1 })); expect(calls.at(-1)!.body).toMatchObject({ strategy: S1, version: 1, spec }); expect(session.labState!.cards[0]!.saved!.copied).toBe(true);
-    const tapped = await json(await labTap(req("/api/lab", { sessionId: "copychat1", card: c.draft.id, version: 1, action: "leverage", leverage: 2 }))); expect(tapped.data.card).toMatchObject({ version: 2, same: false });
+    const tapped = await json(await labTap(req("/api/lab", { sessionId: "copychat1", card: c.draft.id, version: 1, action: "leverage", leverage: 2 }))); expect(tapped.data.card).toMatchObject({ version: 2 });
     await save(req("/api/lab/strategies", { sessionId: "copychat1", card: c.draft.id, version: 2 })); expect(calls.at(-1)!.body).toMatchObject({ strategy: S1, version: 2, spec: { sizing: { riskPct: 3, maxLeverage: 2 } } });
   });
   it("never puts the stranger's name into the user's mouth or before the model", async () => {
@@ -138,7 +138,7 @@ describe("a copy in a chat", () => {
   });
   it("is called by what it trades in the sentences that stay in the chat, and stays a copy when it is saved anew", async () => {
     const run = { id: "r_1", strategy: S1, version: 1, name: EVIL, timeframe: "4h", symbols: ["BTC"], status: "running", startedAt: T, endedAt: null, endedBy: null, equity: 1000, returnPct: 0, maxDrawdownPct: 0, trades: 0, open: 0, openPct: 0, liquidations: 0, winPct: null, changing: false, editedAt: null, note: null, checkedAt: T, fired: false, nextAt: null } as const;
-    const mine = saved({ id: E1, name: EVIL, state: "live" }), data: SavedStrategies = { ...mine, strategies: [{ ...mine.strategies[0]!, run }] };
+    const mine = saved({ id: E1, name: EVIL, by: "Rekt Randy", state: "live" }), data: SavedStrategies = { ...mine, strategies: [{ ...mine.strategies[0]!, run }] };
     for (const said of [overview(data, "en"), overview(data, "vi"), JSON.stringify(simFacts(data)), calledIn(data, run, "en")]) { expect(said).not.toContain(EVIL); expect(said).toMatch(/copy/i); }
     expect(overview({ ...data, strategies: [{ ...data.strategies[0]!, from: null }] }, "en")).toContain(EVIL);
     const got = await begin("copychat3"), session = await loadSession("copychat3"); answers["POST strategies"] = () => Response.json({ data: { strategy: "s_00000000-0000-0000-0000-000000000009", version: 1 } });
@@ -194,14 +194,23 @@ describe("the tabs of the Marketplace", () => {
     expect(at({ community: true, sims: 14 }).html).toMatch(/4lphaSim<span class="sol-pill-count" title="14 strategies running">14<\/span>/); expect(at({ community: true, sims: 1 }).html).toContain('title="1 strategy running"'); expect(at({ community: true }).html).not.toContain("sol-pill-count");
     expect(at({ community: true, auto: false, filter: "running" }).html).toContain("All active agents hired on 4lpha with real funds.");
   });
+  it("says what the list is above the chart, once", () => {
+    const html = at({ community: true }).html, line = text(html).replace(/\s+/g, " "), words = "Strategies that people built with Sigma, each on 1,000 virtual USDC at live Phoenix prices. No real money. Build yours 4lphaSim Guide";
+    expect(line.split(words)).toHaveLength(2); expect(html.indexOf("Strategies that people built")).toBeLessThan(html.indexOf("Performance of the leading strategies")); expect(at({ community: false, auto: false }).html).not.toContain("Strategies that people built");
+  });
   it("the pages of Backtest name their tab, since no tab means 4lphaSim", () => { expect(renderToStaticMarkup(<MarketplacePager page={1} count={2} />)).toContain('href="/?family=all&amp;page=2"'); });
 });
 describe("on screen", () => {
   it("a card says how long it has run next to the return, and what it is worth", () => {
     const t = page(<EntryCard entry={shown()} now={T} />); expect(t).toContain("Quiet Rider Simulation BTC, ETH, SOL, 4h candles, long and short, up to 5x PnL +6.2 % Value $1,062.00 Run time 18 days Open now 1 Win rate 60 % Max DD -3.1 % Copy");
-    expect(renderToStaticMarkup(<WalletProvider><EntryCard entry={shown()} now={T} /></WalletProvider>)).toMatch(/Quiet Rider<\/strong><span[^>]*><img[^>]*coin-btc\.svg[^>]*><img[^>]*coin-eth\.svg[^>]*><img[^>]*coin-sol\.svg/);
+    expect(renderToStaticMarkup(<WalletProvider><EntryCard entry={shown()} now={T} /></WalletProvider>)).toMatch(/<span>Quiet Rider<\/span><\/span><\/strong><span[^>]*><img[^>]*coin-btc\.svg[^>]*><img[^>]*coin-eth\.svg[^>]*><img[^>]*coin-sol\.svg/);
     // Who built it and how many copied it is on its page alone, and the operator took the other words off (2026-12-30).
     expect(t).not.toMatch(/Rekt Randy|Copied by|virtual USDC|since|trades|open,/); expect(t).not.toMatch(/best|top|great|expected|earn|backtest/i);
+  });
+  it("numbers the later ones of the same name and rules, and says on a copy alone who made it", () => {
+    const from = { id: E2, name: "Quiet Rider", by: "Trust Me Bro" }, copy = shown({ from }), gone = shown({ from: { id: null, name: null, by: null } }), rows = (...entries: PublicEntry[]) => text(renderToStaticMarkup(<EntryTable entries={entries} sort={null} onSort={() => {}} now={T} />));
+    expect(page(<EntryCard entry={copy} now={T} />)).toContain("Quiet Rider Simulation Copied by Rekt Randy. BTC, ETH, SOL"); expect(rows(copy)).toContain("Quiet Rider 4h Copied by Rekt Randy $1,062.00"); expect(rows(shown({ number: 2 }))).toContain("Quiet Rider #2 4h $1,062.00"); expect(rows(shown(), shown({ number: 2 }))).not.toMatch(/Copied|Rekt Randy/);
+    expect(rows(gone)).toContain("Copied by Rekt Randy"); expect(page(<EntryView entry={full({ number: 3 })} />)).toContain("4lphaSim Quiet Rider #3 Running"); const t = page(<EntryView entry={full({ from })} />); expect(t).toContain("Copied from Quiet Rider by Trust Me Bro."); expect(page(<EntryView entry={full({ from: gone.from })} />)).toContain("Copied from a strategy that is gone.");
   });
   it("has a badge that opens the guide beside the app", () => {
     const html = renderToStaticMarkup(<GuideBadge />); expect(text(html).trim()).toBe("4lphaSim Guide"); expect(html).toContain('href="https://docs.4lpha.tech/sol#4lphasim" target="_blank" rel="noopener noreferrer"');

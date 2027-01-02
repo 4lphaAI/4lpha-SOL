@@ -6,7 +6,7 @@ import { foldName, publicName, suggestName, TEMPLATES, type Spec } from '../../p
 import { createLab } from '../../src/lab/app.ts';
 import { ownRules, recordKey } from '../../src/lab/live.ts';
 import type { Pool } from '../../src/lab/pool.ts';
-import { LIMITS } from '../../src/lab/store.ts';
+import { LIMITS, type RunDoc } from '../../src/lab/store.ts';
 import { c, card } from '../strategy-engine/support.ts';
 import { createMemoryStore, createRunner, createWorld, MINUTE, OTHER, OWNER } from './world.ts';
 
@@ -89,10 +89,21 @@ describe('the switch', () => {
     const now = (await list()).entries[0], view = (await entry(p.id)).data.live, run2 = (await store.run(OWNER, p.run))!; assert.deepEqual([now.since, now.trades, view.rows.length, view.line[0][0]], [from, run2.doc.trades - run2.doc.shown!.trades, now.trades, from]);
     assert.ok(Math.abs(now.returnPct - (run2.doc.equity / before.doc.equity - 1) * 100) < 0.6); assert.ok(view.rows.every((r: { closedAt: number }) => r.closedAt >= from) && view.costUsd < run2.doc.costUsd);
   });
-  it('does not list the rules of a ready strategy or of a copy, and says so to the owner', async () => {
-    const { call, run, list, mine, runner } = lab(), ready = { ...TEMPLATES[0]!.spec, universe: { kind: 'list' as const, symbols: ['BTC', 'ETH', 'SOL'] as const } }; assert.equal(ownRules(ready, null), false, 'the test needs a ready one on these markets');
-    const p = await run(ready); assert.deepEqual([(await list()).total, (await mine())[0].place, (await mine())[0].private], [0, 'same', false]);
-    await call('POST', 'strategies', { ref: 'x', strategy: p.strategy, version: 2, spec: { ...ready, name: 'Name 1', timeframe: '1h' }, card: null }); assert.deepEqual([(await list()).total, (await mine())[0].place], [1, 'public']); await runner.close();
+  it('lists a ready strategy as it is, and numbers those with the same name and rules', async () => {
+    const { run, list, mine, entry, world, hide, runner } = lab(), ready = { ...TEMPLATES[0]!.spec, universe: { kind: 'list' as const, symbols: ['BTC', 'ETH', 'SOL'] as const } }; assert.equal(ownRules(ready, null), false, 'the test needs a ready one on these markets');
+    const p = await run(ready), named = 'Name 1'; assert.deepEqual([(await list()).total, (await mine())[0].place], [1, 'public']);
+    const later = async (spec: Spec, owner: string) => { world.now += MINUTE; return run(spec, { spec }, owner); }, THIRD = 'C'.repeat(43), numbers = async (query = '') => Object.fromEntries((await list(query)).entries.map((e: { id: string; name: string; number: number }) => [e.id, [e.name, e.number]]));
+    const q = await later({ ...ready, name: named }, OTHER), r = await later({ ...ready, name: named }, THIRD), other = await later({ ...ready, name: named, timeframe: '1h' }, OTHER), renamed = await later({ ...ready, name: 'Mine now' }, THIRD);
+    const all = await numbers(); assert.deepEqual([all[q.id], all[r.id], all[other.id], all[renamed.id]], [[named, 2], [named, 3], [named, 1], ['Mine now', 1]]); assert.deepEqual(all[p.id], [named, 1]);
+    for (const query of ['?sort=time', '?sort=time&dir=up', '?market=SOL']) assert.deepEqual(await numbers(query), all, query);
+    assert.equal((await entry(r.id)).data.live.number, 3, 'its own page has the number of the list');
+    await hide(q.strategy, true, OTHER); world.now += 6_000; assert.deepEqual((await numbers())[r.id], [named, 2], 'the next one moves up'); await runner.close();
+  });
+  it('lists one that ran unlisted until now, and nothing of what was before', async () => {
+    const { run, list, entry, store, world, runner } = lab(), p = await run(quick()); await world.run(runner, START + 7 * HOUR + MINUTE); await runner.close();
+    const [was] = await store.load([p.run]), { since: _, ...state } = was!.doc.state; assert.ok(was!.doc.trades > 0);
+    assert.equal(await store.commit({ id: p.run, rev: was!.rev, doc: { ...was!.doc, state, shown: null } as unknown as RunDoc, note: null, trades: [], equity: [], skips: [], events: [], ended: null }), true); world.now += 6_000; assert.equal((await list()).total, 0);
+    const next = createRunner(world.options(store)); await next.beat(); world.now += 6_000; const e = (await list()).entries[0]; assert.deepEqual([e.id, e.trades, e.since > START + 7 * HOUR], [p.id, 0, true]); assert.ok(Math.abs(e.returnPct) < 0.5); assert.equal((await entry(p.id)).data.live.rows.length, 0); await next.close();
   });
 });
 
@@ -128,14 +139,15 @@ describe('copying', () => {
   it('gives the copier a strategy that later changes of the original do not reach', async () => {
     const { call, run, list, store, mine, hide, over } = lab(), p = await run(with9(1)), copy = await call('POST', `community/${p.id}/copy`, {}, OTHER), again = await call('POST', `community/${p.id}/copy`, {}, OTHER); assert.deepEqual(copy.data, again.data);
     const full = (await call('GET', `strategies/${copy.data.strategy}`, undefined, OTHER)).data; assert.deepEqual([full.versions[0].card, full.versions[0].spec.name], [null, 'Name 1']); assert.ok(!JSON.stringify(full).includes(TYPED) && !JSON.stringify(full).includes(OWNER));
-    const from = async () => (await mine(OTHER))[0].from; assert.deepEqual(await from(), { id: p.id, name: 'Name 1', state: 'live' }); assert.equal((await list()).entries[0].copies, 1);
-    await over(); assert.equal((await from()).state, 'left'); await hide(p.strategy, true); assert.equal((await from()).state, 'gone');
+    const from = async () => (await mine(OTHER))[0].from; assert.deepEqual(await from(), { id: p.id, name: 'Name 1', by: (await call('GET', 'profile')).data.nickname, state: 'live' }); assert.equal((await list()).entries[0].copies, 1);
+    await over(); assert.equal((await from()).state, 'left'); await hide(p.strategy, true); assert.deepEqual([(await from()).state, (await from()).by], ['gone', null]);
     assert.equal((await store.strategies(OTHER))[0]!.versions.length, 1); assert.equal((await call('POST', `community/${p.id}/copy`, {}, OTHER)).status, 404); assert.equal((await call('POST', `community/${p.id}/copy`, {}, null)).status, 401);
   });
-  it('a copy that was changed says what it was copied from, as long as that is public', async () => {
-    const { call, run, list, world, hide, runner, over } = lab(), p = await run(with9(1)), { data } = await call('POST', `community/${p.id}/copy`, {}, OTHER); await call('POST', 'runs', data, OTHER); assert.equal((await list()).total, 1, 'unchanged, so not another row');
-    await call('POST', 'strategies', { ref: 'x', strategy: data.strategy, version: 2, spec: { ...with9(7), name: 'My turn' }, card: null }, OTHER); await runner.beat(); const shown = async () => (await list()).entries.find((e: { name: string }) => e.name === 'My turn').from; assert.deepEqual(await shown(), { id: p.id, name: 'Name 1' });
-    await over(); assert.deepEqual(await shown(), { id: null, name: 'Name 1' }); await hide(p.strategy, true); world.now += 6_000; assert.deepEqual(await shown(), { id: null, name: null }, 'the name of one that is not public is not repeated');
+  it('a copy says what it was copied from and whose that is, as long as that is public', async () => {
+    const { call, run, list, world, hide, runner, over } = lab(), p = await run(with9(1)), { data } = await call('POST', `community/${p.id}/copy`, {}, OTHER); world.now += MINUTE; await call('POST', 'runs', data, OTHER); const nickname = (await call('GET', 'profile')).data.nickname, both = (await list()).entries; assert.deepEqual(both.map((e: { number: number; from: unknown }) => [e.number, e.from]).sort(), [[1, null], [1, { id: p.id, name: 'Name 1', by: nickname }]], 'unchanged, and listed too, without a number');
+    const third = await run(with9(1), { spec: { ...with9(1), name: 'Name 1' } }, 'C'.repeat(43)); world.now += 6_000; assert.equal((await list()).entries.find((e: { id: string }) => e.id === third.id).number, 2, 'copies are not counted');
+    await call('POST', 'strategies', { ref: 'x', strategy: data.strategy, version: 2, spec: { ...with9(7), name: 'My turn' }, card: null }, OTHER); await runner.beat(); const shown = async () => (await list()).entries.find((e: { name: string }) => e.name === 'My turn').from; assert.deepEqual(await shown(), { id: p.id, name: 'Name 1', by: nickname }); await call('POST', 'profile', { nickname: 'New Name' }); assert.equal((await shown()).by, 'New Name');
+    await over(); assert.deepEqual(await shown(), { id: null, name: 'Name 1', by: 'New Name' }); await hide(p.strategy, true); world.now += 6_000; assert.deepEqual(await shown(), { id: null, name: null, by: null }, 'nobody and nothing that is not public is named');
   });
 });
 

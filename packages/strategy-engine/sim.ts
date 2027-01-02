@@ -92,8 +92,8 @@ export interface SavedVersion {
   /** Against the saved version before it; null for the first one. */
   readonly changes: readonly RuleChange[] | null;
 }
-/** `same`: its rules are still those of a ready strategy or of the one it was copied from. `hidden`: 4lpha took it off the list. */
-export type Place = 'public' | 'private' | 'same' | 'hidden';
+/** `hidden`: 4lpha took it off the list. */
+export type Place = 'public' | 'private' | 'hidden';
 export interface SavedStrategy {
   readonly id: string;
   readonly name: string;
@@ -108,8 +108,8 @@ export interface SavedStrategy {
   readonly place: Place;
   /** Its page in Community, once others can see it there. */
   readonly entry: { readonly id: string; readonly since: number; readonly returnPct: number } | null;
-  /** The public strategy it is a copy of. `gone`: that one is not there any more. */
-  readonly from: { readonly id: string; readonly name: string; readonly state: 'live' | 'left' | 'gone' } | null;
+  /** The public strategy it is a copy of, and whose that is. `gone`: that one is not there any more, and nobody is named. */
+  readonly from: { readonly id: string; readonly name: string; readonly by: string | null; readonly state: 'live' | 'left' | 'gone' } | null;
 }
 export interface SavedStrategies {
   readonly strategies: readonly SavedStrategy[]; readonly running: number; readonly most: number;
@@ -123,6 +123,8 @@ export interface PublicPerson { readonly id: string; readonly nickname: string }
 export interface PublicEntry {
   readonly id: string;
   readonly name: string;
+  /** Its place among those of the list with the same name and the same rules, the oldest first. It is shown from 2 on. A copy is not counted and has 1: it says who copied it. */
+  readonly number: number;
   readonly by: PublicPerson;
   readonly symbols: readonly MarketSymbol[];
   readonly timeframe: Timeframe;
@@ -145,8 +147,8 @@ export interface PublicEntry {
   readonly note: SimNote | null;
   /** Wallets that copied it, its owner left out. */
   readonly copies: number;
-  /** What it was copied from. Without a name when that one is gone; without an id when it is not in the list. */
-  readonly from: { readonly id: string | null; readonly name: string | null } | null;
+  /** What it was copied from, and whose that is. Without both names when that one is gone; without an id when it is not in the list. */
+  readonly from: { readonly id: string | null; readonly name: string | null; readonly by: string | null } | null;
 }
 /** One that is public and has ended. */
 export interface PublicLine { readonly name: string; readonly since: number; readonly endedAt: number; readonly endedBy: Ended['reason']; readonly returnPct: number; readonly trades: number; readonly liquidations: number }

@@ -238,7 +238,7 @@ describe("in the chat", () => {
   it.each(["ok lấy cái Trend Keeper", "take Trend Keeper"])("the other trend strategy goes by its own name: %s", async (text) => {
     const events = await run(chat(`labkeep${text.length}`), text, { async chat() { return { content: "", toolCalls: [{ id: "t", name: "draft_custom_strategy", arguments: JSON.stringify({ conditions: [c("ma_order", {}, "Trend Keeper")] }) }] }; } });
     const card = blocks(events)[0]![1] as LabCardData;
-    expect(card.name).toBe("Trend Keeper"); expect(card.question).toBeNull(); expect(card.gaps).toEqual([]); expect(card.same).toBe(true);
+    expect(card.name).toBe("Trend Keeper"); expect(card.question).toBeNull(); expect(card.gaps).toEqual([]);
   });
   // "Trend Flip" was the first name of Trend Keeper: "make Trend Flip short, do not change the rules" lost its answer, because "flip" turns rules around.
   it("no name of a ready strategy is read as a word about its rules", () => {
@@ -290,7 +290,7 @@ describe("the route", () => {
   it("uses a template, counts it, and refuses unknown cards and actions", async () => {
     service(); getSessionForTest("labroute2").messages.push({ role: "user", content: "hi" });
     const used = (await (await post({ sessionId: "labroute2", action: "use", template: "trend-rider" })).json()) as { data: { card: LabCardData } }, { id, version } = used.data.card;
-    expect(used.data.card.same).toBe(true); expect((await (await post({ sessionId: "labroute2", card: id, version, action: "activity" })).json())).toEqual({ data: { activity: LATELY } });
+    expect((await (await post({ sessionId: "labroute2", card: id, version, action: "activity" })).json())).toEqual({ data: { activity: LATELY } });
     for (const x of [{ card: "c77", version: 1 }, { card: id, version: version + 1 }]) expect((await post({ sessionId: "labroute2", ...x, action: "activity" })).status).toBe(404);
     expect((await post({ sessionId: "labroute2", card: id, version, action: "deploy" })).status).toBe(400); expect((await post({ sessionId: "x" })).status).toBe(400);
   });

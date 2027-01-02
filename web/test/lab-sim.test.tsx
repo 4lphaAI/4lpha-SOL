@@ -329,11 +329,10 @@ describe("a card whose strategy went on without it", () => {
     expect(got.data!.card!.saved).toEqual({ version: 1, by: "AAAAAA", strategy: S2, run: { id: R1 } }); expect(restoreLab(JSON.parse(JSON.stringify(session.labState))).cards[0]!.lives).toBe(1);
   });
   it("comes back with the switch as it was, and as the copy that it is", async () => {
-    const { card } = await chat(), spec = { ...checked(card.draft) } as { ok: true; spec: { name: string } }, from = { id: "e_1", name: "Theirs", state: "live" as const }; answers[`GET strategies/${S1}`] = () => Response.json({ data: { id: S1, name: "RSI", versions: [{ version: 1, name: "RSI", spec: spec.spec, card: null }] } });
-    answers["GET strategies"] = () => Response.json({ data: { ...saved(), strategies: [one(null, { private: true, place: "private", from })] } }); const sessionId = "freshchat4", got = (await json(await open(req(`/api/lab/strategies/${S1}`, { sessionId }), at(S1)))).data!.card!; expect([got.hide, got.same]).toEqual([true, true]);
+    const { card } = await chat(), spec = { ...checked(card.draft) } as { ok: true; spec: { name: string } }, from = { id: "e_1", name: "Theirs", by: "Rekt Randy", state: "live" as const }; answers[`GET strategies/${S1}`] = () => Response.json({ data: { id: S1, name: "RSI", versions: [{ version: 1, name: "RSI", spec: spec.spec, card: null }] } });
+    answers["GET strategies"] = () => Response.json({ data: { ...saved(), strategies: [one(null, { private: true, place: "private", from })] } }); const sessionId = "freshchat4", got = (await json(await open(req(`/api/lab/strategies/${S1}`, { sessionId }), at(S1)))).data!.card!; expect(got.hide).toBe(true);
     calls = []; await start(req("/api/lab/runs", { sessionId, card: got.id, version: got.version, private: true })); expect(calls[0]!.body).toMatchObject({ private: true, from: { id: "e_1", name: "Theirs", version: 1, spec: { name: spec.spec.name } } });
-    const session = await loadSession(sessionId); expect(cardData(restoreLab(JSON.parse(JSON.stringify(session.labState))).cards[0]!).same).toBe(true);
-    expect((await json(await labTap(req("/api/lab", { sessionId, card: got.id, version: got.version, action: "leverage", leverage: 2 })))).data!.card!.same).toBe(false);
+    const session = await loadSession(sessionId); expect(restoreLab(JSON.parse(JSON.stringify(session.labState))).cards[0]!.copy).toMatchObject({ id: "e_1", name: "Theirs" });
   });
 });
 
@@ -374,7 +373,7 @@ describe("on screen", () => {
   });
   it("says who can see it, for each place of the switch", () => {
     const now = view(); expect(page(now, {}, { entry })).toMatch(/In 4lphaSim since [^.%]+\. See its page/); expect(page(now, {}, { entry: { ...entry, since: T - 3_600_000, returnPct: -2.5 } })).toMatch(/In 4lphaSim since [^%]+, -2\.5 % since then\. See its page/);
-    expect(page(now, {}, { private: true, place: "private" })).toContain("Only you can see it."); expect(page(now, {}, { place: "same" })).toContain("Not listed in 4lphaSim: nothing in these rules was changed yet."); expect(page(null)).toContain("Everyone can see and copy it in 4lphaSim. Your wallet is never shown.");
+    expect(page(now, {}, { private: true, place: "private" })).toContain("Only you can see it."); expect(page(now, {}, { from: { id: "e_1", name: "Theirs", by: "Rekt Randy", state: "live" } })).toContain("Copied from Theirs by Rekt Randy."); expect(page(now, {}, { from: { id: "e_1", name: "Theirs", by: null, state: "gone" } })).toContain("Copied from a strategy that is gone."); expect(page(null)).toContain("Everyone can see and copy it in 4lphaSim. Your wallet is never shown.");
     const hidden = page(now, {}, { place: "hidden" }); expect(hidden).toContain("4lpha took it off 4lphaSim."); expect(hidden).not.toContain("Private"); const over = view({ status: "ended", endedBy: "drawdown_stop", endedAt: T }); expect(page(over, {}, { entry })).toContain("It has ended, so it is not in the list. One line with its result is on your public page."); expect(page(over)).toContain("It has ended, so it is not in the list. ");  expect(page(over)).not.toContain("in a moment");
     expect(page(now, { data: { running: 1, most: 5, community: { on: false } } })).not.toMatch(/Private|4lphaSim/);
   });

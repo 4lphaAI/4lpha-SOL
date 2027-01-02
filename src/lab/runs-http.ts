@@ -3,7 +3,7 @@
 import { type Context, type Hono } from 'hono';
 import { cardSentence, parseSpec, ruleChanges, type MarketSymbol, type Place, type SavedStrategies, type Spec } from '../../packages/strategy-engine/index.ts';
 import type { Fail } from './app.ts';
-import { originsOf, sinceShown } from './community.ts';
+import { originIn, originsOf, sinceShown } from './community.ts';
 import { missingIn } from './live.ts';
 import type { Runner } from './runner.ts';
 import { LIMITS, StoreRefused, type LabStore, type Origin, type Run, type Strategy } from './store.ts';
@@ -43,7 +43,7 @@ export function addRuns(app: Hono, { store, runner, mark, now = Date.now, publis
     await store.visited(owner, t);
   };
   const missingOf = (spec: Spec) => { const have = recorded(); return missingIn(spec, (s) => have.includes(s)); };
-  const placeOf = (s: Strategy): Place => (s.hidden ? 'hidden' : s.private ? 'private' : s.versions[0]!.own ? 'public' : 'same');
+  const placeOf = (s: Strategy): Place => (s.hidden ? 'hidden' : s.private ? 'private' : 'public');
   /** Its page in Community, once there is one. */
   const entryOf = (s: Strategy, last: Run | undefined) => {
     const run = last && runner.latest(last), shown = run?.doc.shown;
@@ -67,7 +67,7 @@ export function addRuns(app: Hono, { store, runner, mark, now = Date.now, publis
         return {
           id: s.id, name: s.name, createdAt: s.createdAt, updatedAt: s.updatedAt, private: s.private, place: placeOf(s), entry: entryOf(s, run), run: run ? summary(run) : null,
           versions: s.versions.map((v, i) => ({ version: v.version, name: v.name, createdAt: v.createdAt, text: cardSentence(v.spec), changes: s.versions[i + 1] ? ruleChanges(s.versions[i + 1]!.spec, v.spec) : null })),
-          from: s.origin ? { id: s.origin.id, name: s.origin.name, state: origins.get(s.origin.id) ?? 'gone' } : null,
+          from: s.origin ? { id: s.origin.id, name: s.origin.name, ...originIn(origins, s.origin) } : null,
         };
       }),
       running: runs.filter((r) => r.status === 'running').length, most: LIMITS.runsPerOwner, community: { on: publishing },

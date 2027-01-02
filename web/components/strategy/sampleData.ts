@@ -57,7 +57,7 @@ export function sampleOf(now: number): Sample {
     runOf(now, { n: 41, strategy: 4, version: 1, spec: turtle, hours: 24 * 24, deals: [["BTC", "long", 560, 470, -62.4, 1_200, "stop"], ["BTC", "short", 430, 300, 38.5, 1_130, "signal"], ["BTC", "long", 260, 190, -71.9, 1_160, "stop"], ["BTC", "short", 150, 60, -104.2, 1_080, "drawdown_stop"]], more: { status: "ended", endedAt: now - 60 * H, endedBy: "drawdown_stop", nextAt: null, events: [{ at: now - 60 * H, kind: "ended", reason: "drawdown_stop" }] } }),
     runOf(now, { n: 51, strategy: 5, version: 1, spec: burst, hours: 0.6 }),
   ];
-  const strategy = (n: number, list: SavedVersion[], place: Place = "same"): SavedStrategy => {
+  const strategy = (n: number, list: SavedVersion[], place: Place = "private"): SavedStrategy => {
     const run = runs.find((r) => r.strategy === sid(n))!;
     return { id: sid(n), name: list[0]!.name, createdAt: list.at(-1)!.createdAt, updatedAt: list[0]!.createdAt, versions: list, run, private: place === "private", place, entry: place === "public" ? { id: `e_00000000-0000-4000-8000-00000000000${n}`, since: run.startedAt, returnPct: run.returnPct } : null, from: null };
   };
@@ -66,7 +66,7 @@ export function sampleOf(now: number): Sample {
     strategy(3, versions(now, [{ spec: dip, hours: 5 * 24 }]), "public"), strategy(4, versions(now, [{ spec: turtle, hours: 24 * 24 }])), strategy(5, versions(now, [{ spec: burst, hours: 0.6 }])),
   ];
   const { id: _id, strategy: _of, version: _version, changing: _changing, endedBy: _by, checkedAt: _at, fired: _fired, nextAt: _next, ...first } = runs[0]!;
-  const entry: PublicEntryView = { ...first, id: strategies[0]!.entry!.id, by: { id: "u_00000000-0000-4000-8000-000000000001", nickname: "Trust Me Bro" }, direction: tight.direction, leverage: 5, since: first.startedAt, days: 4, copies: 3, from: null, text: strategies[0]!.versions[0]!.text, events: [] };
+  const entry: PublicEntryView = { ...first, id: strategies[0]!.entry!.id, by: { id: "u_00000000-0000-4000-8000-000000000001", nickname: "Trust Me Bro" }, direction: tight.direction, leverage: 5, since: first.startedAt, days: 4, copies: 3, number: 1, from: { id: strategies[2]!.entry!.id, name: "Trend Rider", by: "Rekt Randy" }, text: strategies[0]!.versions[0]!.text, events: [] };
   return {
     entry, runs, data: { strategies, running: runs.filter((r) => r.status === "running").length, most: 10, community: { on: true } },
     shows: [{ id: sid(1), label: "In two trades, public" }, { id: entry.id, label: "The same, as others see it" }, { id: sid(2), label: "Up, many trades, private" }, { id: sid(3), label: "Down, one liquidated" }, { id: sid(4), label: "Ended by its stop" }, { id: sid(5), label: "Just started" }],

@@ -66,8 +66,8 @@ export function addCommunity(app: Hono, { store, runner, mark, now = Date.now, p
     if (!e) return fail(c, 'not_found');
     const by = { id: e.person.id, nickname: e.person.nickname };
     if (!isLive(e)) return c.json({ data: { live: null, ended: lineOf(e), by } });
-    const [trades, equity, skips, events, origins] = await Promise.all([store.trades(e.run.id, MOST_TRADES), store.equity(e.run.id), store.skips(e.run.id, MOST_ROWS.skips), store.events(e.run.id, MOST_ROWS.events), originsOf(store, [e.origin])]);
-    return c.json({ data: { live: entryView(e, runner, mark, now(), { trades, equity, skips, events }, origins), ended: null, by } });
+    const [trades, equity, skips, events, origins, all] = await Promise.all([store.trades(e.run.id, MOST_TRADES), store.equity(e.run.id), store.skips(e.run.id, MOST_ROWS.skips), store.events(e.run.id, MOST_ROWS.events), originsOf(store, [e.origin]), ranked()]);
+    return c.json({ data: { live: entryView(e, runner, mark, now(), { trades, equity, skips, events }, origins, all.find((x) => x.id === e.id)?.number), ended: null, by } });
   }));
   app.get('/v1/lab/creators/:id', open(async (c) => {
     const id = idOf(c, 'u'), person = id ? await store.profileOf(id) : null;

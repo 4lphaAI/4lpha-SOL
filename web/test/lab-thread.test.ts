@@ -132,9 +132,9 @@ describe("the edit history in the panel", () => {
 
 describe("a strategy is one thing", () => {
   const ended = { status: "ended" as const, endedAt: T }, shows = (s: SavedStrategy) => (["all", "running", "ended", "public"] as const).map((x) => matches(s, x));
-  it("is public only while it runs, is not private and has rules of its own", () => {
+  it("is public only while it runs and is not private", () => {
     expect(shows(strategy())).toEqual([true, true, false, true]); expect(shows(strategy({ run: null }))).toEqual([true, false, false, false]); expect(shows(strategy({ run: run(ended) }))).toEqual([true, false, true, false]);
-    for (const s of [strategy({ private: true, place: "private" }), strategy({ place: "same" }), strategy({ place: "hidden" })]) expect(isListed(s)).toBe(false);
+    for (const s of [strategy({ private: true, place: "private" }), strategy({ place: "hidden" })]) expect(isListed(s)).toBe(false);
   });
   it("is in the order asked for, one without a simulation last", () => {
     const a = strategy({ updatedAt: T - 5, run: run({ returnPct: 9 }) }), b = strategy({ id: S2, run: run({ returnPct: 1 }) }), none = strategy({ id: "s_3", updatedAt: T - 9, run: null }), nothing = strategy({ id: "s_4", updatedAt: T - 8, run: null });
@@ -169,7 +169,7 @@ describe("the sidebar", () => {
     expect(sidebarOf([], mine(strategy({ run: run({ status: "ended", endedAt: T }) }))).strategies[0]).toMatchObject({ returnPct: null, note: "ended", live: false });
   });
   it("reads a card from before cards could be saved", () => {
-    const { saved: _, activity: _a, same: _s, ...old } = make(); expect(cardsIn([at(old as LabCardData)])[0]).toMatchObject({ saved: null, activity: null, same: false }); expect(sidebarOf([chat("a", T, [old as LabCardData])], mine(strategy())).strategies.map((s) => s.note)).toEqual(["draft", null]);
+    const { saved: _, activity: _a, ...old } = make(); expect(cardsIn([at(old as LabCardData)])[0]).toMatchObject({ saved: null, activity: null }); expect(sidebarOf([chat("a", T, [old as LabCardData])], mine(strategy())).strategies.map((s) => s.note)).toEqual(["draft", null]);
   });
   it("does not claim a draft is one when nobody is signed in, and knows an older card by its simulation", () => {
     expect(sidebarOf([chat("a", T, [kept(S1)])], null).strategies[0]).toMatchObject({ note: "saved", saved: null, chat: "a" });

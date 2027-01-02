@@ -1,6 +1,6 @@
 // The strategy cards of one chat, kept with the session on the server. The browser holds a picture of a card and sends
 // back ids; every rule and number is read from here.
-import { candidates, cardFacts, COINS, EXIT_PRESETS, FIRST_COINS, isMarket, leverageOf, MARKETS, MAX_LEVERAGE, ownRules, parseSpec, presetLine, sameCoins, scansAmong, TIMEFRAMES, type Activity, type MarketSymbol, type Spec, type Timeframe } from "@4lpha/strategy-engine";
+import { candidates, cardFacts, COINS, EXIT_PRESETS, FIRST_COINS, isMarket, leverageOf, MARKETS, MAX_LEVERAGE, parseSpec, presetLine, sameCoins, scansAmong, TIMEFRAMES, type Activity, type MarketSymbol, type Spec, type Timeframe } from "@4lpha/strategy-engine";
 import type { WalletReport } from "./habits";
 import { activePreset, BLOCK_NAMES, checked, locked, nextQuestion, rowsOf, type Draft, type Row } from "./draft";
 
@@ -90,8 +90,6 @@ export type LabCardData = {
   changes: Draft["changes"];
   /** How often these rules would have opened a position in the last 30 days. Null: not counted yet. */
   activity: Activity | null;
-  /** Its rules are those of a ready strategy or of the copied one: Community does not list it (section 19.2). */
-  same: boolean;
   /** The version that was saved last, and its simulation. `by`: the end of the wallet's address, to notice another one. `strategy`: which saved strategy it is; missing on a card that this browser kept from before 2026-12-29. */
   saved: { version: number; by: string; strategy?: string; run: { id: string } | null } | null;
   /** The switch next to Simulate, for a card that has no simulation yet. Only this browser knows it until then. */
@@ -121,7 +119,6 @@ export function cardData(card: StoredCard, more: { error?: string } = {}): LabCa
     leverages: [1, 2, 3, 5, 10].filter((x) => x <= most).map((value) => ({ value, active: value === lev })),
     changes: d.changes,
     activity: card.activity,
-    same: parsed.ok && !ownRules(parsed.spec, card.copy?.spec ?? null),
     saved: card.saved ? { version: card.saved.version, by: card.saved.owner.slice(-6), strategy: card.saved.strategy, run: card.saved.run ?? null } : null,
     past: (card.past ?? []).map((p): PastVersion => ({ version: p.draft.version, changes: p.draft.changes, preset: EXIT_PRESETS.find((x) => x.id === activePreset(p.draft))?.name ?? null, ...(p.saved ? { saved: true } : {}) })).reverse(),
     error: more.error ?? null,

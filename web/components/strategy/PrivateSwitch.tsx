@@ -13,5 +13,4 @@ export function PrivateSwitch({ on, disabled = false, onChange }: { readonly on:
     </span>
   );
 }
-/** `same`: nothing in the rules of a ready strategy or of a copy was changed. */
-export const whoSees = (on: boolean, same: boolean): string => (on ? "Only you can see it." : same ? "Not listed in 4lphaSim: nothing in these rules was changed yet. Change anything to list it." : "Everyone can see and copy it in 4lphaSim. Your wallet is never shown.");
+export const whoSees = (on: boolean): string => (on ? "Only you can see it." : "Everyone can see and copy it in 4lphaSim. Your wallet is never shown.");

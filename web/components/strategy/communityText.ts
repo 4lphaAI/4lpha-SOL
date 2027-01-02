@@ -10,6 +10,10 @@ export function runTime(since: number, now = Date.now()): string {
 }
 /** What it made in virtual USDC: its value now against the one that its return counts from. */
 export const madeUsd = (e: Pick<PublicEntry, "equity" | "returnPct">): number => (e.returnPct <= -100 ? 0 : e.equity - e.equity / (1 + e.returnPct / 100));
+/** With its number from the second one on: a name that a person types has no such sign in it. */
+export const titleOf = (e: Pick<PublicEntry, "name" | "number">): string => (e.number > 1 ? `${e.name} #${e.number}` : e.name);
+/** On a copy: who made it. Whose strategy it was is on its page. */
+export const copiedText = ({ from, by }: Pick<PublicEntry, "from" | "by">): string | null => (from ? `Copied by ${by.nickname}` : null);
 export const REMOVED = "a strategy that is gone";
 export const liquidatedText = (n: number): string | null => (n ? `Liquidated ${n === 1 ? "once" : `${n} times`}` : null);
 export function tradesText(e: Pick<PublicEntry, "symbols" | "timeframe" | "direction" | "leverage">): string {

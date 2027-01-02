@@ -53,7 +53,7 @@ export function LabCard({ data, working, disabled, shown = false, foreign = fals
         <div className={s.actions} data-lab-next>
           {runs && !waits ? <a className="fl-btn fl-btn--primary fl-btn--sm" href={`/sim/${saved!.strategy ?? saved!.run!.id}`}>Open simulation</a>
             : <button type="button" className="fl-btn fl-btn--primary fl-btn--sm" disabled={off} onClick={onKeep}>{waits ? "Save changes" : "Simulate"}</button>}
-          {!runs && onHide && <span className={s.privacy}><PrivateSwitch on={data.hide === true} disabled={off} onChange={onHide} /><span className={s.quiet}>{whoSees(data.hide === true, data.same)}</span></span>}
+          {!runs && onHide && <span className={s.privacy}><PrivateSwitch on={data.hide === true} disabled={off} onChange={onHide} /><span className={s.quiet}>{whoSees(data.hide === true)}</span></span>}
         </div>
       )}
     </article>

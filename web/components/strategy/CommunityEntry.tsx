@@ -5,7 +5,7 @@ import type { PublicEntryView, PublicLine, PublicPerson, PublicProfile } from "@
 import { Icon } from "@/components/ds/Icon";
 import { EntryCard } from "./Community";
 import { CopyButton } from "./CopyButton";
-import { lineText, REMOVED } from "./communityText";
+import { lineText, REMOVED, titleOf } from "./communityText";
 import { count, percent, tone } from "./format";
 import { noteOf, statusOf, when } from "./simText";
 import { StaleLine } from "./StaleLine";
@@ -25,16 +25,16 @@ export function EntryView({ entry: e, stale, first }: { readonly entry: PublicEn
       <header className={v.head}>
         <div>
           <a className={v.back} href={LIST}><Icon name="chevron-right" size={13} style={{ transform: "rotate(180deg)" }} />4lphaSim</a>
-          <h1>{e.name}</h1>
+          <h1>{titleOf(e)}</h1>
           <p className={v.tags}>
             <span className={l.state} data-state={e.note ? "waits" : "runs"}>{statusOf(now)}</span>
             <span className={l.chip}>Virtual USDC</span>
             <span className={v.by}>by <a className={s.link} href={`/community/by/${e.by.id}`}>{e.by.nickname}</a></span>
           </p>
         </div>
-        <div className={v.copy}><CopyButton id={e.id} name={e.name} /></div>
+        <div className={v.copy}><CopyButton id={e.id} name={titleOf(e)} /></div>
       </header>
-      <p className={v.text}>{opening(e.text)}{e.from && <span className={l.quiet}> Copied from {e.from.id ? <a className={s.link} href={`/community/${e.from.id}`}>{e.from.name}</a> : e.from.name ?? REMOVED}.</span>}</p>
+      <p className={v.text}>{opening(e.text)}{e.from && <span className={l.quiet}> Copied from {e.from.id ? <a className={s.link} href={`/community/${e.from.id}`}>{e.from.name}</a> : e.from.name ?? REMOVED}{e.from.by && ` by ${e.from.by}`}.</span>}</p>
       <p className={l.quiet}>Copied by {count(e.copies, "wallet")}.{e.editedAt !== null && ` Its rules were last edited ${when(e.editedAt)}; the account went on.`}</p>
       {note && <p className={v.error}>{note}</p>}
       <div className={v.grid}>

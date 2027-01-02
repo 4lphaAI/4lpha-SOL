@@ -36,8 +36,8 @@ describe("the short card in the chat", () => {
   it("says how often the rules would have traded lately, and nothing about money", () => {
     const t = (entries: number) => plain(short(ready({ activity: { ...month, entries } }))); expect(t(12)).toContain("30 days 12 positions would have opened Simulate"); expect(t(1)).toContain("1 position would have opened"); expect(t(0)).toContain("30 days no position would have opened"); expect(t(12)).not.toMatch(/[-+]\d|backtest|PnL|return/i);
   });
-  it("says that the rules of a ready strategy are not listed until something is changed", () => {
-    const of = (spec: (typeof TEMPLATES)[number]["spec"]) => cardData(put(emptyLab(), draftOf(spec, "c1", "template"))), { spec } = TEMPLATES[0]!; expect(of(spec).same).toBe(true); expect(plain(short(of(spec)))).toMatch(/Not listed in 4lphaSim: nothing in these rules was changed yet\. Change anything to list it\.$/); expect(of({ ...spec, direction: "long" }).same).toBe(false);
+  it("says that a ready strategy is public too, before anything starts", () => {
+    const of = (spec: (typeof TEMPLATES)[number]["spec"]) => cardData(put(emptyLab(), draftOf(spec, "c1", "template"))), { spec } = TEMPLATES[0]!; expect(plain(short(of(spec)))).toMatch(/Everyone can see and copy it in 4lphaSim\. Your wallet is never shown\.$/);
   });
   it("asks the one open thing, and Simulate stands there turned off until then", () => {
     const html = short(card("Buy BTC when RSI is below 30", [c("rsi_level", { low: 30 }, "RSI is below 30")])), t = plain(html);
@@ -60,13 +60,13 @@ describe("the short card in the chat", () => {
 });
 
 describe("the buttons under the panel", () => {
-  const line = (data: LabCardData, run: "unknown" | "running" | "ended" | "gone", more: { foreign?: boolean; lists?: boolean; older?: boolean; appears?: boolean } = {}) => plain(renderToStaticMarkup(<KeepLine data={data} run={run} working={null} disabled={false} foreign={more.foreign ?? false} older={more.older} appears={more.appears} onGo={() => {}} {...(more.lists === false ? {} : { onHide: () => {} })} />)), saved = { version: 1, by: "x", strategy: "s_1", run: { id: "r_1" } };
+  const line = (data: LabCardData, run: "unknown" | "running" | "ended" | "gone", more: { foreign?: boolean; lists?: boolean; older?: boolean } = {}) => plain(renderToStaticMarkup(<KeepLine data={data} run={run} working={null} disabled={false} foreign={more.foreign ?? false} older={more.older} onGo={() => {}} {...(more.lists === false ? {} : { onHide: () => {} })} />)), saved = { version: 1, by: "x", strategy: "s_1", run: { id: "r_1" } };
   it("start a simulation once, and after that belong to it", () => {
     expect(line(ready(), "unknown")).toBe("Simulate Private It runs from now on, at live prices, with 1,000 virtual USDC. Everyone can see and copy it in 4lphaSim. Your wallet is never shown."); expect(line(ready(), "unknown", { lists: false })).toBe("Simulate It runs from now on, at live prices, with 1,000 virtual USDC.");
     expect(line(ready({ saved }), "running")).toMatch(/^Open simulation It runs on virtual USDC/); expect(line(ready({ saved }), "ended")).toMatch(/^Simulate Private Its last simulation has ended, so this is a new strategy\. It runs from now on/);
   });
   it("say what saving a change does to it", () => {
-    expect(line(ready({ saved, version: 2 }), "running")).toBe("Save changes Open simulation Its simulation goes on with the same account. Open positions keep the exit they were opened with."); expect(line(ready({ saved, version: 2 }), "running", { appears: true })).toContain("With this change everyone can see and copy it in 4lphaSim: turn on Private on its page first");
+    expect(line(ready({ saved, version: 2 }), "running")).toBe("Save changes Open simulation Its simulation goes on with the same account. Open positions keep the exit they were opened with.");
     expect(line(ready({ saved, version: 2 }), "running", { older: true })).toBe("Open simulation It runs by newer rules than these.");
     for (const [run, more] of [["gone", {}], ["running", { foreign: true }]] as const) expect(line(ready({ saved }), run, more)).toMatch(/^Simulate Private/);
   });

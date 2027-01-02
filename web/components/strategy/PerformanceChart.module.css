@@ -27,8 +27,8 @@
 .tip { position: absolute; top: 8px; z-index: 2; pointer-events: none; min-width: 150px; max-width: min(280px, 64%); padding: var(--space-4) var(--space-5); border: var(--border-width) solid var(--line-2); border-radius: var(--radius-md); background: color-mix(in srgb, var(--raised-2) 94%, transparent); box-shadow: 0 8px 24px rgb(0 0 0 / 0.35); }
 .tip time { display: block; margin-bottom: var(--space-3); font: 400 var(--text-sm) / 1.4 var(--font-sans); color: var(--ink-2); }
 .tip p { display: flex; align-items: center; gap: var(--space-3); margin: 0; font: 400 var(--text-sm) / 1.65 var(--font-sans); color: var(--ink-2); }
-.tip p span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tip p b { font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-1); }
+.tip p > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tip p > b { font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-1); }
 .key { flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
 
 .rows { min-width: 0; font: 400 var(--text-base) / 1.4 var(--font-sans); }

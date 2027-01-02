@@ -39,7 +39,7 @@ const toRun = (r: RunRow): Run => ({
   id: r.id, owner: r.owner, strategy: r.strategy_id, version: r.version, newest: r.newest, name: r.name, spec: r.spec, status: r.status, startedAt: Number(r.started_ms), endedAt: r.ended_ms === null ? null : Number(r.ended_ms),
   visitedAt: Number(r.visited_ms), rev: r.rev, doc: wholeDoc(r.doc, Number(r.started_ms)), note: r.note, entry: r.entry_id, public: r.public,
 });
-const OPEN = 'NOT s.private AND NOT s.hidden AND v.own', NEWEST = '(SELECT max(x.version) FROM lab.strategy_versions x WHERE x.strategy_id = r.strategy_id)';
+const OPEN = 'NOT s.private AND NOT s.hidden', NEWEST = '(SELECT max(x.version) FROM lab.strategy_versions x WHERE x.strategy_id = r.strategy_id)';
 const FROM = 'FROM lab.runs r JOIN lab.strategies s ON s.id = r.strategy_id JOIN lab.strategy_versions v ON v.strategy_id = r.strategy_id AND v.version = r.version';
 const RUN = `SELECT r.*, s.name, s.entry_id, v.spec, ${OPEN} AS public, ${NEWEST} AS newest ${FROM}`;
 type EntryRow = RunRow & { origin: Origin | null; person_id: string; nickname: string; copies: number };

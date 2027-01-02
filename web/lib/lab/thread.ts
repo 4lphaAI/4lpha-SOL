@@ -8,7 +8,7 @@ type Block = Extract<Item, { kind: "block" }>;
 export type LabLog = Extract<Item, { kind: "lab_log" }>;
 const isCard = (x: Item | undefined): x is Block => x?.kind === "block" && x.blockType === "lab_card";
 /** A card that this browser kept from an older build gets the fields it does not have yet. */
-export const cardIn = (x: Item | undefined): LabCardData | null => { const d = isCard(x) ? (x.data as LabCardData) : null; return d && (d.saved === undefined || d.activity === undefined) ? { ...d, saved: d.saved ?? null, activity: d.activity ?? null, same: d.same ?? false } : d; };
+export const cardIn = (x: Item | undefined): LabCardData | null => { const d = isCard(x) ? (x.data as LabCardData) : null; return d && (d.saved === undefined || d.activity === undefined) ? { ...d, saved: d.saved ?? null, activity: d.activity ?? null } : d; };
 /** Card ids start over when a chat lost its session on the server, so the list they are from belongs to them. */
 export const keyOf = (d: LabCardData): string => `${d.list ?? ""}/${d.id}`;
 const sameCard = (a: LabCardData, b: LabCardData): boolean => a.id === b.id && (a.list === undefined || b.list === undefined || a.list === b.list);

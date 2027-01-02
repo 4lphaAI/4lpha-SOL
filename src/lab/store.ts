@@ -18,7 +18,7 @@ export interface Version {
   /** The card as the chat had it, so that it can go on from there. The lab only keeps it. */
   readonly card: unknown;
   readonly createdAt: number;
-  /** Not the rules of a ready strategy, and not those it was copied with: only these are listed (section 19.2). */
+  /** Not the rules of a ready strategy, and not those it was copied with. Written down only: since 2027-01-02 every public one is listed (section 27). */
   readonly own: boolean;
 }
 export interface Strategy {
@@ -90,7 +90,7 @@ export interface Run {
   readonly doc: RunDoc;
   readonly note: Note | null;
   readonly entry: string;
-  /** Everybody may see it: neither private nor hidden, and with rules of its own. */
+  /** Everybody may see it: neither private nor hidden. */
   readonly public: boolean;
 }
 /** `history`: worked out afterwards from recorded prices, because nobody was looking. */
@@ -291,7 +291,7 @@ export function createMemoryStore(file?: string): LabStore {
   const own = (owner: string, id: string) => kept.strategies.find((s) => s.id === id && s.owner === owner);
   const full = (r: KeptRun): Run => {
     const s = strategyOf(r.strategy)!, v = s.versions.find((x) => x.version === r.version)!;
-    return copy({ ...r, doc: wholeDoc(r.doc, r.startedAt), spec: v.spec, name: s.name, newest: s.versions[0]!.version, entry: s.entry, public: !s.private && !s.hidden && v.own });
+    return copy({ ...r, doc: wholeDoc(r.doc, r.startedAt), spec: v.spec, name: s.name, newest: s.versions[0]!.version, entry: s.entry, public: !s.private && !s.hidden });
   };
   const entryOf = (s: KeptStrategy): Entry | null => {
     const r = kept.runs.find((x) => x.strategy === s.id), run = r && full(r), person = kept.people.find((p) => p.owner === s.owner);
@@ -344,10 +344,10 @@ export function createMemoryStore(file?: string): LabStore {
       const had = kept.runs.find((r) => r.strategy === strategy);
       if (had?.status === 'running') return { run: full(had), fresh: false };
       if (had) throw new StoreRefused('ended');
-      const running = kept.runs.filter((r) => r.status === 'running'), { version, own: listed } = s.versions[0]!;
+      const running = kept.runs.filter((r) => r.status === 'running'), { version } = s.versions[0]!;
       if (running.filter((r) => r.owner === owner).length >= LIMITS.runsPerOwner) throw new StoreRefused('too_many_runs');
       if (running.length >= LIMITS.runs) throw new StoreRefused('full');
-      const run: KeptRun = { id: newId('r'), owner, strategy, version, status: 'running', startedAt: at, endedAt: null, visitedAt: at, rev: 0, doc: docToStart(!s.private && !s.hidden && listed, at), note: null };
+      const run: KeptRun = { id: newId('r'), owner, strategy, version, status: 'running', startedAt: at, endedAt: null, visitedAt: at, rev: 0, doc: docToStart(!s.private && !s.hidden, at), note: null };
       kept.runs.push(run);
       person(owner);
       save();

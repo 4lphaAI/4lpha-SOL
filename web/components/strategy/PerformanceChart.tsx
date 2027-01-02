@@ -4,9 +4,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChartRange, Performance, PublicEntry } from "@4lpha/strategy-engine";
 import { colours, domainOf, drawnOf, heightAt, moment, pathOf, pointAt, scaleOf, snap, ticksOf } from "@/lib/lab/performance";
-import { runTime, tradesText } from "./communityText";
+import { copiedText, runTime, titleOf, tradesText } from "./communityText";
 import { count, dropText, percent, tone, winRate } from "./format";
 import { StaleLine } from "./StaleLine";
+import { Title } from "./Title";
 import { usePublic, type Failure } from "./usePolled";
 import p from "./PerformanceChart.module.css";
 
@@ -33,7 +34,7 @@ export function PerformancePlot({ data, slots, focus, onNear, onPick, first = { 
   const lines = useMemo(() => drawnOf(data), [data]), [from, to] = domainOf(data);
   const scale = useMemo(() => scaleOf(lines.flatMap((l) => l.parts).flatMap((part) => part.map((x) => x[1]))), [lines]);
   const wide = Math.max(1, width - LEFT - RIGHT), high = Math.max(1, height - TOP - BOTTOM), x = (v: number) => LEFT + ((v - from) / (to - from)) * wide, y = (v: number) => TOP + ((scale.high - v) / (scale.high - scale.low)) * high;
-  const names = new Map(data.lines.map((l) => [l.entry.id, l.entry.name]));
+  const names = new Map(data.lines.map((l) => [l.entry.id, l.entry]));
 
   // The app is drawn at 110 % (html{zoom:1.1}), and a pointer reports the pixels of the window.
   const look = (e: React.PointerEvent): string | null => {
@@ -46,7 +47,7 @@ export function PerformancePlot({ data, slots, focus, onNear, onPick, first = { 
   };
   const shown = at !== null && at >= from && at <= to ? at : null, some = focus ? lines.filter((l) => l.id === focus) : lines;
   const dots = shown === null ? [] : some.flatMap((l) => { const q = pointAt(l.parts, shown); return q ? [{ id: l.id, at: q[0], pct: q[1] }] : []; }).sort((a, b) => b.pct - a.pct);
-  const label = `Return of ${count(lines.length, "strategy", "strategies")} since each became public. ${data.lines.map((l) => `${l.entry.name} ${percent(l.entry.returnPct)}`).join(", ")}.`;
+  const label = `Return of ${count(lines.length, "strategy", "strategies")} since each became public. ${data.lines.map((l) => `${titleOf(l.entry)} ${percent(l.entry.returnPct)}`).join(", ")}.`;
   return (
     <div ref={box} className={p.plot}>
       {width > 0 && <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} onPointerMove={look} onPointerDown={(e) => { pressed.current = look(e); }} onClick={() => onPick(pressed.current)} onPointerLeave={(e) => { if (e.pointerType !== "touch") setAt(null); onNear(null); }}>
@@ -59,15 +60,16 @@ export function PerformancePlot({ data, slots, focus, onNear, onPick, first = { 
       </svg>}
       {shown !== null && dots.length > 0 && <div className={p.tip} style={width < 480 ? (x(shown) > width / 2 ? { left: 0 } : { right: 0 }) : x(shown) > width / 2 ? { right: width - x(shown) + 14 } : { left: x(shown) + 14 }}>
         <time>{moment(shown)}</time>
-        {dots.map((d) => <p key={d.id}><Key n={slots[d.id]} /><span>{names.get(d.id)}</span><Pct x={d.pct} digits={2} /></p>)}
+        {dots.map((d) => <p key={d.id}><Key n={slots[d.id]} /><span><Title entry={names.get(d.id)!} /></span><Pct x={d.pct} digits={2} /></p>)}
       </div>}
     </div>
   );
 }
 
+const aboutOf = (e: PublicEntry): string => [copiedText(e), tradesText(e)].filter(Boolean).join(". ");
 const One = ({ entry: e, n, now }: { readonly entry: PublicEntry; readonly n: number | undefined; readonly now: number }) => (
   <div className={p.one}>
-    <div className={p.who}><strong><Key n={n} /><span className={p.name}>{e.name}</span></strong><small title={tradesText(e)}>{tradesText(e)}</small></div>
+    <div className={p.who}><strong><Key n={n} /><span className={p.name}><Title entry={e} /></span></strong><small title={aboutOf(e)}>{aboutOf(e)}</small></div>
     <dl>
       <div><dt>PnL</dt><dd data-tone={tone(e.returnPct)}>{percent(e.returnPct)}</dd></div>
       <div><dt>Run time</dt><dd>{runTime(e.since, now)}</dd></div>
@@ -105,7 +107,7 @@ export function PerformanceView({ data, failure, readAt = null, old = false, ran
             <PerformancePlot data={data} slots={kept} focus={focus} onNear={look} onPick={pick} {...(first ? { first } : {})} />
             <div className={p.rows}>
               <p><span>Strategy</span><span>PnL</span></p>
-              <ol>{data.lines.map(({ entry: e }, i) => <li key={e.id}><button type="button" title={e.name} aria-pressed={picked === e.id} data-on={focus === e.id ? "" : undefined} onPointerEnter={(x) => { if (x.pointerType !== "touch") look(e.id); }} onPointerLeave={() => setNear(null)} onFocus={() => setLast(e.id)} onClick={() => { setLast(e.id); pick(e.id); }}><span className={p.place}>{i + 1}</span><Key n={kept[e.id]} /><span className={p.name}>{e.name}</span><Pct x={e.returnPct} /></button></li>)}</ol>
+              <ol>{data.lines.map(({ entry: e }, i) => <li key={e.id}><button type="button" title={[titleOf(e), copiedText(e)].filter(Boolean).join(". ")} aria-pressed={picked === e.id} data-on={focus === e.id ? "" : undefined} onPointerEnter={(x) => { if (x.pointerType !== "touch") look(e.id); }} onPointerLeave={() => setNear(null)} onFocus={() => setLast(e.id)} onClick={() => { setLast(e.id); pick(e.id); }}><span className={p.place}>{i + 1}</span><Key n={kept[e.id]} /><span className={p.name}><Title entry={e} /></span><Pct x={e.returnPct} /></button></li>)}</ol>
             </div>
           </div>
           {about && <One entry={about} n={kept[about.id]} now={data.at} />}

@@ -9,7 +9,7 @@ import { resetSimulatingForTest } from "@/lib/lab/client";
 import { colours, domainOf, drawnOf, heightAt, pathOf, pointAt, scaleOf, snap, ticksOf } from "@/lib/lab/performance";
 
 const T = Date.UTC(2026, 11, 25, 12), H = 3_600_000, DAY = 24 * H, id = (n: number) => `e_00000000-0000-0000-0000-00000000000${n}`;
-const entry = (n: number, more: Partial<PublicEntry> = {}): PublicEntry => ({ id: id(n), name: `Rider ${n}`, by: { id: "u_1", nickname: "Rekt Randy" }, symbols: ["BTC", "ETH"], timeframe: "4h", direction: "both", leverage: 5, since: T - 2 * DAY, days: 2, editedAt: null, winPct: 60, equity: 1_062, returnPct: 6.2, maxDrawdownPct: 3.1, trades: 11, open: 1, openPct: 0.4, liquidations: 0, note: null, copies: 0, from: null, ...more });
+const entry = (n: number, more: Partial<PublicEntry> = {}): PublicEntry => ({ id: id(n), name: `Rider ${n}`, number: 1, by: { id: "u_1", nickname: "Rekt Randy" }, symbols: ["BTC", "ETH"], timeframe: "4h", direction: "both", leverage: 5, since: T - 2 * DAY, days: 2, editedAt: null, winPct: 60, equity: 1_062, returnPct: 6.2, maxDrawdownPct: 3.1, trades: 11, open: 1, openPct: 0.4, liquidations: 0, note: null, copies: 0, from: null, ...more });
 const sample = (more: Partial<Performance> = {}): Performance => ({
   at: T, begins: T - 2 * DAY, from: T - 2 * DAY, range: "all",
   lines: [{ entry: entry(1), parts: [[[T - 2 * DAY, 0], [T - DAY, 3]], [[T - 12 * H, 5], [T, 6.2]]] }, { entry: entry(2, { since: T - DAY, returnPct: -4.26, equity: 957.4 }), parts: [[[T - DAY, 0], [T, -4.26]]] }],
@@ -79,5 +79,6 @@ describe("on screen", () => {
     expect(text(draw(sample({ ...none, total: 0 })))).toContain("No public simulation is running yet."); expect(text(draw(sample({ ...none, total: 4 })))).toContain("4 simulations running, 0 traded so far No simulation has opened a position yet.");
     const failure = { code: "failed", message: "x" }; expect(text(draw(null, { failure }))).toContain("The chart did not load. The list below is not affected. Try again"); const old = text(draw(sample(), { failure, readAt: T })); expect(old).toContain("Could not refresh."); expect(old).toContain("Rider 1");
   });
+  it("has the number of a strategy that another one trades like", () => { const one = sample(); expect(text(draw({ ...one, lines: [{ ...one.lines[0]!, entry: entry(1, { number: 2 }) }] }))).toContain("Rider 1 #2"); expect(text(draw({ ...one, lines: [{ ...one.lines[0]!, entry: entry(1, { from: { id: null, name: null, by: null } }) }] }))).toContain("Copied by Rekt Randy. BTC, ETH"); });
   it("shows a stranger's name as text", () => { const one = sample(), html = draw({ ...one, lines: [{ ...one.lines[0]!, entry: entry(1, { name: "<img src=x>" }) }] }); expect(html).not.toContain("<img"); expect(text(html)).toContain("&lt;img src=x&gt;"); });
 });

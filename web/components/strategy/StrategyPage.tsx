@@ -165,7 +165,7 @@ function Editor({ strategy, running, wallet, onClose, onChanged }: { readonly st
       </form>
       {error && <p className={v.error} role="alert">{error}</p>}
       <div className={v.save}>
-        <span className={l.quiet}>{changes.length ? <Changes list={changes} most={4} /> : "Nothing changed yet."}{changes.length > 0 && running && <> The account goes on, open positions keep their exit.</>}{changes.length > 0 && strategy.place === "same" && <> With this change everyone can see and copy it in 4lphaSim, unless you turn on Private first.</>}</span>
+        <span className={l.quiet}>{changes.length ? <Changes list={changes} most={4} /> : "Nothing changed yet."}{changes.length > 0 && running && <> The account goes on, open positions keep their exit.</>}</span>
         <button type="button" className="fl-btn fl-btn--ghost fl-btn--sm" disabled={saving} onClick={onClose}>Cancel</button>
         <button type="button" className="fl-btn fl-btn--primary fl-btn--sm" disabled={saving || !changes.length} onClick={() => void save()}>{saving ? "Saving…" : "Save changes"}</button>
       </div>
@@ -185,9 +185,9 @@ type ViewProps = {
 /** What the switch comes to: who can see the strategy, and what they see. */
 function Seen({ strategy: x, run }: { readonly strategy: SavedStrategy; readonly run: SimView | null }) {
   if (x.place === "hidden") return <p className={l.quiet}>4lpha took it off 4lphaSim.</p>;
-  if (x.place !== "public") return <p className={l.quiet}>{whoSees(x.place === "private", true)}</p>;
+  if (x.place === "private") return <p className={l.quiet}>{whoSees(true)}</p>;
   if (run?.status === "ended") return <p className={l.quiet}>It has ended, so it is not in the list.{x.entry ? " One line with its result is on your public page." : ""}</p>;
-  if (!run || !x.entry) return <p className={l.quiet}>{run ? "Everyone can see it in a moment." : whoSees(false, false)}</p>;
+  if (!run || !x.entry) return <p className={l.quiet}>{run ? "Everyone can see it in a moment." : whoSees(false)}</p>;
   return <p className={l.quiet}>In 4lphaSim since {when(x.entry.since)}{x.entry.since - run.startedAt > 60_000 && <>, <b data-tone={tone(x.entry.returnPct)}>{percent(x.entry.returnPct)}</b> since then</>}. <a className={s.link} href={`/community/${x.entry.id}`}>See its page</a></p>;
 }
 
@@ -221,7 +221,7 @@ export function StrategyView({ strategy, run, data, wallet, onChanged, stale, wa
           <button type="button" className={`fl-btn fl-btn--ghost ${v.remove}`} disabled={working} onClick={() => setAsked(true)}>{over}</button>
         </div>
       </header>
-      <p className={v.text}>{run ? opening(now.text) : now.text}{strategy.from && <span className={l.quiet}> {strategy.from.state === "gone" ? "Copied from a strategy that is gone." : <>Copied from {strategy.from.state === "live" ? <a className={s.link} href={`/community/${strategy.from.id}`}>{strategy.from.name}</a> : strategy.from.name}.</>}</span>}</p>
+      <p className={v.text}>{run ? opening(now.text) : now.text}{strategy.from && <span className={l.quiet}> {strategy.from.state === "gone" ? "Copied from a strategy that is gone." : <>Copied from {strategy.from.state === "live" ? <a className={s.link} href={`/community/${strategy.from.id}`}>{strategy.from.name}</a> : strategy.from.name}{strategy.from.by && ` by ${strategy.from.by}`}.</>}</span>}</p>
       {data.community.on && !waiting && <Seen strategy={strategy} run={run} />}
       {asked && <div className={v.ask} role="alertdialog" aria-label={over}><p>{running ? "Stop it for good? The strategy goes with its simulation and result, in 4lphaSim too." : "Delete this strategy with its result, in 4lphaSim too?"} This cannot be undone.</p><button type="button" className="fl-btn fl-btn--danger fl-btn--sm" disabled={working} onClick={remove}>{working ? "One moment…" : over}</button><button type="button" ref={focusOnce} className="fl-btn fl-btn--ghost fl-btn--sm" onClick={() => setAsked(false)}>Keep it</button></div>}
       {error && <p className={v.error} role="alert">{error}</p>}

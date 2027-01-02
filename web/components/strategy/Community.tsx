@@ -7,23 +7,24 @@ import type { Sorting } from "@/lib/lab/strategies";
 import { MarketplacePager } from "../MarketplacePager";
 import { Coins } from "./Coin";
 import { CopyButton } from "./CopyButton";
-import { liquidatedText, madeUsd, runTime, tradesText } from "./communityText";
+import { copiedText, liquidatedText, madeUsd, runTime, titleOf, tradesText } from "./communityText";
 import { dollars, dropText, gained, percent, tone, winRate } from "./format";
 import { SortHead } from "./SortHead";
 import { StaleLine } from "./StaleLine";
+import { Title } from "./Title";
 import { usePublic } from "./usePolled";
 import p from "./Community.module.css";
 import t from "./Simulations.module.css";
 
 const hrefOf = (e: PublicEntry): string => `/community/${e.id}`;
 
-/** Every line of a card is one line, so that all cards are equally high. Who built it and how many copied it is on its page. */
+/** Every line of a card is one line, so that all cards are equally high. Who built it and how many copied it is on its page; only a copy says here whose it is. */
 export function EntryCard({ entry: e, now }: { readonly entry: PublicEntry; readonly now?: number }) {
-  const hurt = liquidatedText(e.liquidations), about = `${hurt ? `${hurt}. ` : ""}${e.note ? "Waiting for prices. " : ""}${tradesText(e)}`;
+  const hurt = liquidatedText(e.liquidations), copied = copiedText(e), about = `${copied ? `${copied}. ` : ""}${hurt ? `${hurt}. ` : ""}${e.note ? "Waiting for prices. " : ""}${tradesText(e)}`;
   return (
     <article className={`sol-mcard run-card ${p.card}`} aria-labelledby={`n-${e.id}`}>
       <a className="run-open" href={hrefOf(e)} aria-labelledby={`n-${e.id}`} />
-      <header><span className={p.title}><strong id={`n-${e.id}`} className={p.name} title={e.name}>{e.name}</strong><Coins symbols={e.symbols} most={3} /></span><span className="sol-tag">Simulation</span></header>
+      <header><span className={p.title}><strong id={`n-${e.id}`} className={p.name} title={titleOf(e)}><Title entry={e} /></strong><Coins symbols={e.symbols} most={3} /></span><span className="sol-tag">Simulation</span></header>
       <p className={p.trades} title={about}>{about}</p>
       <dl className={p.main}>
         <div><dt>PnL</dt><dd data-tone={tone(e.returnPct)}>{percent(e.returnPct)}</dd></div>
@@ -35,7 +36,7 @@ export function EntryCard({ entry: e, now }: { readonly entry: PublicEntry; read
         <div><dt>Win rate</dt><dd>{winRate(e.winPct)}</dd></div>
         <div><dt>Max DD</dt><dd>{dropText(e.maxDrawdownPct)}</dd></div>
       </dl>
-      <CopyButton id={e.id} name={e.name} block />
+      <CopyButton id={e.id} name={titleOf(e)} block />
     </article>
   );
 }
@@ -49,7 +50,7 @@ export function EntryTable({ entries, sort, onSort, now }: { readonly entries: r
         <thead><tr><th>Strategy</th>{COLUMNS.map(([by, label]) => <SortHead key={by} by={by} label={label} sort={sort} base={BY_PNL} onSort={onSort} />)}</tr></thead>
         <tbody>{entries.map((e) => (
           <tr key={e.id} className={t.row} onClick={(x) => { if (!(x.target as HTMLElement).closest("a")) location.assign(hrefOf(e)); }}>
-            <td className={t.first}><a href={hrefOf(e)}>{e.name}</a><span className={t.chips}><Coins symbols={e.symbols} /><span className={t.chip}>{e.timeframe}</span>{e.note && <span className={t.chip}>Waiting for prices</span>}</span></td>
+            <td className={t.first}><a href={hrefOf(e)}>{titleOf(e)}</a><span className={t.chips}><Coins symbols={e.symbols} /><span className={t.chip}>{e.timeframe}</span>{e.from && <span className={t.chip}>{copiedText(e)}</span>}{e.note && <span className={t.chip}>Waiting for prices</span>}</span></td>
             <td data-label="Value" className={t.number}>{dollars(e.equity)}</td>
             <td data-label="PnL" className={t.number} data-tone={tone(e.returnPct)}>{percent(e.returnPct)}<small>{gained(madeUsd(e))}</small></td>
             <td data-label="Win rate" className={t.number}>{winRate(e.winPct)}</td>
@@ -69,6 +70,8 @@ const GUIDE = "https://docs.4lpha.tech/sol#4lphasim";
 export const GuideBadge = () => (
   <a className={p.guide} href={GUIDE} target="_blank" rel="noopener noreferrer">4lphaSim Guide<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M10 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4" /></svg></a>
 );
+/** What the tab shows, above the chart and the list (Main.jsx). */
+export const Intro = () => <div className={p.top}><p className={p.intro}>Strategies that people built with Sigma, each on 1,000 virtual USDC at live Phoenix prices. No real money. <a href="/chat">Build yours</a> <GuideBadge /></p></div>;
 
 type View = "cards" | "rows";
 const KEEP = "4lpha:sim-view";
@@ -102,7 +105,6 @@ export function Community({ page: first, onTotal }: { readonly page: number; /**
   return (
     <section className={p.list} aria-label="4lphaSim">
       <div className={p.bar}>
-        <p className={p.intro}>Strategies that people built with Sigma, each on 1,000 virtual USDC at live Phoenix prices{view === "cards" ? ", sorted by PnL" : ""}. No real money. <a href="/chat">Build yours</a> <GuideBadge /></p>
         <div className={p.views} role="group" aria-label="View">
           <button type="button" aria-pressed={view === "cards"} aria-label="Cards" title="Cards" onClick={() => look("cards")}><Shape rows={false} /></button>
           <button type="button" aria-pressed={view === "rows"} aria-label="Rows" title="Rows" onClick={() => look("rows")}><Shape rows /></button>

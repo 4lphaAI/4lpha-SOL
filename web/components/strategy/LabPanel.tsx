@@ -105,7 +105,7 @@ export function Panel({ data, working, disabled, onTap, onClose, keeping, kept, 
       <footer className={l.foot}>
         {data.error && <p className={s.error} role="alert">{data.error}</p>}
         {data.locked !== null && keeping ? <div className={s.keep}><button type="button" className="fl-btn fl-btn--primary fl-btn--sm" disabled>{data.saved?.run ? "Save changes" : "Simulate"}</button><span className={s.quiet}>{data.locked}</span></div> : data.locked !== null || !keeping ? <span className={s.quiet}>{data.locked ?? "Virtual USDC only. No real money."}</span> : (
-          <KeepBar sessionId={keeping.sessionId} data={data} disabled={off} listed={keeping.listed} onWorking={keeping.onWorking} onCard={(card) => { keeping.onCard(card); kept?.reload(); }} onHide={keeping.onHide} older={older} appears={keeping.onHide !== undefined && kept?.strategy?.place === "same" && !data.same} start={keeping.start} onStarted={keeping.onStarted} />
+          <KeepBar sessionId={keeping.sessionId} data={data} disabled={off} listed={keeping.listed} onWorking={keeping.onWorking} onCard={(card) => { keeping.onCard(card); kept?.reload(); }} onHide={keeping.onHide} older={older} start={keeping.start} onStarted={keeping.onStarted} />
         )}
       </footer>
     </section>
